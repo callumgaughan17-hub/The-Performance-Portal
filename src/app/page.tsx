@@ -1,0 +1,88 @@
+import Link from "next/link";
+import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
+
+export default async function Home() {
+  // If Supabase is configured and the user is signed in, send them on.
+  try {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+      if (profile?.role === "coach") redirect("/coach");
+      if (profile?.role === "pupil") redirect("/pupil");
+    }
+  } catch {
+    // Not configured yet — fall through to the setup landing page.
+  }
+
+  const configured =
+    !!process.env.NEXT_PUBLIC_SUPABASE_URL &&
+    !!process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  return (
+    <div className="space-y-5">
+      <section className="card bg-masters-600 text-white">
+        <h1 className="text-2xl font-bold leading-tight">
+          The Performance Portal
+        </h1>
+        <p className="mt-2 text-sm text-masters-100">
+          The coach–pupil hub: swing video, drills, Trackman Combine,
+          Targets &amp; Goals, booking, messaging and Rewards.
+        </p>
+        <p className="mt-3 inline-flex rounded-full bg-azalea-500 px-3 py-1 text-xs font-semibold text-white">
+          Free beta — no payments live yet
+        </p>
+      </section>
+
+      {!configured && (
+        <section className="card border-amber-300 bg-amber-50">
+          <h2 className="font-semibold text-amber-900">
+            Set-up needed before anyone can sign in
+          </h2>
+          <p className="mt-1 text-sm text-amber-800">
+            This is Stage 1: the code is ready, but no Supabase project is
+            connected yet. Follow{" "}
+            <code className="font-mono text-xs">README.md</code> — create a
+            free Supabase project, run{" "}
+            <code className="font-mono text-xs">supabase/schema.sql</code>,
+            add the keys to <code className="font-mono text-xs">.env.local</code>,
+            then deploy free on Vercel. No accounts, keys or deployments
+            have been created for you.
+          </p>
+        </section>
+      )}
+
+      <section className="space-y-3">
+        <Link href="/sign-up?role=coach" className="btn-primary">
+          I&apos;m a coach — sign up
+        </Link>
+        <Link href="/sign-up?role=pupil" className="btn-secondary">
+          I&apos;m a pupil — sign up
+        </Link>
+        <Link href="/sign-in" className="btn-secondary">
+          Sign in
+        </Link>
+        <Link href="/join" className="btn-secondary">
+          Join my coach — I have an invite code
+        </Link>
+      </section>
+
+      <section className="card">
+        <h2 className="font-semibold text-masters-800">How it works</h2>
+        <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-600">
+          <li>Coaches sign up with email and password — founders are free forever.</li>
+          <li>Each coach gets an invite code to share with their pupils.</li>
+          <li>Pupils sign up, join their coach, and see only their own coach.</li>
+          <li>Beta pupils are free. Paid is £12/month later — Stripe test mode only for now.</li>
+        </ol>
+      </section>
+    </div>
+  );
+}
