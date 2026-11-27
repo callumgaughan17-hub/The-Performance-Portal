@@ -27,14 +27,12 @@ export default function RootLayout({
               <p className="text-base font-bold leading-tight text-masters-800">
                 The Performance Portal
               </p>
-              <p className="text-xs text-slate-500">
-                Masters green · pink azalea
-              </p>
+              <p className="text-xs text-slate-600">Coach &amp; pupil hub</p>
             </div>
           </header>
           <main>{children}</main>
-          <footer className="mt-10 border-t border-slate-200 pt-4 text-center text-xs text-slate-400">
-            TPP — Stage 1 foundation · free beta · no payments live yet
+          <footer className="mt-10 border-t border-slate-200 pt-4 text-center text-xs text-slate-500">
+            TPP — free beta · no payments live yet
           </footer>
         </div>
       </body>
