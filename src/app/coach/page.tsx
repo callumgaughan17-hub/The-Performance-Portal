@@ -69,7 +69,7 @@ export default async function CoachDashboard() {
             <button className="btn-primary" type="submit">Create my invite code</button>
           </form>
         )}
-        <p className="text-xs text-slate-400">
+        <p className="text-xs text-slate-500">
           Invite link (once deployed): {process.env.NEXT_PUBLIC_APP_URL ?? "your-app-url"}/join
           {profile.invite_code ? `?code=${profile.invite_code}` : ""}
         </p>
@@ -89,7 +89,7 @@ export default async function CoachDashboard() {
               <li key={p.id} className="flex items-center justify-between py-2">
                 <div>
                   <p className="text-sm font-semibold">{p.full_name ?? p.email}</p>
-                  <p className="text-xs text-slate-400">{p.email}</p>
+                  <p className="text-xs text-slate-500">{p.email}</p>
                 </div>
                 <span className={`badge ${p.pupil_tier === "paid" ? "badge-paid" : "badge-free"}`}>
                   {p.pupil_tier === "paid" ? "Paid £12/mo" : "Free"}
