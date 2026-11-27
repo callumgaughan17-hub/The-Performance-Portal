@@ -1,1 +1,32 @@
-{"dependencies":{"@supabase/ssr":"^0.5.2","@supabase/supabase-js":"^2.45.4","next":"^14.2.13","react":"^18.3.1","react-dom":"^18.3.1"},"description":"The Performance Portal (TPP) — hosted version, Stage 1 foundation. Coach/pupil hub with Supabase Auth, free to start.","devDependencies":{"@types/node":"^22.7.0","@types/react":"^18.3.11","@types/react-dom":"^18.3.0","autoprefixer":"^10.4.20","postcss":"^8.4.47","tailwindcss":"^3.4.13","typescript":"^5.6.2"},"engines":{"node":">=18.18"},"name":"the-performance-portal","private":true,"scripts":{"build":"next build","dev":"next dev","lint":"next lint","start":"next start","typecheck":"tsc --noEmit"},"version":"0.1.0"}
+{
+  "dependencies": {
+    "@supabase/ssr": "^0.7.0",
+    "@supabase/supabase-js": "^2.55.0",
+    "next": "^14.2.13",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "description": "The Performance Portal (TPP) \u2014 hosted version, Stage 1 foundation. Coach/pupil hub with Supabase Auth, free to start.",
+  "devDependencies": {
+    "@types/node": "^22.7.0",
+    "@types/react": "^18.3.11",
+    "@types/react-dom": "^18.3.0",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47",
+    "tailwindcss": "^3.4.13",
+    "typescript": "^5.6.2"
+  },
+  "engines": {
+    "node": ">=18.18"
+  },
+  "name": "the-performance-portal",
+  "private": true,
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev",
+    "lint": "next lint",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "version": "0.1.0"
+}
