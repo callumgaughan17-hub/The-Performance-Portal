@@ -1,0 +1,41 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --masters: #006747;
+  --azalea: #e989a6;
+}
+
+body {
+  @apply bg-masters-50 text-slate-900 antialiased;
+}
+
+/* TPP shared bits — Masters green / pink azalea, mobile-first */
+.btn-primary {
+  @apply inline-flex w-full items-center justify-center rounded-xl bg-masters-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-masters-700 focus:outline-none focus:ring-2 focus:ring-azalea-400 disabled:opacity-50;
+}
+.btn-secondary {
+  @apply inline-flex w-full items-center justify-center rounded-xl border border-masters-200 bg-white px-4 py-3 text-sm font-semibold text-masters-700 transition hover:bg-masters-50 focus:outline-none focus:ring-2 focus:ring-azalea-400;
+}
+.input {
+  @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-masters-600 focus:outline-none focus:ring-2 focus:ring-azalea-300;
+}
+.label {
+  @apply mb-1 block text-sm font-medium text-slate-700;
+}
+.card {
+  @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-sm;
+}
+.badge {
+  @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold;
+}
+.badge-free {
+  @apply bg-slate-100 text-slate-700;
+}
+.badge-paid {
+  @apply bg-azalea-100 text-azalea-700;
+}
+.badge-founder {
+  @apply bg-masters-600 text-white;
+}
