@@ -32,11 +32,11 @@ export default async function Home() {
         <h1 className="text-2xl font-bold leading-tight">
           The Performance Portal
         </h1>
-        <p className="mt-2 text-sm text-masters-100">
+        <p className="mt-2 text-sm text-white">
           The coach–pupil hub: swing video, drills, Trackman Combine,
           Targets &amp; Goals, booking, messaging and Rewards.
         </p>
-        <p className="mt-3 inline-flex rounded-full bg-azalea-500 px-3 py-1 text-xs font-semibold text-white">
+        <p className="mt-3 inline-flex rounded-full bg-azalea-100 px-3 py-1 text-xs font-semibold text-azalea-800">
           Free beta — no payments live yet
         </p>
       </section>
