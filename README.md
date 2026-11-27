@@ -174,3 +174,5 @@ hosted/
 ├── src/lib/supabase/          # browser + server clients
 └── src/middleware.ts          # Supabase session refresh
 ```
+
+<!-- redeploy trigger 20:56 -->
