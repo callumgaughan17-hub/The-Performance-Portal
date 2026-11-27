@@ -1,0 +1,104 @@
+export const dynamic = "force-dynamic";
+
+import { redirect } from "next/navigation";
+import Link from "next/link";
+import { createClient } from "@/lib/supabase/server";
+import { signOut } from "@/app/actions";
+import { PRICING } from "@/lib/pricing";
+
+export default async function PupilDashboard() {
+  let supabase;
+  try {
+    supabase = createClient();
+  } catch {
+    // Supabase not configured yet — send to sign-in, which explains setup.
+    redirect("/sign-in");
+  }
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/sign-in");
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", user.id)
+    .single();
+  if (!profile) redirect("/sign-in");
+  if (profile.role !== "pupil") redirect("/coach");
+
+  const coach = profile.coach_id
+    ? await supabase
+        .from("profiles")
+        .select("full_name, email")
+        .eq("id", profile.coach_id)
+        .single()
+        .then((r) => r.data)
+    : null;
+
+  const isPaid = profile.pupil_tier === "paid";
+
+  return (
+    <div className="space-y-5">
+      <section className="card">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold text-masters-800">
+              Hi, {profile.full_name ?? "pupil"}
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">{profile.email}</p>
+          </div>
+          <span className={`badge ${isPaid ? "badge-paid" : "badge-free"}`}>
+            {isPaid ? "Paid — £12/month" : "Free"}
+          </span>
+        </div>
+        <form action={signOut} className="mt-4">
+          <button className="btn-secondary" type="submit">Sign out</button>
+        </form>
+      </section>
+
+      <section className="card space-y-3">
+        <h2 className="font-semibold text-masters-800">Your coach</h2>
+        {coach ? (
+          <p className="text-sm text-slate-600">
+            <strong>{coach.full_name ?? coach.email}</strong>
+            <br />
+            <span className="text-slate-400">{coach.email}</span>
+          </p>
+        ) : (
+          <>
+            <p className="text-sm text-slate-600">
+              You haven&apos;t joined a coach yet. Ask your coach for their
+              invite code, then join them.
+            </p>
+            <Link href="/join" className="btn-primary">Join my coach</Link>
+          </>
+        )}
+      </section>
+
+      <section className="card space-y-3">
+        <h2 className="font-semibold text-masters-800">Your plan</h2>
+        <p className="text-sm text-slate-600">
+          {isPaid
+            ? `Paid — 3 video check-ins between each lesson, full drills, full Combine history, messaging, practice and Rewards.`
+            : `Free — lesson swings only, 5 basic drills, latest Combine score only. Beta pupils are free for now; Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month) unlocks 3 video check-ins between lessons, the full drill library, full Combine history and messaging.`}
+        </p>
+        {!isPaid && (
+          <p className="rounded-xl bg-azalea-100 px-3 py-2 text-sm text-azalea-700">
+            Paid upgrade (£12/month, Stripe) is coming in Stage 2 — no card is taken in this beta.
+          </p>
+        )}
+      </section>
+
+      <section className="card">
+        <h2 className="font-semibold text-masters-800">Stage 1 — what&apos;s here, what&apos;s next</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Stage 1 is the foundation: your account, your coach and your plan.
+          Swings, drills, Combine, booking, messaging, video annotation,
+          practice, Rewards and the leaderboard are Stage 2+ — they are{" "}
+          <strong>not</strong> in this build yet.
+        </p>
+      </section>
+    </div>
+  );
+}
