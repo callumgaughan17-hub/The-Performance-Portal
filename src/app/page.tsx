@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import Image from "next/image";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
@@ -31,8 +32,15 @@ export default async function Home() {
   return (
     <div className="space-y-5">
       <section className="card bg-masters-600 text-white">
-        <h1 className="text-2xl font-bold leading-tight">
-          The Performance Portal
+        <Image
+          src="/tpp-logo.png"
+          alt="The Performance Portal logo"
+          width={96}
+          height={96}
+          className="h-24 w-24 rounded-full ring-2 ring-azalea-400"
+        />
+        <h1 className="mt-3 font-display text-3xl font-bold leading-tight">
+          The <em className="text-azalea-300">Performance</em> Portal
         </h1>
         <p className="mt-2 text-sm text-white">
           The coach–pupil hub: swing video, drills, Trackman Combine,
