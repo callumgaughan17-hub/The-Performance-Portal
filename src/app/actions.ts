@@ -1,0 +1,106 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
+
+/** Sign the current user out. */
+export async function signOut() {
+  const supabase = createClient();
+  await supabase.auth.signOut();
+  redirect("/");
+}
+
+/**
+ * Coach creates (or re-uses) their invite code.
+ * Code format: TPP-XXXXXX (6 random letters/digits).
+ * Stage 1 only — no email is sent; the coach shares the code themselves.
+ */
+export async function createInviteCode() {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Sign in first.");
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id, role, full_name, invite_code")
+    .eq("id", user.id)
+    .single();
+  if (!profile || profile.role !== "coach") {
+    throw new Error("Only coaches can create an invite code.");
+  }
+  if (profile.invite_code) return profile.invite_code;
+
+  const code = `TPP-${Array.from({ length: 6 }, () =>
+    "ABCDEFGHJKMNPQRSTUVWXYZ23456789".charAt(
+      Math.floor(Math.random() * 31)
+    )
+  ).join("")}`;
+
+  const admin = createAdminClient();
+  const { error: inviteError } = await admin.from("invites").insert({
+    code,
+    coach_id: profile.id,
+    coach_name: profile.full_name ?? "",
+  });
+  if (inviteError) throw new Error(inviteError.message);
+
+  const { error: profileError } = await admin
+    .from("profiles")
+    .update({ invite_code: code })
+    .eq("id", profile.id);
+  if (profileError) throw new Error(profileError.message);
+  return code;
+}
+
+/**
+ * Pupil joins a coach with an invite code.
+ * Sets the pupil's coach_id, and (beta) leaves their tier as Free.
+ * The coach's invite use count is incremented.
+ */
+export async function joinCoachWithCode(code: string) {
+  const clean = code.trim().toUpperCase();
+  if (!clean) throw new Error("Enter an invite code.");
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Sign in first.");
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id, role")
+    .eq("id", user.id)
+    .single();
+  if (!profile || profile.role !== "pupil") {
+    throw new Error("Only pupils join a coach with an invite code.");
+  }
+
+  const admin = createAdminClient();
+  const { data: invite, error: inviteError } = await admin
+    .from("invites")
+    .select("code, coach_id, coach_name, max_uses, uses, expires_at")
+    .eq("code", clean)
+    .single();
+  if (inviteError || !invite) throw new Error("That invite code was not found. Check it and try again.");
+  if (invite.expires_at && new Date(invite.expires_at) < new Date()) {
+    throw new Error("That invite code has expired. Ask your coach for a new one.");
+  }
+  if (invite.max_uses !== null && invite.uses >= invite.max_uses) {
+    throw new Error("That invite code has already been used up.");
+  }
+
+  const { error: updateError } = await admin
+    .from("profiles")
+    .update({ coach_id: invite.coach_id })
+    .eq("id", profile.id);
+  if (updateError) throw new Error(updateError.message);
+
+  await admin
+    .from("invites")
+    .update({ uses: invite.uses + 1 })
+    .eq("code", clean);
+
+  return invite.coach_name || "your coach";
+}
