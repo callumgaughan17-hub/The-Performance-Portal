@@ -34,7 +34,7 @@ body {
   @apply bg-slate-100 text-slate-700;
 }
 .badge-paid {
-  @apply bg-azalea-100 text-azalea-700;
+  @apply bg-azalea-100 text-azalea-800;
 }
 .badge-founder {
   @apply bg-masters-600 text-white;
