@@ -26,6 +26,7 @@ const config: Config = {
           500: "#e989a6", // pink azalea accent
           600: "#d96a8d",
           700: "#b84f70",
+          800: "#8f3a56", // dark azalea — for readable text on pale pink
         },
         gold: "#c9a227",
       },
