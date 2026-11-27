@@ -63,7 +63,7 @@ export default async function PupilDashboard() {
           <p className="text-sm text-slate-600">
             <strong>{coach.full_name ?? coach.email}</strong>
             <br />
-            <span className="text-slate-400">{coach.email}</span>
+            <span className="text-slate-500">{coach.email}</span>
           </p>
         ) : (
           <>
@@ -84,7 +84,7 @@ export default async function PupilDashboard() {
             : `Free — lesson swings only, 5 basic drills, latest Combine score only. Beta pupils are free for now; Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month) unlocks 3 video check-ins between lessons, the full drill library, full Combine history and messaging.`}
         </p>
         {!isPaid && (
-          <p className="rounded-xl bg-azalea-100 px-3 py-2 text-sm text-azalea-700">
+          <p className="rounded-xl bg-azalea-100 px-3 py-2 text-sm text-azalea-800">
             Paid upgrade (£12/month, Stripe) is coming in Stage 2 — no card is taken in this beta.
           </p>
         )}
