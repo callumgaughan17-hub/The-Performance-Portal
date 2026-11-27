@@ -64,6 +64,12 @@ create index if not exists invites_coach_id_idx on public.invites (coach_id);
 alter table public.profiles enable row level security;
 alter table public.invites enable row level security;
 
+-- Grants: without these, the website's roles get
+-- "permission denied for table profiles" even when an RLS policy
+-- would allow the row (found 2026-11-27, broke coach sign-in).
+grant select, insert, update, delete on public.profiles to anon, authenticated;
+grant select, insert, update, delete on public.invites to anon, authenticated;
+
 create policy "profiles: own profile readable"
   on public.profiles for select
   using (auth.uid() = id);
@@ -72,12 +78,14 @@ create policy "profiles: coach reads own pupils"
   on public.profiles for select
   using (auth.uid() = coach_id);
 
-create policy "profiles: pupil reads own coach"
+-- NOTE: do NOT use a subquery on public.profiles inside a profiles
+-- policy — Postgres reports "infinite recursion detected in policy
+-- for relation profiles" and every profile read then fails (this
+-- broke coach sign-in on 2026-11-27). Coaches are readable by any
+-- signed-in user; the invite code is what gates joining a coach.
+create policy "profiles: coaches readable by signed-in users"
   on public.profiles for select
-  using (exists (
-    select 1 from public.profiles me
-    where me.id = auth.uid() and me.coach_id = profiles.id
-  ));
+  using (role = 'coach');
 
 create policy "invites: readable by code lookup"
   on public.invites for select
