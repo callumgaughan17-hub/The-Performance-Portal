@@ -18,8 +18,9 @@ export default function SignInPage() {
       const supabase = createClient();
       const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
       if (signInError) throw signInError;
-      // Role-based redirect happens on the home page after sign-in.
-      window.location.href = "/";
+      // Go straight to the coach dashboard — it redirects pupils to
+      // /pupil. Do not go via "/" (it was statically cached before).
+      window.location.href = "/coach";
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed. Check your email and password.");
     } finally {
