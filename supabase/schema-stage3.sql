@@ -243,6 +243,21 @@ grant select, insert, update, delete on public.bookings to anon, authenticated;
 grant select, insert, update, delete on public.payments to anon, authenticated;
 grant select, insert, update, delete on public.notifications to anon, authenticated;
 grant usage, select on all sequences in schema public to anon, authenticated;
+-- 2026-11-28: the app's server actions use the service_role key, and
+-- Vercel's runtime logs showed "permission denied for table
+-- blocked_slots / coach_availability" on every Bookings button press.
+-- service_role also needs explicit grants on these tables (the same
+-- class of bug as the Stage 1 "permission denied for table profiles"
+-- fix). Grant it the same access so writes from server actions work.
+grant select, insert, update, delete on public.coach_pricing to service_role;
+grant select, insert, update, delete on public.lesson_packages to service_role;
+grant select, insert, update, delete on public.package_credits to service_role;
+grant select, insert, update, delete on public.coach_availability to service_role;
+grant select, insert, update, delete on public.blocked_slots to service_role;
+grant select, insert, update, delete on public.bookings to service_role;
+grant select, insert, update, delete on public.payments to service_role;
+grant select, insert, update, delete on public.notifications to service_role;
+grant usage, select on all sequences in schema public to service_role;
 
 -- coach_pricing: the coach reads their own row; their pupils read it
 -- (so the pupil booking page can show the single-lesson price).
