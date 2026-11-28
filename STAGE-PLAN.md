@@ -32,6 +32,37 @@ receipts, booking/payment email notifications to the coach's email
 (and confirmation to the pupil).
 - Time: half a day · Tokens: ~200,000–400,000
 
+**DONE 2026-11-28 (built + verified locally, NOT pushed, NOT live).**
+Built: `supabase/schema-stage3.sql` (coach_pricing, lesson_packages,
+package_credits, coach_availability, blocked_slots, bookings with a
+partial unique index against double-booking, payments, notifications,
+3 seeded default packages); `src/lib/stripe.ts` (Stripe 23.2.0, test
+mode only), `src/lib/email.ts` (Resend via fetch, optional),
+`src/lib/notify.ts` (in-app + email notifications, low-credit flags),
+`src/lib/payments.ts` (payment + credits issuing, shared by webhook
+and manual payments), `src/lib/booking.ts` (slots, 14-day picker,
+receipt codes); `src/app/actions-stage3.ts` (pricing/packages,
+availability, block/unblock, book/cancel/complete, Stripe Checkout
+buy, manual payment); `/coach/bookings` and `/pupil/bookings`
+(day chips, slot grid, upcoming/history, credits + expiry, packages
+to buy, receipts, availability + pricing settings, low-credit flags);
+`src/app/api/stripe/webhook/route.ts` (signature-verified, idempotent
+on checkout.session.completed) and `src/app/api/reminders/route.ts`
+(lesson-tomorrow reminders, guarded by REMINDER_SECRET — no cron set
+up, Vercel Cron or manual call). `npm run typecheck` and
+`npm run build` pass; production smoke test: `/` → 200,
+`/coach/bookings` and `/pupil/bookings` unauthenticated → 307 to
+/sign-in, webhook without keys → 503 (refuses cleanly), reminders
+without secret → 503. To go live: run schema-stage3.sql in Supabase
+(AFTER schema-stage2.sql), add Stripe test keys + webhook secret and
+optional Resend keys + REMINDER_SECRET in Vercel env vars, push to
+GitHub, trigger a Vercel Deploy Hook, then smoke-test with test card
+4242 4242 4242 4242. NOT verified without live Supabase/Stripe keys:
+the real Checkout round-trip, webhook delivery from Stripe, actual
+email delivery, or the end-to-end book/pay/cancel flow against a live
+database — those need the go-live steps done first. Video compression
+still not built (Stage 5); tier gating beyond basic-drills is Stage 9.
+
 ## Stage 4 — messaging + notifications
 
 Coach–pupil chat, in-app Inbox, email reminders (lesson tomorrow,
