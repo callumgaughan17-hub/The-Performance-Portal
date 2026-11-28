@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createInviteCode, signOut } from "@/app/actions";
+import { SubmitButton } from "@/app/submit-button";
 import { PRICING } from "@/lib/pricing";
 
 export default async function CoachDashboard() {
@@ -50,7 +51,9 @@ export default async function CoachDashboard() {
           )}
         </div>
         <form action={signOut} className="mt-4">
-          <button className="btn-secondary" type="submit">Sign out</button>
+          <SubmitButton className="btn-secondary" pendingLabel="Signing out…">
+            Sign out
+          </SubmitButton>
         </form>
       </section>
 
@@ -81,7 +84,9 @@ export default async function CoachDashboard() {
           </p>
         ) : (
           <form action={createInviteCode}>
-            <button className="btn-primary" type="submit">Create my invite code</button>
+            <SubmitButton className="btn-primary" pendingLabel="Creating code…">
+              Create my invite code
+            </SubmitButton>
           </form>
         )}
         <p className="text-xs text-slate-500">
