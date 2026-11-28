@@ -153,6 +153,40 @@ Drill log (reps, score, how it felt), streaks, score / GIR / putts /
 fairways, strokes-gained putting.
 - Time: half a day · Tokens: ~150,000–300,000
 
+**DONE 2026-11-28 (built + verified locally, NOT pushed, NOT live).**
+Built: `supabase/schema-stage6.sql` (practice_logs, rounds — RLS +
+grants to anon/authenticated/service_role, safe to re-run; validated
+with pglast, 18 statements); `src/lib/practice.ts` (streak — the
+prototype's exact rule, sessions this week, SG-style putting
+benchmark 32 for 18 holes / 16 for 9, round averages normalised
+per 18 holes); `src/app/actions-stage6.ts` (logPractice, logRound,
+deletePracticeLog, deleteRound — all return result objects, never
+throw); `src/app/practice-log-form.tsx` + `src/app/round-form.tsx`
+(client forms, 9/18 holes handled explicitly, par/fairways default
+36/7 for 9 and 72/14 for 18); `src/app/practice-history.tsx`
+(streak badge, sessions this week, last practised, stale warning
+for the coach, last 10 sessions) + `src/app/rounds-panel.tsx`
+(averages tile + round history); `/coach/practice` + `/pupil/practice`
+(one page per side, practice + rounds together, pupil picker on
+the coach side, coach can log for a pupil); Practice tiles on both
+dashboards and the dashboard "Stage 5" section updated to Stage 6
+on BOTH dashboards (the Stage 5 label bug is not repeated).
+`npm run typecheck` and `npm run build` pass (24 routes, both new
+ones ƒ Dynamic); helper checks 18/18 pass (streak, SG putting,
+averages); production smoke test: `/` 200, protected pages
+unauthenticated 307 → sign-in, reminders without secret 503,
+webhook GET 405. To go live: run schema-stage6.sql in Supabase
+(AFTER schema-stage2.sql), push to GitHub, then smoke-test (see
+README). NOT built: no notification when a pupil logs practice or
+a round — no existing notification kind fits, and adding one would
+need a schema change; the coach sees logs on /coach/practice.
+SG putting is COMPUTED from putts against the benchmark (prototype
+takes it by hand — the hosted app works it out instead). Tier
+gating for practice (the prototype's Free limited view) is NOT
+ported — it lands with the rest of tier enforcement in Stage 9,
+same as the other Stage 2/5 features. NOT verified without live
+Supabase keys: real log/round flows against a live database.
+
 ## Stage 7 — Rewards
 
 Goal discount (15% in the prototype), weekly-drills free coffee,
