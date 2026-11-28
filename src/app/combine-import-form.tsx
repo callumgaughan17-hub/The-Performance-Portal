@@ -8,6 +8,7 @@ import {
   type CombineImportPreview,
   type CombineImportSave,
 } from "@/app/actions-stage2";
+import { SubmitButton } from "@/app/submit-button";
 
 /**
  * Combine link import — paste a shared Trackman report link, check
@@ -77,9 +78,9 @@ function CombineImportFormInner({
         {preview.error ? (
           <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{preview.error}</p>
         ) : null}
-        <button type="submit" className="btn-secondary">
+        <SubmitButton className="btn-secondary" pendingLabel="Fetching report…">
           Fetch report
-        </button>
+        </SubmitButton>
       </form>
 
       {parsed ? (
@@ -134,9 +135,9 @@ function CombineImportFormInner({
           {saved.error ? (
             <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{saved.error}</p>
           ) : null}
-          <button type="submit" className="btn-primary">
+          <SubmitButton className="btn-primary" pendingLabel="Saving…">
             Save this Combine test
-          </button>
+          </SubmitButton>
         </form>
       ) : null}
     </div>
