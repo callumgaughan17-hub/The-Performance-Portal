@@ -1,23 +1,31 @@
-# The Performance Portal (TPP) — Hosted, Stage 5
+# The Performance Portal (TPP) — Hosted, Stage 6
 
-**Stage 5 = video annotation + storage limits, still free to start (£0).**
+**Stage 6 = practice logging + on-course rounds, still free to start (£0).**
 Stage 1 (real email + password sign-up/sign-in, roles, invite codes,
 founders free forever, beta pupils free) plus Stage 2 (swing video
 upload + coach feedback, drill library + assignments, Trackman Combine
 upload/entry + Targets & Goals with a Strokes Gained-style view) plus
 Stage 3 (lesson booking, package credits, Stripe Checkout in test mode
 only, receipts, booking/payment email notifications) plus Stage 4
-(coach–pupil chat, Inbox, unread badges, email reminders) plus:
-drawing on swing videos, slow-motion scrub, side-by-side comparison,
+(coach–pupil chat, Inbox, unread badges, email reminders) plus Stage 5
+(drawing on swing videos, slow-motion scrub, side-by-side comparison,
 in-browser video compression on upload, server-side size checks and
-a storage indicator for the coach.
+a storage indicator for the coach) plus: practice session logging
+with streaks, and on-course rounds (score vs par, GIR, putts,
+fairways, Strokes Gained-style putting).
 
-> Stage 5 code is built and verified locally (`npm run build` passes).
-> Stages 1–4 are live at https://the-performance-portal.vercel.app.
+> Stage 6 code is built and verified locally (`npm run build` passes).
+> Stages 1–5 are live at https://the-performance-portal.vercel.app.
 > Vercel auto-deploy works again since the GitHub link was
 > disconnected and reconnected on 2026-11-28 — pushing to GitHub
 > deploys by itself, no Deploy Hook needed (the hook is still there
-> as a fallback if auto-deploy ever stalls).
+> as a fallback if auto-deploy ever stalls). Note: auto-deploy has
+> been flaky — a burst of many commits at once once failed to deploy
+> at all (Stage 4), and single trigger commits twice failed to deploy
+> (Stage 5 label fix). If a push does not appear in Deployments
+> within a couple of minutes, deploy from the Vercel dashboard
+> (Deployments → … → Create Deployment → main → Deploy to
+> Production) — that worked every time it was needed.
 
 ## What Stage 1 builds
 
@@ -261,16 +269,102 @@ single empty commit on `main` kicks it off.
    **Video tools** → the coach's lines are on the video, with a
    "Jump to that frame" link.
 
+## What Stage 6 builds (new in this folder)
+
+- **Practice logging** (`/coach/practice`, `/pupil/practice`,
+  `src/app/actions-stage6.ts`, `src/lib/practice.ts`) — the pupil
+  logs a session against a drill (or "General practice"): date,
+  reps/balls hit, how it felt (Great / Good / OK / Tough), score or
+  result as free text, optional note for the coach. Logging a drill
+  that is assigned but not ticked off offers "also tick this drill
+  off for the week", same as the Muse prototype. History shows the
+  last 10 sessions with a **streak** — consecutive days with at
+  least one log, counting back from today (or yesterday when nothing
+  is logged today yet), the prototype's exact rule — plus sessions
+  this week and "last practised …". The coach sees the same for
+  each pupil (pick a pupil at the top) and gets a warning when a
+  pupil has not practised in over a week. Either side can delete a
+  log. The coach can also log a session for a pupil.
+- **On-course rounds** (same pages, `src/app/rounds-panel.tsx`) —
+  the pupil logs a round: date, course, **9 or 18 holes** (handled
+  explicitly — par defaults to 36/7 for 9 holes and 72/14 for 18,
+  fairways in play to 7/14), gross score, par, greens in regulation
+  (out of the holes played), putts, fairways hit / in play, optional
+  note. **Strokes Gained-style putting is worked out from putts
+  against the benchmark — 32 putts for 18 holes, 16 for 9** — and
+  stored on the round, so the pupil never types it in. (The Muse
+  prototype takes this number by hand; the hosted app computes it
+  instead. It is labelled "Strokes Gained-style" everywhere —
+  a simple benchmark comparison, never official Strokes Gained.)
+  The averages tile shows score vs par, GIR and putts normalised
+  per 18 holes, and SG putting per 18, with a footnote saying 9-hole
+  rounds are scaled. Round history lists every round with its
+  stats and the putts-vs-benchmark line; either side can delete a
+  round.
+- **Schema** (`supabase/schema-stage6.sql`) — new `practice_logs`
+  and `rounds` tables (RLS: pupil reads own, coach reads own
+  pupils'; grants to anon, authenticated AND service_role +
+  sequences). Safe to re-run (`if not exists` throughout).
+- **No notification is sent** when a practice session or a round
+  is logged: none of the existing notification kinds fits, and
+  adding a new kind would need a schema change. The coach sees the
+  logs on `/coach/practice` instead.
+- **Tier gating:** practice and rounds work for everyone in this
+  stage — the prototype's Free limited practice view (sessions
+  this week only, no streak or history) is NOT ported. That lands
+  with the rest of tier enforcement in Stage 9, same as the other
+  Stage 2/5 features.
+
+## Stage 6 — what you need to do to go live (~5 min, £0)
+
+Stages 1–5 are already live; Stage 6 needs its SQL, then a push:
+
+### 1. Run the Stage 6 SQL in Supabase (~2 min)
+
+In Supabase, go to **SQL Editor → New query**, paste the whole
+contents of `supabase/schema-stage6.sql` in this folder, and click
+**Run**. Run it AFTER `supabase/schema-stage2.sql` (the drills
+library). It creates the `practice_logs` and `rounds` tables
+(RLS + grants to anon / authenticated / service_role). It is safe
+to re-run (`if not exists` throughout).
+
+### 2. Push to GitHub — auto-deploy does the rest
+
+Push `hosted/` to GitHub as usual. Vercel auto-deploys `main` by
+itself since the GitHub link was reconnected on 2026-11-28 — check
+**Deployments** for the latest commit saying **Ready** (about a
+minute). If a push does not deploy (it has happened — see the note
+at the top of this file), deploy from the Vercel dashboard
+(Deployments → … → Create Deployment → main → Deploy to
+Production).
+
+### 3. Smoke-test on the live site (~5 min)
+
+1. Sign in as the pupil → **Practice** is on the dashboard. Log a
+   practice session (pick a drill, add reps and a score) → it
+   appears in the history, and the streak shows (1 day if it is
+   your first log today).
+2. Still as pupil, log a round (18 holes, e.g. 88 at Normanton,
+   32 putts) → the averages tile appears with VS PAR, GIR/18,
+   PUTTS/18 and SG PUTTING (32 putts = +0.0; 29 putts would be
+   +3.0). Log a 9-hole round too and check the averages still
+   look sensible.
+3. Sign in as coach → **Practice** → pick the pupil → their log
+   and rounds are there, with the streak. Log a session for them
+   from the coach side and check it appears.
+4. Delete one log and one round (either side) and check they go.
+
 ## What Stage 5 does NOT build (Stage 6+)
 
-Practice logging + on-course rounds, Rewards, Most Improved
-leaderboard, pupil-tier upgrade checkout (£12/month — the tier itself
-is still not charged; lesson packages are separate), or a custom
-domain. See `STAGE-PLAN.md`. Video tools are not tier-gated yet —
-in the Muse prototype, drawing / slow-mo / side-by-side are Paid
-features; in the hosted app that gating lands with the rest of tier
-enforcement in Stage 9. Server-side video transcoding is not built
-(see above) — compression is in-browser only.
+Rewards, Most Improved leaderboard, pupil-tier upgrade checkout
+(£12/month — the tier itself is still not charged; lesson packages
+are separate), or a custom domain. See `STAGE-PLAN.md`. (Practice
+logging + on-course rounds landed in Stage 6.) Video tools are not
+tier-gated yet — in the Muse prototype, drawing / slow-mo /
+side-by-side are Paid features; in the hosted app that gating lands
+with the rest of tier enforcement in Stage 9. Server-side video
+transcoding is not built (see above) — compression is in-browser
+only.
 
 ## What Stage 4 does NOT build (Stage 5+)
 
@@ -617,6 +711,10 @@ hosted/
 │                              #   blocked_slots, bookings, payments,
 │                              #   notifications + 3 default packages
 │                              #   (run in SQL Editor, AFTER Stage 2)
+├── supabase/schema-stage4.sql # Stage 4: messages table + notifications
+│                              #   read_at + 2 new kinds
+├── supabase/schema-stage6.sql # Stage 6: practice_logs + rounds
+│                              #   (run in SQL Editor, AFTER Stage 2)
 ├── src/app/page.tsx           # landing / role redirect (force-dynamic)
 ├── src/app/(auth)/sign-up/    # coach/pupil sign-up (email + password)
 ├── src/app/(auth)/sign-in/    # sign-in
@@ -627,10 +725,12 @@ hosted/
 ├── src/app/coach/combine/     # Stage 2: Combine tests + Targets & Goals
 ├── src/app/coach/bookings/    # Stage 3: book for pupils, availability,
 │                              #   pricing, packages, receipts
+├── src/app/coach/practice/    # Stage 6: pupil practice logs + rounds
 ├── src/app/pupil/             # pupil dashboard + plan
 ├── src/app/pupil/swings/      # Stage 2: upload swings + feedback
 ├── src/app/pupil/drills/      # Stage 2: assigned drills + tick-off
 ├── src/app/pupil/combine/     # Stage 2: own Combine + goals
+├── src/app/pupil/practice/    # Stage 6: log practice + rounds
 ├── src/app/pupil/bookings/    # Stage 3: book lessons, credits, buy
 │                              #   packages (Stripe test), receipts
 ├── src/app/api/stripe/webhook/ # Stage 3: Stripe webhook (test mode,
@@ -642,6 +742,12 @@ hosted/
 ├── src/app/actions-stage3.ts  # Stage 3: booking, availability, pricing,
 │                              #   Stripe Checkout, manual payments
 ├── src/app/actions-stage5.ts  # Stage 5: saveAnnotation (coach drawing)
+├── src/app/actions-stage6.ts  # Stage 6: logPractice, logRound,
+│                              #   deletePracticeLog, deleteRound
+├── src/app/practice-log-form.tsx  # Stage 6: log-a-session form
+├── src/app/round-form.tsx     # Stage 6: add-a-round form (9/18 holes)
+├── src/app/practice-history.tsx  # Stage 6: streak + history
+├── src/app/rounds-panel.tsx   # Stage 6: averages + round history
 ├── src/app/booking-ui.tsx     # Stage 3: day picker + booking lists
 ├── src/app/swing-player.tsx   # Stage 5: video player — slow-mo, scrub,
 │                              #   drawing canvas, side-by-side comparison
@@ -657,6 +763,8 @@ hosted/
 ├── src/lib/payments.ts        # Stage 3: payment + credits issuing (shared
 │                              #   by webhook + manual payments)
 ├── src/lib/combine.ts         # Stage 2: yardages, SG-style helpers
+├── src/lib/practice.ts        # Stage 6: streak, SG putting
+│                              #   benchmark, round averages
 ├── src/lib/trackman.ts         # Stage 2: Trackman report-link feed (getreport) + parser
 ├── src/lib/trackmanCsv.ts      # Stage 2: TPS Shot Analysis CSV parser
 ├── src/lib/stage2.ts          # Stage 2: session/scope helpers
