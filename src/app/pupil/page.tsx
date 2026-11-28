@@ -57,7 +57,7 @@ export default async function PupilDashboard() {
         </form>
       </section>
 
-      <nav className="grid grid-cols-3 gap-2" aria-label="Pupil sections">
+      <nav className="grid grid-cols-2 gap-2" aria-label="Pupil sections">
         <a href="/pupil/swings" className="card p-3 text-center text-sm font-semibold text-masters-700">
           Swings
         </a>
@@ -66,6 +66,9 @@ export default async function PupilDashboard() {
         </a>
         <a href="/pupil/combine" className="card p-3 text-center text-sm font-semibold text-masters-700">
           Combine
+        </a>
+        <a href="/pupil/bookings" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Bookings
         </a>
       </nav>
 
@@ -103,12 +106,15 @@ export default async function PupilDashboard() {
       </section>
 
       <section className="card">
-        <h2 className="font-semibold text-masters-800">Stage 2 — what&apos;s here, what&apos;s next</h2>
+        <h2 className="font-semibold text-masters-800">Stage 3 — what&apos;s here, what&apos;s next</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Stage 2 is live: upload swings for feedback, see your drills for
-          the week, and track your Combine tests with Targets &amp; Goals.
-          Still to come: booking, messaging, video annotation, practice,
-          Rewards and the leaderboard.
+          Stage 3 is live: book lessons with your coach, buy lesson
+          packages (Stripe test mode only — no real money moves), and
+          see your credits and receipts. Stage 2 stays: upload swings
+          for feedback, see your drills for the week, and track your
+          Combine tests with Targets &amp; Goals. Still to come:
+          messaging, video annotation, practice, Rewards and the
+          leaderboard.
         </p>
       </section>
     </div>
