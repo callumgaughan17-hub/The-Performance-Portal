@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil, VIDEO_LIMITS } from "@/lib/stage2";
+import { createNotification } from "@/lib/notify";
 import { YARDAGES } from "@/lib/combine";
 import { PRICING } from "@/lib/pricing";
 import {
@@ -165,6 +166,27 @@ export async function giveFeedback(fd: FormData) {
     .update({ feedback, status: "reviewed", is_protected: true })
     .eq("id", swingId);
   if (error) throw new Error(error.message);
+  // Stage 4: tell the pupil their feedback is ready (in-app + email
+  // when Resend is configured). Best-effort — the feedback itself
+  // already saved, so a notification failure must never undo it.
+  try {
+    const { data: pupil } = await admin
+      .from("profiles")
+      .select("full_name, email")
+      .eq("id", swing.pupil_id)
+      .single();
+    const who = (pupil as { full_name: string | null } | null)?.full_name ?? "Your coach";
+    await createNotification({
+      coachId: swing.coach_id,
+      pupilId: swing.pupil_id,
+      recipientRole: "pupil",
+      kind: "feedback_ready",
+      title: "Feedback on your swing is ready",
+      body: `${who} has left feedback on your swing. Open Swings to read it and watch the video again.`,
+    });
+  } catch (e) {
+    console.error("feedback_ready notification failed:", e instanceof Error ? e.message : e);
+  }
   revalidatePath("/coach/swings");
   revalidatePath("/pupil/swings");
 }
@@ -259,6 +281,22 @@ export async function assignDrill(fd: FormData) {
     { onConflict: "pupil_id,drill_id,week_label" },
   );
   if (error) throw new Error(error.message);
+  // Stage 4: tell the pupil a drill is due this week (in-app + email
+  // when Resend is configured). Best-effort — the assignment already
+  // saved, so a notification failure must never undo it.
+  try {
+    const coachName = session.profile.full_name ?? "Your coach";
+    await createNotification({
+      coachId: session.userId,
+      pupilId: pupil.id,
+      recipientRole: "pupil",
+      kind: "drill_assigned",
+      title: `New drill for this week: ${drill.title}`,
+      body: `${coachName} set you "${drill.title}" for this week. Open Drills to see the instructions and tick it off when it is done.`,
+    });
+  } catch (e) {
+    console.error("drill_assigned notification failed:", e instanceof Error ? e.message : e);
+  }
   revalidatePath("/coach/drills");
   revalidatePath("/pupil/drills");
 }
