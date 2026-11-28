@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { toggleAssignment } from "@/app/actions-stage2";
+import { SubmitButton } from "@/app/submit-button";
 
 /** Pupil drills — this week's assignments, tick off, full library. */
 export default async function PupilDrillsPage() {
@@ -73,9 +74,12 @@ export default async function PupilDrillsPage() {
                     </p>
                     {d.description ? <p className="mt-1 text-sm text-slate-600">{d.description}</p> : null}
                   </div>
-                  <button type="submit" className="shrink-0 text-sm font-semibold text-masters-700 underline">
+                  <SubmitButton
+                    className="shrink-0 text-sm font-semibold text-masters-700 underline"
+                    pendingLabel="Saving…"
+                  >
                     Save
-                  </button>
+                  </SubmitButton>
                 </form>
               </li>
             );
