@@ -9,6 +9,7 @@ import { CombinePanel } from "@/app/combine-panel";
 import CombineImportForm from "@/app/combine-import-form";
 import CombineCsvForm from "@/app/combine-csv-form";
 import { saveTargetsGoals } from "@/app/actions-stage2";
+import { SubmitButton } from "@/app/submit-button";
 
 /** Pupil Combine — own tests, SG-style view, Targets & Goals. */
 export default async function PupilCombinePage() {
@@ -129,9 +130,9 @@ export default async function PupilCombinePage() {
               placeholder="e.g. Approach 60–100y"
             />
           </div>
-          <button type="submit" className="btn-primary">
+          <SubmitButton className="btn-primary" pendingLabel="Saving…">
             Save Targets &amp; Goals
-          </button>
+          </SubmitButton>
         </form>
       </section>
     </div>
