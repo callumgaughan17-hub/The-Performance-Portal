@@ -1,0 +1,163 @@
+/**
+ * Stage 3 — notifications: one in-app row + an email attempt.
+ *
+ * createNotification() always writes the notifications row (the
+ * in-app notification the coach/pupil sees), then tries email via
+ * src/lib/email.ts and updates the row's email_status to
+ * 'sent' / 'failed' / 'not_configured'. Email is best-effort: a
+ * failed or unconfigured send never blocks the booking/payment
+ * that triggered it.
+ *
+ * The recipient's email address is read from their profiles row —
+ * never typed in by the caller.
+ */
+import { createAdminClient } from "@/lib/supabase/server";
+import { sendEmail } from "@/lib/email";
+
+export type NotificationKind =
+  | "booking_made"
+  | "booking_cancelled"
+  | "payment_receipt"
+  | "credits_low"
+  | "credits_expired"
+  | "lesson_reminder";
+
+export async function createNotification(input: {
+  coachId: string | null;
+  pupilId: string | null;
+  recipientRole: "coach" | "pupil";
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  bookingId?: number | null;
+  paymentId?: number | null;
+  /** Set to skip the email attempt (e.g. dedupe-only rows). */
+  skipEmail?: boolean;
+}): Promise<{ id: number | null; emailStatus: string }> {
+  const admin = createAdminClient();
+  // Who is this for, and what email do we send it to?
+  let emailTo: string | null = null;
+  const targetId =
+    input.recipientRole === "coach" ? input.coachId : input.pupilId;
+  if (targetId) {
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("email")
+      .eq("id", targetId)
+      .single();
+    emailTo = (profile as { email: string } | null)?.email ?? null;
+  }
+
+  const { data: row, error } = await admin
+    .from("notifications")
+    .insert({
+      coach_id: input.coachId,
+      pupil_id: input.pupilId,
+      recipient_role: input.recipientRole,
+      kind: input.kind,
+      title: input.title,
+      body: input.body,
+      email_to: emailTo,
+      email_status: "queued",
+      booking_id: input.bookingId ?? null,
+      payment_id: input.paymentId ?? null,
+    })
+    .select("id")
+    .single();
+  if (error || !row) {
+    // The in-app notification is best-effort too — never break a
+    // booking or payment because the notification insert failed.
+    console.error("createNotification insert failed:", error?.message);
+    return { id: null, emailStatus: "failed" };
+  }
+
+  if (input.skipEmail || !emailTo) {
+    const status = input.skipEmail ? "not_configured" : "failed";
+    await admin
+      .from("notifications")
+      .update({ email_status: status })
+      .eq("id", row.id);
+    return { id: row.id, emailStatus: status };
+  }
+
+  const sent = await sendEmail({
+    to: emailTo,
+    subject: `The Performance Portal — ${input.title}`,
+    text: `${input.title}\n\n${input.body}\n\n— The Performance Portal`,
+  });
+  const emailStatus = sent.ok
+    ? "sent"
+    : sent.status === "not_configured"
+      ? "not_configured"
+      : "failed";
+  await admin
+    .from("notifications")
+    .update({ email_status: emailStatus })
+    .eq("id", row.id);
+  return { id: row.id, emailStatus };
+}
+
+/**
+ * After a booking uses a credit, warn the coach and the pupil when
+ * the pupil is down to 1 credit or fewer on any usable credit row.
+ * Called from the booking actions; no-ops when nothing is low.
+ * A fresh warning is only queued when the pupil has 1 or fewer
+ * credits left in total across usable rows.
+ */
+export async function maybeNotifyLowCredits(input: {
+  coachId: string;
+  pupilId: string;
+  pupilName: string;
+}): Promise<void> {
+  const admin = createAdminClient();
+  const { data: credits } = await admin
+    .from("package_credits")
+    .select("lessons_total, lessons_used, expires_at")
+    .eq("pupil_id", input.pupilId)
+    .eq("coach_id", input.coachId);
+  const usable = (credits ?? []).filter(
+    (c: { lessons_total: number; lessons_used: number; expires_at: string | null }) => {
+      if (c.lessons_total - c.lessons_used <= 0) return false;
+      if (c.expires_at && new Date(c.expires_at).getTime() <= Date.now()) {
+        return false;
+      }
+      return true;
+    },
+  );
+  const left = usable.reduce(
+    (sum: number, c: { lessons_total: number; lessons_used: number }) =>
+      sum + (c.lessons_total - c.lessons_used),
+    0,
+  );
+  if (left > 1) return;
+  const title =
+    left === 0
+      ? `${input.pupilName} is out of lesson credits`
+      : `${input.pupilName} has ${left} lesson credit left`;
+  const body =
+    left === 0
+      ? `${input.pupilName} has no lesson credits left. They will need to buy a package before booking another lesson.`
+      : `${input.pupilName} has ${left} lesson credit left. Time to suggest the next package.`;
+  await createNotification({
+    coachId: input.coachId,
+    pupilId: input.pupilId,
+    recipientRole: "coach",
+    kind: "credits_low",
+    title,
+    body,
+  });
+  await createNotification({
+    coachId: input.coachId,
+    pupilId: input.pupilId,
+    recipientRole: "pupil",
+    kind: "credits_low",
+    title:
+      left === 0
+        ? "You are out of lesson credits"
+        : "You have 1 lesson credit left",
+    body:
+      left === 0
+        ? "You have no lesson credits left. Buy a package from Bookings to book your next lesson."
+        : "You have 1 lesson credit left. Buy your next package from Bookings so you can keep booking lessons.",
+  });
+}
