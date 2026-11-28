@@ -140,16 +140,19 @@ export default async function CoachDashboard() {
       </section>
 
       <section className="card">
-        <h2 className="font-semibold text-masters-800">Stage 4 — what&apos;s here, what&apos;s next</h2>
+        <h2 className="font-semibold text-masters-800">Stage 5 — what&apos;s here, what&apos;s next</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Stage 4 is live: coach–pupil messaging (one private thread
+          Stage 5 is live: video tools on swings — draw on a video,
+          slow motion, side-by-side comparison, and uploads
+          compressed in the browser with a 25 MB server-side check.
+          Stage 4 stays: coach–pupil messaging (one private thread
           per pupil), an Inbox for booking, payment, lesson, feedback
           and drill notifications, and email reminders — lesson
           tomorrow, feedback ready, drill due — sent by email when
           Resend is set up, in-app if not. Stage 3 stays: lesson
           booking, package credits, Stripe payments in test mode only,
-          and receipts. Still to come: video annotation, practice,
-          Rewards and the leaderboard.
+          and receipts. Still to come: practice, Rewards and the
+          leaderboard.
         </p>
         <p className="mt-2 text-sm text-slate-600">
           Pricing: beta pupils are free; Paid is £{PRICING.pupil.paid.priceMonthlyPence / 100}/month later.
