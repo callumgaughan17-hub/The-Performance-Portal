@@ -1,0 +1,159 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { getSwingUploadUrl, recordSwing } from "@/app/actions-stage2";
+import { VIDEO_LIMITS } from "@/lib/video";
+
+/**
+ * Pupil swing upload — checks the 30-second / 25 MB limits in the
+ * browser (from the file's own metadata), uploads the file straight
+ * to Supabase Storage via a signed URL, then records the swing.
+ * No video file ever passes through the Next.js server.
+ */
+export default function UploadForm() {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [club, setClub] = useState("");
+  const [viewType, setViewType] = useState("Face-on");
+  const [kind, setKind] = useState("lesson");
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setDone(null);
+    const file = fileRef.current?.files?.[0];
+    if (!file) {
+      setError("Choose a video file first.");
+      return;
+    }
+    setBusy(true);
+    try {
+      if (file.size > VIDEO_LIMITS.maxBytes) {
+        throw new Error(
+          `That video is ${(file.size / (1024 * 1024)).toFixed(1)} MB — the limit is 25 MB. Trim it to 30 seconds or less and try again.`,
+        );
+      }
+      // Read the duration from the file's own metadata.
+      const seconds = await new Promise<number | null>((resolve) => {
+        const url = URL.createObjectURL(file);
+        const v = document.createElement("video");
+        v.preload = "metadata";
+        v.onloadedmetadata = () => {
+          const s = Number.isFinite(v.duration) ? v.duration : null;
+          URL.revokeObjectURL(url);
+          resolve(s);
+        };
+        v.onerror = () => {
+          URL.revokeObjectURL(url);
+          resolve(null);
+        };
+        v.src = url;
+      });
+      if (seconds != null && seconds > VIDEO_LIMITS.maxSeconds) {
+        throw new Error(
+          `That video is ${Math.round(seconds)} seconds — the limit is 30 seconds. Trim it and try again.`,
+        );
+      }
+      const { token, path, signedUrl } = await getSwingUploadUrl({
+        fileName: file.name,
+        mime: file.type || "video/mp4",
+        sizeBytes: file.size,
+        seconds,
+      });
+      // Upload straight to Supabase Storage with the signed URL.
+      const supabase = createClient();
+      const { error: uploadError } = await supabase.storage
+        .from("swing-videos")
+        .uploadToSignedUrl(path, token, file, {
+          contentType: file.type || "video/mp4",
+          upsert: false,
+        });
+      if (uploadError) throw new Error(uploadError.message);
+      void signedUrl;
+      const fd = new FormData();
+      fd.set("video_path", path);
+      fd.set("title", title.trim() || file.name.replace(/\.[^.]+$/, ""));
+      fd.set("club", club.trim());
+      fd.set("view_type", viewType);
+      fd.set("kind", kind);
+      fd.set("video_mime", file.type || "video/mp4");
+      fd.set("video_size_bytes", String(file.size));
+      if (seconds != null) fd.set("video_seconds", String(Math.round(seconds * 10) / 10));
+      await recordSwing(fd);
+      setDone("Swing uploaded — your coach will see it in their inbox.");
+      setTitle("");
+      setClub("");
+      if (fileRef.current) fileRef.current.value = "";
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="card space-y-3">
+      <h2 className="font-display text-xl text-masters-800">Upload a swing</h2>
+      <p className="text-sm text-slate-500">
+        Video only, max 30 seconds and 25 MB. Your coach gets it in their
+        inbox and leaves feedback here.
+      </p>
+      <div>
+        <label className="label" htmlFor="swing-file">Video file</label>
+        <input
+          id="swing-file"
+          ref={fileRef}
+          type="file"
+          accept="video/*"
+          required
+          className="w-full text-sm text-slate-700"
+        />
+      </div>
+      <div>
+        <label className="label" htmlFor="swing-title">Title</label>
+        <input
+          id="swing-title"
+          className="input"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="e.g. 7-iron, down-the-line"
+        />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label" htmlFor="swing-club">Club</label>
+          <input
+            id="swing-club"
+            className="input"
+            value={club}
+            onChange={(e) => setClub(e.target.value)}
+            placeholder="e.g. 7-iron"
+          />
+        </div>
+        <div>
+          <label className="label" htmlFor="swing-view">View</label>
+          <select id="swing-view" className="input" value={viewType} onChange={(e) => setViewType(e.target.value)}>
+            <option>Face-on</option>
+            <option>Down-the-line</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label className="label" htmlFor="swing-kind">Type</label>
+        <select id="swing-kind" className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="lesson">Lesson swing</option>
+          <option value="checkin">Check-in between lessons</option>
+        </select>
+      </div>
+      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {done && <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{done}</p>}
+      <button type="submit" disabled={busy} className="btn-primary">
+        {busy ? "Uploading…" : "Upload swing"}
+      </button>
+    </form>
+  );
+}
