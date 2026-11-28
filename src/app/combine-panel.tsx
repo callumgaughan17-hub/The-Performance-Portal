@@ -1,0 +1,157 @@
+import { YARDAGES, parseScores, sgAreas, weakestArea, type CombineRow } from "@/lib/combine";
+
+/** Strokes Gained-STYLE bars, weakest area first. */
+function SgBars({ combine }: { combine: CombineRow }) {
+  const areas = sgAreas(combine)
+    .filter((a) => a.value != null)
+    .sort((a, b) => (a.value as number) - (b.value as number));
+  return (
+    <ul className="space-y-2">
+      {areas.map((a) => (
+        <li key={a.label} className="flex items-center gap-2 text-sm">
+          <span className="w-44 shrink-0 text-slate-700">{a.label}</span>
+          <span className="h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
+            <span
+              className={`block h-full rounded-full ${(a.value as number) >= 0 ? "bg-masters-600" : "bg-red-400"}`}
+              style={{ width: `${Math.min(100, Math.abs(a.value as number) * 40 + 8)}%` }}
+            />
+          </span>
+          <span className={`w-12 shrink-0 text-right font-semibold ${(a.value as number) >= 0 ? "text-masters-700" : "text-red-600"}`}>
+            {(a.value as number) > 0 ? "+" : ""}
+            {(a.value as number).toFixed(1)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Combine display, same design as the Muse prototype: latest score,
+ * previous-test change, distance from pin by yardage, SG-style
+ * breakdown, test history. `limited` = Free-tier pupil: latest score
+ * only, no history / yardages / SG view.
+ */
+export function CombinePanel({ tests, limited }: { tests: CombineRow[]; limited: boolean }) {
+  const sorted = [...tests].sort(
+    (a, b) => a.test_date.localeCompare(b.test_date) || a.id - b.id,
+  );
+  const latest = sorted[sorted.length - 1] ?? null;
+  const previous = sorted.length > 1 ? sorted[sorted.length - 2] : null;
+
+  if (!latest) {
+    return (
+      <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-center">
+        <p className="font-display text-xl text-masters-800">No Combine test yet</p>
+        <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500">
+          The Combine is 80 shots across every yardage from 60 yards to the
+          driver. Once the first test is in, this page shows the score trend,
+          where the ball finishes at each yardage, and the Strokes
+          Gained-style breakdown that sets the practice plan.
+        </p>
+      </div>
+    );
+  }
+
+  const scores = parseScores(latest.scores_json);
+  // A total score of 0 means "no score in the file" (a CSV import
+  // without a Score column) — show "—", not a misleading 0, and do
+  // not compare against it. Hand-entered and link-imported tests
+  // always carry a real score.
+  const latestScore = latest.total_score > 0 ? latest.total_score : null;
+  const previousScore = previous && previous.total_score > 0 ? previous.total_score : null;
+  const change = latestScore != null && previousScore != null ? latestScore - previousScore : null;
+
+  return (
+    <div className="space-y-4">
+      <section className="card">
+        <p className="text-sm font-bold text-masters-700">Latest Combine score</p>
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <p className="font-display text-5xl leading-none text-masters-800">{latestScore ?? "—"}</p>
+            <p className="mt-1 text-sm text-slate-500">{latest.test_date}</p>
+          </div>
+          {previousScore != null && !limited && change != null ? (
+            <p className="rounded-xl bg-slate-50 px-3 py-2 text-center">
+              <span className="block text-xs font-medium text-slate-500">LAST TEST</span>
+              <span className="font-display text-xl text-slate-900">{previousScore}</span>
+              <span className={`block text-sm font-semibold ${change >= 0 ? "text-masters-700" : "text-red-600"}`}>
+                {change >= 0 ? "+" : ""}
+                {change} pts
+              </span>
+            </p>
+          ) : null}
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
+          <p className="rounded-xl bg-slate-50 px-3 py-2">
+            Drive distance: <span className="font-semibold">{latest.drive_distance} yds</span>
+          </p>
+          <p className="rounded-xl bg-slate-50 px-3 py-2">
+            Drive offline: <span className="font-semibold">{latest.drive_offline} yds</span>
+          </p>
+        </div>
+        <p className="mt-3 text-sm text-slate-600">
+          Biggest leak: <span className="font-semibold text-slate-900">{weakestArea(latest)}</span>
+        </p>
+      </section>
+
+      {limited ? (
+        <p className="rounded-xl bg-azalea-100 px-3 py-2 text-sm text-azalea-800">
+          On the Free plan you see your latest Combine score — the test
+          history, the yardage breakdown and the Strokes Gained-style view
+          are Paid features (£12/month).
+        </p>
+      ) : (
+        <>
+          <section className="card">
+            <h3 className="font-display text-xl text-masters-800">Distance from pin, by yardage</h3>
+            <p className="mt-1 text-sm text-slate-500">
+              Average finish position for each test distance, in yards. Lower is better.
+            </p>
+            <dl className="mt-3 grid grid-cols-3 gap-2">
+              {YARDAGES.map((y, idx) => (
+                <div
+                  key={y}
+                  className={`rounded-xl px-3 py-2 text-center ${idx % 3 === 0 ? "bg-emerald-50" : idx % 3 === 1 ? "bg-sky-50" : "bg-amber-50"}`}
+                >
+                  <dt className="text-xs font-bold tracking-wide text-[#47604f]">
+                    {y === "Driver" ? "DRIVER" : `${y} YDS`}
+                  </dt>
+                  <dd className="font-display text-lg text-[#12211a]">
+                    {scores[y] != null ? `${scores[y]} yds` : "—"}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          <section className="card">
+            <h3 className="font-display text-xl text-masters-800">Where the strokes go</h3>
+            <p className="mb-4 mt-1 text-sm text-slate-500">
+              From the {latest.test_date} Combine. Weakest area first. Strokes
+              Gained-style figures worked out from this pupil&apos;s Trackman
+              Combine data, against a benchmark for their handicap. Putting
+              is entered by hand — the Combine does not test putting.
+            </p>
+            <SgBars combine={latest} />
+          </section>
+
+          {sorted.length > 1 ? (
+            <section className="card">
+              <h3 className="font-display text-xl text-masters-800">Test history</h3>
+              <ul className="mt-2 divide-y divide-slate-100">
+                {[...sorted].reverse().map((t) => (
+                  <li key={t.id} className="flex items-center justify-between py-2.5">
+                    <span className="text-sm">{t.test_date}</span>
+                    <span className="font-display text-lg">{t.total_score > 0 ? t.total_score : "—"}</span>
+                    <span className="text-sm text-slate-500">Leak: {weakestArea(t)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
