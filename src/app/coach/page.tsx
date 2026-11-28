@@ -54,7 +54,7 @@ export default async function CoachDashboard() {
         </form>
       </section>
 
-      <nav className="grid grid-cols-3 gap-2" aria-label="Coach sections">
+      <nav className="grid grid-cols-2 gap-2" aria-label="Coach sections">
         <a href="/coach/swings" className="card p-3 text-center text-sm font-semibold text-masters-700">
           Swings
         </a>
@@ -63,6 +63,9 @@ export default async function CoachDashboard() {
         </a>
         <a href="/coach/combine" className="card p-3 text-center text-sm font-semibold text-masters-700">
           Combine
+        </a>
+        <a href="/coach/bookings" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Bookings
         </a>
       </nav>
 
@@ -113,17 +116,21 @@ export default async function CoachDashboard() {
       </section>
 
       <section className="card">
-        <h2 className="font-semibold text-masters-800">Stage 2 — what&apos;s here, what&apos;s next</h2>
+        <h2 className="font-semibold text-masters-800">Stage 3 — what&apos;s here, what&apos;s next</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Stage 2 is live: swing video upload + feedback, the drill library
-          with assignments, and Trackman Combine tests with Targets &amp;
-          Goals and the Strokes Gained-style view. Still to come: booking
-          + payments, messaging, video annotation, practice, Rewards and
-          the leaderboard.
+          Stage 3 is live: lesson booking (14-day picker, 60-minute
+          slots), package credits, Stripe payments in test mode only,
+          receipts, and booking/payment email notifications. Stage 2
+          stays: swing video upload + feedback, the drill library with
+          assignments, and Trackman Combine tests with Targets &amp;
+          Goals and the Strokes Gained-style view. Still to come:
+          messaging, video annotation, practice, Rewards and the
+          leaderboard.
         </p>
         <p className="mt-2 text-sm text-slate-600">
           Pricing: beta pupils are free; Paid is £{PRICING.pupil.paid.priceMonthlyPence / 100}/month later.
-          No payments are live yet.
+          Lesson packages are paid by Stripe test mode only — no real
+          money moves yet.
         </p>
       </section>
     </div>
