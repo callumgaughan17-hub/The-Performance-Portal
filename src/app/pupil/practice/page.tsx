@@ -1,0 +1,85 @@
+export const dynamic = "force-dynamic";
+
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { getSessionProfile } from "@/lib/stage2";
+import PracticeLogForm from "@/app/practice-log-form";
+import PracticeHistory, { type PracticeLogView } from "@/app/practice-history";
+import RoundForm from "@/app/round-form";
+import RoundsPanel from "@/app/rounds-panel";
+import type { RoundRow } from "@/lib/practice";
+
+/** Pupil practice — log sessions and rounds, see streaks and averages. */
+export default async function PupilPracticePage() {
+  const session = await getSessionProfile();
+  if (!session) redirect("/sign-in");
+  if (session.profile.role !== "pupil") redirect("/coach/practice");
+
+  const supabase = createClient();
+  const { data: drills } = await supabase
+    .from("drills")
+    .select("id, title, is_basic")
+    .order("id", { ascending: true });
+  const { data: assignments } = await supabase
+    .from("drill_assignments")
+    .select("drill_id, completed")
+    .eq("pupil_id", session.userId);
+  const { data: logs } = await supabase
+    .from("practice_logs")
+    .select("*, drills(title)")
+    .eq("pupil_id", session.userId)
+    .order("log_date", { ascending: false })
+    .order("id", { ascending: false });
+  const { data: rounds } = await supabase
+    .from("rounds")
+    .select("*")
+    .eq("pupil_id", session.userId)
+    .order("round_date", { ascending: false })
+    .order("id", { ascending: false });
+
+  const uncompletedDrillIds = (assignments ?? [])
+    .filter((a) => !a.completed)
+    .map((a) => a.drill_id);
+  const pupilLabel = session.profile.full_name ?? session.profile.email;
+
+  return (
+    <div className="space-y-5">
+      <section className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-masters-800">
+            Practice &amp; rounds
+          </h1>
+          <p className="text-sm text-slate-500">
+            Log what you practised and the rounds you played — your coach sees it all.
+          </p>
+        </div>
+        <Link href="/pupil" className="text-sm font-semibold text-masters-700 underline">
+          ← Dashboard
+        </Link>
+      </section>
+
+      <PracticeLogForm
+        pupilId={session.userId}
+        pupilLabel={pupilLabel}
+        drills={(drills ?? []).map((d) => ({
+          id: d.id,
+          title: d.title,
+          is_basic: d.is_basic,
+        }))}
+        uncompletedDrillIds={uncompletedDrillIds}
+      />
+
+      <PracticeHistory
+        pupilName={pupilLabel}
+        logs={(logs ?? []) as PracticeLogView[]}
+        coachView={false}
+        canDelete
+      />
+
+      <RoundsPanel rounds={(rounds ?? []) as RoundRow[]} canDelete />
+
+      <RoundForm pupilId={session.userId} pupilLabel={pupilLabel} />
+    </div>
+  );
+}
