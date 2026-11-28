@@ -52,9 +52,13 @@ async function requireCoach() {
 /**
  * Step 1 of pupil upload: check the 30s / 25MB limits and mint a
  * signed upload URL. The browser uploads the file straight to
- * Supabase Storage, then calls recordSwing (step 2). Compression on
- * upload is not done here — true transcoding needs a Supabase Edge
- * Function (ffmpeg); see README Stage 2 notes.
+ * Supabase Storage, then calls recordSwing (step 2). Compression
+ * happens in the browser before this step (Stage 5, see
+ * compressVideoFile in src/lib/video.ts) — the file that arrives
+ * here is already the compressed one when the device allowed it.
+ * Server-side transcoding would need an ffmpeg service; see
+ * supabase/functions/compress-swing/NOTES.md for why there is no
+ * Edge Function for it.
  */
 export async function getSwingUploadUrl(input: {
   fileName: string;
@@ -116,6 +120,48 @@ export async function recordSwing(fd: FormData) {
   }
 
   const admin = createAdminClient();
+  // Stage 5 — server-side check on the file that actually landed in
+  // storage. The browser uploads straight to Storage, so the size
+  // above is only what the client claims: here the server reads the
+  // object's real size from Storage metadata and refuses anything
+  // over 25 MB (deleting the file), or a record for an upload that
+  // never arrived. If the Storage lookup itself fails, the upload is
+  // allowed through rather than breaking every upload on a transient
+  // error — the failure is logged. Duration cannot be checked this
+  // way (Storage metadata carries no duration); a client that lies
+  // about seconds is bounded by the 25 MB cap, and true duration
+  // verification needs server-side transcoding (see
+  // supabase/functions/compress-swing/NOTES.md).
+  if (videoPath) {
+    const slash = videoPath.lastIndexOf("/");
+    const folder = slash >= 0 ? videoPath.slice(0, slash) : "";
+    const fileName = slash >= 0 ? videoPath.slice(slash + 1) : videoPath;
+    try {
+      const { data: listed, error: listError } = await admin.storage
+        .from(BUCKET)
+        .list(folder, { search: fileName, limit: 10 });
+      if (listError) {
+        console.error("recordSwing storage check failed:", listError.message);
+      } else {
+        const found = (listed ?? []).find(
+          (o: { name: string; metadata?: { size?: number } | null }) =>
+            o.name === fileName,
+        );
+        if (!found) {
+          throw new Error("That upload did not finish — try uploading the video again.");
+        }
+        const realBytes = found.metadata?.size;
+        if (typeof realBytes === "number" && realBytes > VIDEO_LIMITS.maxBytes) {
+          await admin.storage.from(BUCKET).remove([videoPath]);
+          throw new Error("That video is over the 25 MB limit.");
+        }
+      }
+    } catch (e) {
+      if (e instanceof Error && /did not finish|over the 25 MB/.test(e.message)) throw e;
+      console.error("recordSwing storage check failed:", e instanceof Error ? e.message : e);
+    }
+  }
+
   // The new swing becomes the protected "latest" one; older swings
   // lose protection unless they have feedback or annotations.
   await admin
