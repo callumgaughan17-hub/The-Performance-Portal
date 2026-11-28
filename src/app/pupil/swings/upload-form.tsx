@@ -4,17 +4,21 @@ import { useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { getSwingUploadUrl, recordSwing } from "@/app/actions-stage2";
 import { Spinner } from "@/app/submit-button";
-import { VIDEO_LIMITS } from "@/lib/video";
+import { VIDEO_LIMITS, compressVideoFile, formatBytes } from "@/lib/video";
 
 /**
  * Pupil swing upload — checks the 30-second / 25 MB limits in the
- * browser (from the file's own metadata), uploads the file straight
- * to Supabase Storage via a signed URL, then records the swing.
- * No video file ever passes through the Next.js server.
+ * browser (from the file's own metadata), compresses the clip on the
+ * device where the browser allows it (Stage 5 — best-effort, the
+ * original file is uploaded when compression is not possible or not
+ * smaller), uploads the file straight to Supabase Storage via a
+ * signed URL, then records the swing. No video file ever passes
+ * through the Next.js server.
  */
 export default function UploadForm() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -26,21 +30,22 @@ export default function UploadForm() {
     e.preventDefault();
     setError(null);
     setDone(null);
-    const file = fileRef.current?.files?.[0];
-    if (!file) {
+    setStatus(null);
+    const picked = fileRef.current?.files?.[0];
+    if (!picked) {
       setError("Choose a video file first.");
       return;
     }
     setBusy(true);
     try {
-      if (file.size > VIDEO_LIMITS.maxBytes) {
+      if (picked.size > VIDEO_LIMITS.maxBytes) {
         throw new Error(
-          `That video is ${(file.size / (1024 * 1024)).toFixed(1)} MB — the limit is 25 MB. Trim it to 30 seconds or less and try again.`,
+          `That video is ${(picked.size / (1024 * 1024)).toFixed(1)} MB — the limit is 25 MB. Trim it to 30 seconds or less and try again.`,
         );
       }
       // Read the duration from the file's own metadata.
       const seconds = await new Promise<number | null>((resolve) => {
-        const url = URL.createObjectURL(file);
+        const url = URL.createObjectURL(picked);
         const v = document.createElement("video");
         v.preload = "metadata";
         v.onloadedmetadata = () => {
@@ -58,6 +63,20 @@ export default function UploadForm() {
         throw new Error(
           `That video is ${Math.round(seconds)} seconds — the limit is 30 seconds. Trim it and try again.`,
         );
+      }
+      // Stage 5: compress on the device where the browser allows it.
+      // Best-effort — if it fails or is not smaller, the original
+      // file is uploaded instead, never a broken upload.
+      let file = picked;
+      setStatus("Compressing video on your device…");
+      const compressed = await compressVideoFile(picked);
+      if (compressed) {
+        file = compressed;
+        setStatus(
+          `Compressed ${formatBytes(picked.size)} → ${formatBytes(compressed.size)} — uploading the smaller file.`,
+        );
+      } else {
+        setStatus(null);
       }
       const { token, path, signedUrl } = await getSwingUploadUrl({
         fileName: file.name,
@@ -100,8 +119,9 @@ export default function UploadForm() {
     <form onSubmit={onSubmit} className="card space-y-3">
       <h2 className="font-display text-xl text-masters-800">Upload a swing</h2>
       <p className="text-sm text-slate-500">
-        Video only, max 30 seconds and 25 MB. Your coach gets it in their
-        inbox and leaves feedback here.
+        Video only, max 30 seconds and 25 MB. Videos are compressed on
+        your device where it allows it, to save space. Your coach gets
+        it in their inbox and leaves feedback here.
       </p>
       <div>
         <label className="label" htmlFor="swing-file">Video file</label>
@@ -151,6 +171,7 @@ export default function UploadForm() {
         </select>
       </div>
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {status && !error && <p className="rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-800">{status}</p>}
       {done && <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{done}</p>}
       <button type="submit" disabled={busy} className="btn-primary">
         {busy ? (
