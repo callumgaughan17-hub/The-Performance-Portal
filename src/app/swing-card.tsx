@@ -1,6 +1,8 @@
 import { giveFeedback } from "@/app/actions-stage2";
 import { SubmitButton } from "@/app/submit-button";
 import { formatBytes } from "@/lib/stage2";
+import { parseAnnotation } from "@/lib/annotation";
+import { SwingPlayer, type CompareSwingOption } from "@/app/swing-player";
 
 export type SwingRow = {
   id: number;
@@ -17,24 +19,34 @@ export type SwingRow = {
   video_size_bytes: number | null;
   video_seconds: number | null;
   video_removed: boolean;
+  /** JSON overlay data: { strokes: [...], time: seconds | null } — "{}" until annotated (Stage 5). */
+  annotation_json: string;
+  /** True when the video is protected from the 6-month tidy-up. */
+  is_protected: boolean;
   created_at: string;
 };
 
 /**
- * One swing, with video playback (signed URL, 1 hour), feedback,
- * and — for the coach — a feedback form on swings still awaiting one.
+ * One swing, with video playback (signed URL, 1 hour), video tools
+ * (Stage 5: slow-motion scrub, coach drawing, side-by-side
+ * comparison), feedback, and — for the coach — a feedback form on
+ * swings still awaiting one.
  */
 export function SwingCard({
   swing,
   pupilName,
   videoUrl,
   isCoach,
+  compareSwings,
 }: {
   swing: SwingRow;
   pupilName: string;
   videoUrl: string | null;
   isCoach: boolean;
+  /** Other swings from the same pupil that can be compared with. */
+  compareSwings: CompareSwingOption[];
 }) {
+  const annotated = parseAnnotation(swing.annotation_json).strokes.length > 0;
   return (
     <article className="card space-y-3">
       <div className="flex items-start justify-between gap-3">
@@ -45,6 +57,11 @@ export function SwingCard({
             {swing.club ? ` · ${swing.club}` : ""} · {swing.view_type}
             {swing.kind === "checkin" ? (
               <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-800">Check-in</span>
+            ) : null}
+            {annotated ? (
+              <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+                ✎ Annotated
+              </span>
             ) : null}
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -65,7 +82,14 @@ export function SwingCard({
       </div>
 
       {videoUrl && !swing.video_removed ? (
-        <video controls preload="metadata" src={videoUrl} className="w-full rounded-xl bg-black" />
+        <SwingPlayer
+          swingId={swing.id}
+          title={swing.title}
+          videoUrl={videoUrl}
+          annotationJson={swing.annotation_json ?? "{}"}
+          isCoach={isCoach}
+          compareSwings={compareSwings}
+        />
       ) : swing.video_path && swing.video_removed ? (
         <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-500">
           This video was tidied up after 6 months. The feedback below is kept.
