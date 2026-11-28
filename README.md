@@ -1,8 +1,15 @@
-# The Performance Portal (TPP) — Hosted, Stage 1
+# The Performance Portal (TPP) — Hosted, Stage 2
 
-**Stage 1 = foundation only, free to start (£0).**
-Real email + password sign-up/sign-in for coaches and pupils, roles,
-invite codes, founders free forever, beta pupils free.
+**Stage 2 = core features, still free to start (£0).**
+Stage 1 (real email + password sign-up/sign-in, roles, invite codes,
+founders free forever, beta pupils free) plus: swing video upload +
+coach feedback, drill library + assignments, Trackman Combine
+upload/entry + Targets & Goals with a Strokes Gained-style view.
+
+> Stage 2 code is built and verified locally (`npm run build` passes)
+> but NOT pushed to GitHub and NOT live. The user must run the Stage 2
+> SQL below, then push + trigger a Vercel Deploy Hook (auto-deploy is
+> broken — no webhooks on the repo).
 
 > Nothing here has been deployed, no external account has been created,
 > and no keys are in this repo. The user must do the three steps in
@@ -31,14 +38,132 @@ invite codes, founders free forever, beta pupils free.
   swing / annotated swing / feedback videos. Enforcement lands with the
   video feature in Stage 2; the limits are already in `pricing.ts`.
 
-## What Stage 1 does NOT build (Stage 2+)
+## What Stage 2 builds (new in this folder)
 
-Swings / video upload and annotation, drill library, Trackman Combine
-upload + Targets & Goals / strokes-gained, lesson booking + Stripe
-payments, coach–pupil messaging + notifications, practice logging +
-on-course rounds, Rewards, Most Improved leaderboard, pupil-tier
-upgrade checkout, email notifications for bookings/payments, or a
-custom domain. See `STAGE-PLAN.md` for the Stage 2 order and estimates.
+- **Swings** (`/coach/swings`, `/pupil/swings`) — pupil uploads a swing
+  video (max 30 seconds / 25 MB, checked in the browser from the file's
+  own metadata), straight to the private Supabase Storage bucket
+  `swing-videos` via a signed upload URL — no video file ever passes
+  through the Next.js server. Coach sees an inbox (awaiting feedback
+  first), plays the video (1-hour signed URL), and leaves feedback,
+  which marks the swing reviewed and protects the video from tidy-up.
+  A "Tidy old videos" button deletes video files of unprotected swings
+  older than 6 months (latest swing, feedback swings and annotated
+  swings are always kept; the swing row and feedback stay).
+- **Drills** (`/coach/drills`, `/pupil/drills`) — the 9-drill library
+  from the Muse prototype (5 basic drills marked ★), coach can add a
+  drill and assign one to a pupil for the week, pupil ticks it off.
+  Free-tier pupils can only be assigned the 5 basic drills — the full
+  library is Paid (£12/month). That rule is enforced in the
+  `assignDrill` server action, same as the prototype.
+- **Combine + Targets & Goals** (`/coach/combine`, `/pupil/combine`) —
+  coach records a Trackman Combine test per pupil (test date, total
+  score, distance from pin at 60/70/80/90/100/120/140/150/160/180/
+  Driver, drive distance/offline, Strokes Gained-style figures,
+  putting entered by hand) — by hand, by pasting the
+  shared Trackman report link, or by uploading a TPS Shot Analysis
+  CSV export (see below). The link import POSTs the link's report id
+  to Trackman's own report feed (`golf-player-activities.trackmangolf.
+  com/api/reports/getreport`, no login needed — verified against a
+  real shared link, 28 Nov 2026), shows the parsed score, yardages
+  and drive numbers for confirmation, then saves them. Trackman's
+  real Combine targets are 60/70/80/90/100/120/140/160/180 + Driver
+  (no 150 — imported tests leave that tile blank, never invented).
+  Drive offline is the mean absolute distance offline. Strokes
+  Gained-style figures are NOT in the Trackman feed, so an imported
+  test stores 0s (putting null) until entered by hand. The panel
+  shows latest score, previous-test change,
+  yardage tiles, SG-style bars (weakest first, labelled
+  "Strokes Gained-style" — never official on-course Strokes Gained),
+  and test history. Free-tier pupils see their latest score only.
+  Targets & Goals (current/goal handicap, target date, focus, coach's
+  "potential" note) is shared and editable by the pupil and their coach.
+
+  **CSV import** (`src/lib/trackmanCsv.ts`, `combine-csv-form.tsx`) —
+  upload the file TPS writes (Shot Analysis → Table View → Export →
+  TrackMan CSV). One row per shot; the parser skips TPS's `sep=,`
+  line and units row, reads Carry / Total / Side / Total Side / Club
+  / Date, and converts feet/metres to yards. What the file does and
+  does not carry, stated on the preview before anything is saved:
+  no Distance from Pin column — worked out per shot as
+  sqrt((target − carry)² + side²); no Target column — each shot is
+  grouped to the nearest Combine target (60–180, within ~12 yards,
+  10% at longer distances; driver by club or carry over 205 yards),
+  and shots that sit nowhere near a target are counted as
+  unassigned and left out; and NO Combine score — Trackman's 0–100
+  scoring is not published, so it is never computed from the file.
+  If the export happens to carry a per-shot Score column it is used
+  (total = mean of the per-target scores); otherwise the test saves
+  with a total of 0, the panel shows "—", and the confirm screen
+  offers a box to type the total in from the Trackman report.
+  The parser was verified against synthetic TPS-style CSVs (31
+  checks, including a metric file, L/R side labels, a UK date and
+  unassigned shots) — but NOT against a real TPS export yet: the
+  first real file should be checked against its preview before
+  saving, to confirm the column names and units match.
+
+## What Stage 2 does NOT build (Stage 3+)
+
+Lesson booking + Stripe payments, coach–pupil messaging +
+notifications, video annotation (drawing / slow-mo / side-by-side),
+practice logging + on-course rounds, Rewards, Most Improved
+leaderboard, pupil-tier upgrade checkout, email notifications for
+bookings/payments, or a custom domain. See `STAGE-PLAN.md`.
+Video compression on upload is also NOT built: the 30s / 25MB limits
+are enforced, but true transcoding needs a Supabase Edge Function
+(ffmpeg) — a Stage 5 job.
+
+## Stage 2 — what you need to do to go live (~10 min, £0)
+
+The code is built and verified locally but NOT pushed and NOT live.
+Do these in order:
+
+### 1. Run the Stage 2 SQL in Supabase (~2 min)
+
+In Supabase, go to **SQL Editor → New query**, paste the whole
+contents of `supabase/schema-stage2.sql` in this folder, and click
+**Run**. It creates:
+
+- Tables: `swings`, `drills`, `drill_assignments`, `combines`,
+  `targets_goals` — with Row Level Security and grants to `anon` /
+  `authenticated` (the grants are in the file — without them the app
+  gets "permission denied for table ...", as Stage 1 proved).
+- The private storage bucket `swing-videos` + its storage policies.
+- The 9-drill seed library (5 basic drills marked ★).
+
+It is safe to re-run: tables use `if not exists`, the drill seed uses
+`on conflict (title) do nothing`, the bucket insert uses
+`on conflict (id) do nothing`. If the SQL Editor warns about
+"destructive operations", that is only because the file drops no
+tables — it only creates; tap **Run query**.
+
+If you prefer to create the bucket in the dashboard instead:
+**Storage → New bucket → name `swing-videos`, Private** — then run
+only the four `create policy ... on storage.objects` statements from
+the SQL file.
+
+### 2. Push to GitHub, then trigger a Vercel Deploy Hook (~5 min)
+
+Vercel auto-deploy is broken (no webhooks on the repo), so pushing
+alone does nothing. After the push, open the Deploy Hook URL in
+**Vercel → Project → Settings → Git → Deploy Hooks** (create a fresh
+one if the old hook id returns `not_found` — that happened
+2026-11-27). It returns a `PENDING` job; the deployment then appears
+in **Deployments** — check the top entry is the latest commit and
+says **Ready**. A fresh hook deployment builds the latest `main`,
+so it will not get stuck on an intermediate commit the way the
+file-by-file push deployments did.
+
+### 3. Smoke-test on the live site (~3 min)
+
+1. Sign in as coach → **Swings**, **Drills**, **Combine** links are on
+   the dashboard. Drills should list the 9 seeded drills.
+2. Sign up a pupil (or use an existing one), join with the coach's
+   invite code, upload a short swing video from **My swings** — it
+   should appear in the coach's **Swings** inbox as awaiting feedback.
+3. Coach leaves feedback → the pupil sees it on their swing.
+4. Coach → **Combine** → pick the pupil → **Add a Combine test** →
+   the panel shows the score, yardages and SG-style bars.
 
 ## What you need to do next — all free, about 30 minutes
 
@@ -161,15 +286,33 @@ hosted/
 ├── STAGE-PLAN.md              # Stage 2+ order, time + token estimates
 ├── package.json               # Next 14, React 18, Supabase, Tailwind
 ├── .env.example               # keys to fill in (never commit .env.local)
-├── supabase/schema.sql        # profiles + invites + RLS + founder seed
-├── src/app/page.tsx           # landing / role redirect
+├── supabase/schema.sql        # Stage 1: profiles + invites + RLS + founder seed
+├── supabase/schema-stage2.sql # Stage 2: swings, drills, assignments,
+│                              #   combines, targets_goals, swing-videos
+│                              #   bucket + seed drills (run in SQL Editor)
+├── src/app/page.tsx           # landing / role redirect (force-dynamic)
 ├── src/app/(auth)/sign-up/    # coach/pupil sign-up (email + password)
 ├── src/app/(auth)/sign-in/    # sign-in
 ├── src/app/auth/callback/     # email-confirmation callback
-├── src/app/coach/             # coach dashboard + invite code
+├── src/app/coach/             # dashboard + invite code
+├── src/app/coach/swings/      # Stage 2: coach swing inbox + feedback
+├── src/app/coach/drills/      # Stage 2: drill library + assign
+├── src/app/coach/combine/     # Stage 2: Combine tests + Targets & Goals
 ├── src/app/pupil/             # pupil dashboard + plan
-├── src/app/join/              # pupil joins a coach with a code
+├── src/app/pupil/swings/      # Stage 2: upload swings + feedback
+├── src/app/pupil/drills/      # Stage 2: assigned drills + tick-off
+├── src/app/pupil/combine/     # Stage 2: own Combine + goals
 ├── src/app/actions.ts         # sign-out, create invite, join coach
+├── src/app/actions-stage2.ts  # Stage 2: swings, drills, Combine, goals
+├── src/app/combine-panel.tsx  # Stage 2: Combine display (shared)
+├── src/app/combine-import-form.tsx  # Stage 2: paste-a-Trackman-link import (coach + pupil)
+├── src/app/combine-csv-form.tsx  # Stage 2: TPS CSV upload import (coach + pupil)
+├── src/app/swing-card.tsx     # Stage 2: swing + video + feedback (shared)
+├── src/lib/combine.ts         # Stage 2: yardages, SG-style helpers
+├── src/lib/trackman.ts         # Stage 2: Trackman report-link feed (getreport) + parser
+├── src/lib/trackmanCsv.ts      # Stage 2: TPS Shot Analysis CSV parser
+├── src/lib/stage2.ts          # Stage 2: session/scope helpers
+├── src/lib/video.ts           # Stage 2: 30s/25MB limits (client-safe)
 ├── src/lib/pricing.ts         # £12/mo, founders free, video limits
 ├── src/lib/supabase/          # browser + server clients
 └── src/middleware.ts          # Supabase session refresh
