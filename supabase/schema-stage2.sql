@@ -155,6 +155,15 @@ grant select, insert, update, delete on public.drill_assignments to anon, authen
 grant select, insert, update, delete on public.combines to anon, authenticated;
 grant select, insert, update, delete on public.targets_goals to anon, authenticated;
 grant usage, select on all sequences in schema public to anon, authenticated;
+-- 2026-11-28: server actions use the service_role key, and it also needs
+-- explicit grants (same "permission denied" bug found on the Stage 3
+-- tables — the admin client could read but not write).
+grant select, insert, update, delete on public.drills to service_role;
+grant select, insert, update, delete on public.swings to service_role;
+grant select, insert, update, delete on public.drill_assignments to service_role;
+grant select, insert, update, delete on public.combines to service_role;
+grant select, insert, update, delete on public.targets_goals to service_role;
+grant usage, select on all sequences in schema public to service_role;
 
 -- Drills: the library is shared — any signed-in user can read it.
 -- (Free-tier pupils only get the 5 basic drills assigned; that is
