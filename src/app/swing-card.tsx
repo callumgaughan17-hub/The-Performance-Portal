@@ -1,0 +1,105 @@
+import { giveFeedback } from "@/app/actions-stage2";
+import { formatBytes } from "@/lib/stage2";
+
+export type SwingRow = {
+  id: number;
+  pupil_id: string;
+  coach_id: string;
+  title: string;
+  club: string;
+  view_type: string;
+  kind: "lesson" | "checkin";
+  status: "awaiting" | "reviewed";
+  feedback: string;
+  video_path: string | null;
+  video_mime: string | null;
+  video_size_bytes: number | null;
+  video_seconds: number | null;
+  video_removed: boolean;
+  created_at: string;
+};
+
+/**
+ * One swing, with video playback (signed URL, 1 hour), feedback,
+ * and — for the coach — a feedback form on swings still awaiting one.
+ */
+export function SwingCard({
+  swing,
+  pupilName,
+  videoUrl,
+  isCoach,
+}: {
+  swing: SwingRow;
+  pupilName: string;
+  videoUrl: string | null;
+  isCoach: boolean;
+}) {
+  return (
+    <article className="card space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="font-semibold text-slate-900">{swing.title}</h3>
+          <p className="text-sm text-slate-500">
+            {pupilName} · {swing.created_at.slice(0, 10)}
+            {swing.club ? ` · ${swing.club}` : ""} · {swing.view_type}
+            {swing.kind === "checkin" ? (
+              <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-800">Check-in</span>
+            ) : null}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {swing.video_seconds != null ? `${Math.round(swing.video_seconds)}s · ` : ""}
+            {formatBytes(swing.video_size_bytes)}
+            {swing.video_removed ? " · video tidied up after 6 months" : ""}
+          </p>
+        </div>
+        {swing.status === "awaiting" ? (
+          <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">
+            ● Waiting for feedback
+          </span>
+        ) : (
+          <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">
+            ✓ Feedback given
+          </span>
+        )}
+      </div>
+
+      {videoUrl && !swing.video_removed ? (
+        <video controls preload="metadata" src={videoUrl} className="w-full rounded-xl bg-black" />
+      ) : swing.video_path && swing.video_removed ? (
+        <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-500">
+          This video was tidied up after 6 months. The feedback below is kept.
+        </p>
+      ) : (
+        <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-500">
+          No video file attached to this swing.
+        </p>
+      )}
+
+      {swing.feedback ? (
+        <div className="rounded-xl bg-masters-50 p-3">
+          <p className="text-xs font-semibold tracking-wide text-slate-500">COACH FEEDBACK</p>
+          <p className="mt-1 text-sm leading-6 text-slate-900">{swing.feedback}</p>
+        </div>
+      ) : isCoach ? (
+        <form action={giveFeedback} className="space-y-2">
+          <input type="hidden" name="swing_id" value={swing.id} />
+          <label className="block text-sm font-medium text-slate-700">
+            Your feedback for {pupilName.split(" ")[0]}
+            <textarea
+              name="feedback"
+              rows={3}
+              required
+              placeholder="What you see, what to work on next…"
+              className="input mt-1"
+            />
+          </label>
+          <button type="submit" className="btn-primary">
+            Send feedback
+          </button>
+        </form>
+      ) : (
+        <p className="text-sm text-slate-500">Your coach hasn&apos;t left feedback on this one yet.</p>
+      )}
+    </article>
+  );
+}
