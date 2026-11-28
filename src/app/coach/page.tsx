@@ -70,6 +70,9 @@ export default async function CoachDashboard() {
         <a href="/coach/combine" className="card p-3 text-center text-sm font-semibold text-masters-700">
           Combine
         </a>
+        <a href="/coach/practice" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Practice
+        </a>
         <a href="/coach/bookings" className="card p-3 text-center text-sm font-semibold text-masters-700">
           Bookings
         </a>
@@ -140,9 +143,12 @@ export default async function CoachDashboard() {
       </section>
 
       <section className="card">
-        <h2 className="font-semibold text-masters-800">Stage 5 — what&apos;s here, what&apos;s next</h2>
+        <h2 className="font-semibold text-masters-800">Stage 6 — what&apos;s here, what&apos;s next</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Stage 5 is live: video tools on swings — draw on a video,
+          Stage 6 is live: practice logging with streaks, and
+          on-course rounds — score vs par, greens, fairways, putts
+          and Strokes Gained-style putting, per pupil. Stage 5
+          stays: video tools on swings — draw on a video,
           slow motion, side-by-side comparison, and uploads
           compressed in the browser with a 25 MB server-side check.
           Stage 4 stays: coach–pupil messaging (one private thread
@@ -151,8 +157,7 @@ export default async function CoachDashboard() {
           tomorrow, feedback ready, drill due — sent by email when
           Resend is set up, in-app if not. Stage 3 stays: lesson
           booking, package credits, Stripe payments in test mode only,
-          and receipts. Still to come: practice, Rewards and the
-          leaderboard.
+          and receipts. Still to come: Rewards and the leaderboard.
         </p>
         <p className="mt-2 text-sm text-slate-600">
           Pricing: beta pupils are free; Paid is £{PRICING.pupil.paid.priceMonthlyPence / 100}/month later.
