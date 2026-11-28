@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile, getSwingVideoUrl } from "@/lib/stage2";
 import { SwingCard, type SwingRow } from "@/app/swing-card";
 import { cleanupOldVideos } from "@/app/actions-stage2";
+import { SubmitButton } from "@/app/submit-button";
 
 /** Coach swing inbox — awaiting feedback first, then reviewed. */
 export default async function CoachSwingsPage() {
@@ -53,9 +54,9 @@ export default async function CoachSwingsPage() {
           with feedback and any annotated swing are always kept — only the
           video file goes, the swing and feedback stay.
         </p>
-        <button type="submit" className="btn-secondary w-auto shrink-0 px-4 py-2">
+        <SubmitButton className="btn-secondary w-auto shrink-0 px-4 py-2" pendingLabel="Tidying…">
           Tidy old videos
-        </button>
+        </SubmitButton>
       </form>
 
       {!rows.length ? (
