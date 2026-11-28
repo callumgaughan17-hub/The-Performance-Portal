@@ -37,6 +37,24 @@ const WEEKDAYS: { n: number; label: string }[] = [
   { n: 0, label: "Sunday" },
 ];
 
+/**
+ * A Supabase query that never rejects. Without this, one failed fetch
+ * (network error between Vercel and Supabase) rejects the page's
+ * Promise.all below and crashes the whole page with "Application
+ * error" — seen 2026-11-28 on /coach/bookings for a coach with no
+ * pupils. Every query here already renders an empty section when its
+ * data is null, so a failed request degrades to an empty list instead
+ * of a crash. (Supabase query *errors* already resolve with
+ * { data: null, error }; only fetch-level failures reject, and the
+ * client retries GETs 3 times before giving up — so a crash here
+ * means the fetch failed repeatedly, not just once.)
+ */
+function safeQuery<T>(
+  p: PromiseLike<{ data: T | null }>,
+): Promise<{ data: T | null }> {
+  return Promise.resolve(p).catch(() => ({ data: null }));
+}
+
 /** Coach bookings — book for pupils, availability, pricing, packages, receipts. */
 export default async function CoachBookingsPage(props: {
   searchParams?: { date?: string };
@@ -58,14 +76,14 @@ export default async function CoachBookingsPage(props: {
   const supabase = createClient();
   const [pupilsRes, bookingsRes, paymentsRes, availRes, blockedRes, pricingRes, packagesRes, creditsRes] =
     await Promise.all([
-      supabase.from("profiles").select("id, full_name, email").eq("coach_id", coachId).eq("role", "pupil").order("created_at", { ascending: true }),
-      supabase.from("bookings").select("*").eq("coach_id", coachId).order("lesson_date", { ascending: true }).order("start_time", { ascending: true }),
-      supabase.from("payments").select("*").eq("coach_id", coachId).order("paid_at", { ascending: false }).limit(20),
-      supabase.from("coach_availability").select("weekday, slot_time, is_on").eq("coach_id", coachId),
-      supabase.from("blocked_slots").select("*").eq("coach_id", coachId).gte("lesson_date", todayIso).order("lesson_date", { ascending: true }),
-      supabase.from("coach_pricing").select("single_lesson_price_pence").eq("coach_id", coachId).single(),
-      supabase.from("lesson_packages").select("*").or(`coach_id.is.null,coach_id.eq.${coachId}`).order("price_pence", { ascending: true }),
-      supabase.from("package_credits").select("*").eq("coach_id", coachId),
+      safeQuery(supabase.from("profiles").select("id, full_name, email").eq("coach_id", coachId).eq("role", "pupil").order("created_at", { ascending: true })),
+      safeQuery(supabase.from("bookings").select("*").eq("coach_id", coachId).order("lesson_date", { ascending: true }).order("start_time", { ascending: true })),
+      safeQuery(supabase.from("payments").select("*").eq("coach_id", coachId).order("paid_at", { ascending: false }).limit(20)),
+      safeQuery(supabase.from("coach_availability").select("weekday, slot_time, is_on").eq("coach_id", coachId)),
+      safeQuery(supabase.from("blocked_slots").select("*").eq("coach_id", coachId).gte("lesson_date", todayIso).order("lesson_date", { ascending: true })),
+      safeQuery(supabase.from("coach_pricing").select("single_lesson_price_pence").eq("coach_id", coachId).single()),
+      safeQuery(supabase.from("lesson_packages").select("*").or(`coach_id.is.null,coach_id.eq.${coachId}`).order("price_pence", { ascending: true })),
+      safeQuery(supabase.from("package_credits").select("*").eq("coach_id", coachId)),
     ]);
   const pupils = (pupilsRes.data ?? []) as { id: string; full_name: string | null; email: string }[];
   const bookings = (bookingsRes.data ?? []) as BookingRow[];
