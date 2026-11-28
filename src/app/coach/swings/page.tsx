@@ -3,10 +3,12 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getSessionProfile, getSwingVideoUrl } from "@/lib/stage2";
+import { getSessionProfile, getSwingVideoUrl, formatBytes } from "@/lib/stage2";
 import { SwingCard, type SwingRow } from "@/app/swing-card";
+import type { CompareSwingOption } from "@/app/swing-player";
 import { cleanupOldVideos } from "@/app/actions-stage2";
 import { SubmitButton } from "@/app/submit-button";
+import { PRICING } from "@/lib/pricing";
 
 /** Coach swing inbox — awaiting feedback first, then reviewed. */
 export default async function CoachSwingsPage() {
@@ -33,6 +35,33 @@ export default async function CoachSwingsPage() {
   for (const s of rows) {
     videoUrls.set(String(s.id), await getSwingVideoUrl(s.video_removed ? null : s.video_path));
   }
+  // Side-by-side options for each swing: the same pupil's other
+  // swings that still have a video file.
+  const compareOptions = new Map<number, CompareSwingOption[]>();
+  for (const s of rows) {
+    compareOptions.set(
+      s.id,
+      rows
+        .filter((o) => o.pupil_id === s.pupil_id && o.id !== s.id && !o.video_removed && o.video_path)
+        .map((o) => ({
+          id: o.id,
+          title: o.title,
+          date: o.created_at.slice(0, 10),
+          videoUrl: videoUrls.get(String(o.id)) ?? null,
+        })),
+    );
+  }
+
+  // Storage indicator (Stage 5): what is actually stored, from the
+  // swing rows — counts only videos still on file, sizes are the
+  // uploaded sizes. Supabase free tier is 1 GB total storage.
+  const stored = rows.filter((s) => s.video_path && !s.video_removed);
+  const totalBytes = stored.reduce((sum, s) => sum + (s.video_size_bytes ?? 0), 0);
+  const cutoff = new Date();
+  cutoff.setMonth(cutoff.getMonth() - PRICING.videoStorage.deleteAfterMonths);
+  const dueCount = stored.filter(
+    (s) => !s.is_protected && new Date(s.created_at) < cutoff,
+  ).length;
 
   return (
     <div className="space-y-5">
@@ -47,6 +76,26 @@ export default async function CoachSwingsPage() {
           ← Dashboard
         </Link>
       </section>
+
+      <div className="card">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-xl text-masters-800">Swing video storage</h2>
+          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">
+            {stored.length} video{stored.length === 1 ? "" : "s"} · ≈ {formatBytes(totalBytes)} of 1 GB
+          </span>
+        </div>
+        <p className="mt-1 text-sm leading-6 text-slate-600">
+          Uploads are capped at 30 seconds and 25 MB, and compressed on the
+          way in where the pupil&apos;s device allows it. Videos over 6 months
+          old are tidied away — except each pupil&apos;s latest swing, any
+          annotated swing and any video with coach feedback on it.
+        </p>
+        <p className="mt-2 text-sm font-medium text-slate-800">
+          {dueCount > 0
+            ? `${dueCount} video${dueCount === 1 ? "" : "s"} past the 6-month mark and due for removal.`
+            : "No videos are due for removal right now."}
+        </p>
+      </div>
 
       <form action={cleanupOldVideos} className="card flex items-center justify-between gap-3">
         <p className="text-sm text-slate-600">
@@ -76,6 +125,7 @@ export default async function CoachSwingsPage() {
             pupilName={names.get(s.pupil_id) ?? "Pupil"}
             videoUrl={videoUrls.get(String(s.id)) ?? null}
             isCoach
+            compareSwings={compareOptions.get(s.id) ?? []}
           />
         ))
       )}
