@@ -1,4 +1,5 @@
 import { giveFeedback } from "@/app/actions-stage2";
+import { SubmitButton } from "@/app/submit-button";
 import { formatBytes } from "@/lib/stage2";
 
 export type SwingRow = {
@@ -93,9 +94,9 @@ export function SwingCard({
               className="input mt-1"
             />
           </label>
-          <button type="submit" className="btn-primary">
+          <SubmitButton className="btn-primary" pendingLabel="Sending…">
             Send feedback
-          </button>
+          </SubmitButton>
         </form>
       ) : (
         <p className="text-sm text-slate-500">Your coach hasn&apos;t left feedback on this one yet.</p>
