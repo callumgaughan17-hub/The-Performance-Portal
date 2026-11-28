@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { visiblePackages, buyPackage, bookLesson } from "@/app/actions-stage3";
 import { DayPicker, BookingLists, type BookingRow } from "@/app/booking-ui";
+import { SubmitButton } from "@/app/submit-button";
 import {
   SLOT_TIMES,
   bookingDays,
@@ -263,9 +264,9 @@ export default async function PupilBookingsPage(props: {
                 You have no lesson credits — buy a package below first.
               </p>
             ) : null}
-            <button type="submit" className="btn-primary" disabled={totalLeft <= 0}>
+            <SubmitButton className="btn-primary" disabled={totalLeft <= 0} pendingLabel="Booking…">
               Book lesson — uses 1 credit
-            </button>
+            </SubmitButton>
           </form>
 
           <section className="card space-y-3">
@@ -299,12 +300,12 @@ export default async function PupilBookingsPage(props: {
                     </div>
                     <form action={buyPackage} className="shrink-0">
                       <input type="hidden" name="package_id" value={p.id} />
-                      <button
-                        type="submit"
+                      <SubmitButton
                         className="rounded-full bg-masters-600 px-4 py-2 text-xs font-semibold text-white hover:bg-masters-700"
+                        pendingLabel="Buying…"
                       >
                         Buy
-                      </button>
+                      </SubmitButton>
                     </form>
                   </li>
                 ))}
