@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/actions";
 import { SubmitButton } from "@/app/submit-button";
+import { getUnreadCounts } from "@/lib/messages";
 import { PRICING } from "@/lib/pricing";
 
 export default async function PupilDashboard() {
@@ -39,6 +40,8 @@ export default async function PupilDashboard() {
 
   const isPaid = profile.pupil_tier === "paid";
 
+  const counts = await getUnreadCounts(supabase, user.id, "pupil");
+
   return (
     <div className="space-y-5">
       <section className="card">
@@ -72,6 +75,22 @@ export default async function PupilDashboard() {
         </a>
         <a href="/pupil/bookings" className="card p-3 text-center text-sm font-semibold text-masters-700">
           Bookings
+        </a>
+        <a href="/pupil/messages" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Messages
+          {counts.unreadMessages > 0 ? (
+            <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-azalea-500 px-1.5 text-xs font-bold text-white">
+              {counts.unreadMessages}
+            </span>
+          ) : null}
+        </a>
+        <a href="/pupil/inbox" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Inbox
+          {counts.unreadNotifications > 0 ? (
+            <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-azalea-500 px-1.5 text-xs font-bold text-white">
+              {counts.unreadNotifications}
+            </span>
+          ) : null}
         </a>
       </nav>
 
@@ -109,15 +128,14 @@ export default async function PupilDashboard() {
       </section>
 
       <section className="card">
-        <h2 className="font-semibold text-masters-800">Stage 3 — what&apos;s here, what&apos;s next</h2>
+        <h2 className="font-semibold text-masters-800">Stage 4 — what&apos;s here, what&apos;s next</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Stage 3 is live: book lessons with your coach, buy lesson
-          packages (Stripe test mode only — no real money moves), and
-          see your credits and receipts. Stage 2 stays: upload swings
-          for feedback, see your drills for the week, and track your
-          Combine tests with Targets &amp; Goals. Still to come:
-          messaging, video annotation, practice, Rewards and the
-          leaderboard.
+          Stage 4 is live: message your coach, and check your Inbox
+          for lesson, feedback, drill and payment notifications.
+          Stage 3 stays: book lessons, buy lesson packages (Stripe
+          test mode only — no real money moves), and see your credits
+          and receipts. Still to come: video annotation, practice,
+          Rewards and the leaderboard.
         </p>
       </section>
     </div>
