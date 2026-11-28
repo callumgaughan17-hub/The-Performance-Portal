@@ -69,6 +69,37 @@ Coach–pupil chat, in-app Inbox, email reminders (lesson tomorrow,
 feedback ready, drill due).
 - Time: half a day · Tokens: ~150,000–300,000
 
+**DONE 2026-11-28 (built + verified locally, NOT pushed, NOT live).**
+Built: `supabase/schema-stage4.sql` (messages table with RLS +
+grants to anon/authenticated/service_role; notifications table gains
+a `read_at` column and two new kinds, `feedback_ready` and
+`drill_assigned`); `src/lib/messages.ts` (unread counts for the
+dashboard badges, error-tolerant if the Stage 4 SQL has not been
+run yet); `src/app/actions-stage4.ts` (sendMessage, markThreadRead,
+markNotificationRead, markAllNotificationsRead);
+`/coach/messages` + `/pupil/messages` (one private thread per
+coach–pupil pair, 2,000-char cap, opening a thread marks it read);
+`/coach/inbox` + `/pupil/inbox` (all notifications, unread
+highlighted, mark one/all read, email state shown); dashboard
+Messages/Inbox tiles with unread badges; `giveFeedback` and
+`assignDrill` now create feedback-ready / drill-due notifications
+(best-effort, via the existing createNotification + Resend path);
+lesson-tomorrow reminder route verified — it already sends via
+Resend when configured. `npm run typecheck` and `npm run build`
+pass (22 routes, 4 new ones ƒ Dynamic); SQL validated with pglast
+(15 statements); production smoke test: `/` 200, all 14 protected
+pages unauthenticated 307 → sign-in, reminders without secret 503,
+webhook GET 405. To go live: run schema-stage4.sql in Supabase
+(AFTER schema-stage3.sql), push to GitHub — Vercel auto-deploys
+`main` by itself since the GitHub reconnect on 2026-11-28 — then
+smoke-test messaging + Inbox with the test pupil. NOT verified
+without live Supabase/Resend keys: real message/inbox flows
+against a live database, actual email delivery, or the Vercel
+Cron call for the reminders route — those need the go-live steps
+done first. NOT built in Stage 4: message attachments, group
+threads, push notifications, or a nightly "drills still undone"
+digest (drill-due is a notification at assignment time).
+
 ## Stage 5 — video annotation
 
 Drawing on video, slow-motion scrub, side-by-side comparison.
