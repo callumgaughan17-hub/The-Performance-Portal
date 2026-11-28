@@ -1,18 +1,21 @@
-# The Performance Portal (TPP) — Hosted, Stage 2
+# The Performance Portal (TPP) — Hosted, Stage 3
 
-**Stage 2 = core features, still free to start (£0).**
+**Stage 3 = booking + payments, still free to start (£0).**
 Stage 1 (real email + password sign-up/sign-in, roles, invite codes,
-founders free forever, beta pupils free) plus: swing video upload +
-coach feedback, drill library + assignments, Trackman Combine
-upload/entry + Targets & Goals with a Strokes Gained-style view.
+founders free forever, beta pupils free) plus Stage 2 (swing video
+upload + coach feedback, drill library + assignments, Trackman Combine
+upload/entry + Targets & Goals with a Strokes Gained-style view) plus:
+lesson booking (14-day picker, 60-minute slots), package credits,
+Stripe Checkout in test mode only, receipts, and booking/payment
+email notifications (in-app + optional free Resend email).
 
-> Stage 2 code is built and verified locally (`npm run build` passes)
-> but NOT pushed to GitHub and NOT live. The user must run the Stage 2
+> Stage 3 code is built and verified locally (`npm run build` passes)
+> but NOT pushed to GitHub and NOT live. The user must run the Stage 3
 > SQL below, then push + trigger a Vercel Deploy Hook (auto-deploy is
 > broken — no webhooks on the repo).
 
 > Nothing here has been deployed, no external account has been created,
-> and no keys are in this repo. The user must do the three steps in
+> and no keys are in this repo. The user must do the steps in
 > **“What you need to do next”** below — each one is free.
 
 ## What Stage 1 builds
@@ -32,7 +35,9 @@ upload/entry + Targets & Goals with a Strokes Gained-style view.
   code, is linked to that coach only, and only ever sees that coach.
 - **Pricing config** — `src/lib/pricing.ts` is the single source of
   truth. Paid pupil tier is £12/month (pupil pays). **Stripe is NOT
-  wired in Stage 1** — test mode only in Stage 2+, so no real money moves.
+  wired in Stage 1** — test mode only in Stage 3, for lesson packages
+  (the £12/month tier checkout itself lands in Stage 9), so no real
+  money moves.
 - **Video storage limits (designed, not yet enforced)** — 30 seconds /
   25 MB cap, compression on upload, 6-month tidy-up keeping the latest
   swing / annotated swing / feedback videos. Enforcement lands with the
@@ -102,6 +107,151 @@ upload/entry + Targets & Goals with a Strokes Gained-style view.
   first real file should be checked against its preview before
   saving, to confirm the column names and units match.
 
+## What Stage 3 builds (new in this folder)
+
+- **Booking** (`/coach/bookings`, `/pupil/bookings`) — 14-day picker
+  (day chips), 60-minute slots at 09:00, 10:30, 12:00, 13:30, 15:00,
+  16:30, 18:00 (same as the Muse prototype). Taken slots show as
+  Booked; blocked or not-offered slots are greyed out. Booking uses
+  1 package credit; cancelling returns the credit; the coach can
+  mark a lesson Done. Upcoming + history lists, optional lesson-focus
+  note. A partial unique index on `bookings` (coach, date, time,
+  status = 'booked') makes double-booking impossible even if two
+  people book the same slot at the same instant.
+- **Availability** (coach, on `/coach/bookings`) — weekly availability
+  per weekday × slot (all 7 slots on by default — a new coach needs
+  no setup), plus one-off blocked slots (away, holiday) with a reason.
+- **Packages + pricing** — seeded defaults (shared templates): Single
+  Lesson £45 (1 lesson, credits last 30 days), 5-Lesson Block £199
+  (5 lessons, 90 days), Monthly Coaching £99 (2 lessons a month,
+  30 days). The coach can edit their single-lesson price and add
+  their own packages (their own package with the same name overrides
+  the shared one); pupils see the shared templates plus their own
+  coach's packages.
+- **Payments — Stripe TEST MODE ONLY** — the pupil buys a package
+  from `/pupil/bookings`, is sent to Stripe Checkout, and pays with a
+  test card (4242 4242 4242 4242). The webhook
+  (`/api/stripe/webhook`, signature verified with the raw body)
+  records the payment, generates a receipt code like
+  `TPP-1234-ABCDEF`, and grants the lesson credits — only after
+  Stripe confirms payment. Idempotency: a Checkout session already
+  recorded is never paid twice. If no Stripe test key is configured,
+  buying refuses with a plain-English error and no payment is taken.
+  The coach can also record a manual/offline payment (cash / bank
+  transfer) — clearly labelled "Manual (cash/bank)" on the receipt —
+  which adds the credits straight away.
+- **Receipts** — every payment (Stripe test or manual) lists package,
+  amount, method, status, date and receipt code, on both the coach
+  and pupil Bookings pages.
+- **Notifications + email** — in-app notifications (the
+  `notifications` table) plus an email attempt via Resend (free tier,
+  optional). Events: booking made (pupil confirmation + coach email),
+  booking cancelled (both), payment receipt (pupil receipt + coach
+  notification), low credits (≤1 left — flagged to coach and pupil).
+  Without Resend keys the email is recorded as `not_configured` and
+  the in-app notification still works. A lesson-tomorrow reminder
+  route (`GET /api/reminders?secret=...`, guarded by
+  `REMINDER_SECRET`) finds tomorrow's booked lessons and reminds
+  pupil + coach once each — run it from a free Vercel Cron (daily)
+  or open the URL by hand; no cron is set up in the app.
+
+## What Stage 3 does NOT build (Stage 4+)
+
+Coach–pupil messaging + notifications inbox, video annotation
+(drawing / slow-mo / side-by-side), practice logging + on-course
+rounds, Rewards, Most Improved leaderboard, pupil-tier upgrade
+checkout (£12/month — the tier itself is still not charged; lesson
+packages above are separate), or a custom domain. See
+`STAGE-PLAN.md`. Video compression on upload is also NOT built:
+the 30s / 25MB limits are enforced, but true transcoding needs a
+Supabase Edge Function (ffmpeg) — a Stage 5 job.
+
+## Stage 3 — what you need to do to go live (~15 min, £0)
+
+The code is built and verified locally but NOT pushed and NOT live.
+Do these in order:
+
+### 1. Run the Stage 3 SQL in Supabase (~2 min)
+
+In Supabase, go to **SQL Editor → New query**, paste the whole
+contents of `supabase/schema-stage3.sql` in this folder, and click
+**Run**. Run it AFTER `supabase/schema-stage2.sql` (Stage 2 must
+already be in place — Stage 3 references `public.profiles` from
+Stage 1 and nothing from Stage 2, but the app expects both). It creates:
+
+- Tables: `coach_pricing`, `lesson_packages`, `package_credits`,
+  `coach_availability`, `blocked_slots`, `bookings`, `payments`,
+  `notifications` — with Row Level Security and grants to `anon` /
+  `authenticated` (the grants are in the file — without them the app
+  gets "permission denied for table ...", as Stage 1 proved).
+- The 3 default packages (Single Lesson £45, 5-Lesson Block £199,
+  Monthly Coaching £99) as shared templates.
+
+It is safe to re-run: tables use `if not exists`, the package seed
+only inserts when no shared package with that name exists yet.
+
+### 2. Add Stripe test keys in Vercel (~5 min, £0 — test mode only)
+
+1. Go to <https://dashboard.stripe.com> → make sure **Test mode**
+   is on (toggle top-right) → **Developers → API keys** → copy the
+   **Secret key** (`sk_test_...`) and **Publishable key** (`pk_test_...`).
+   Never use a live key (`sk_live_...`) — Stage 3 is test mode only.
+2. **Developers → Webhooks → Add endpoint** → URL:
+   `https://the-performance-portal.vercel.app/api/stripe/webhook` →
+   **Select events** → tick `checkout.session.completed` only →
+   **Add endpoint** → copy the **Signing secret** (`whsec_...`)
+   (click "Reveal" on the endpoint page).
+3. In **Vercel → Project → Settings → Environment Variables** add:
+   `STRIPE_SECRET_KEY` = the `sk_test_...` key,
+   `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` = the `pk_test_...` key,
+   `STRIPE_WEBHOOK_SECRET` = the `whsec_...` secret.
+   (Local testing: put the same three in `.env.local` — see
+   `.env.example`.)
+4. Without these keys, buying a package shows a plain-English
+   "Stripe is not set up yet" message and nothing is charged;
+   booking with credits you already have still works, and the coach
+   can still record manual payments.
+
+### 3. Optional: free Resend email + daily reminders (~5 min, £0)
+
+- **Email:** create a free account at <https://resend.com> →
+  **API Keys → Create API Key** → add `RESEND_API_KEY` in Vercel,
+  and `EMAIL_FROM` as the sender (e.g. `TPP <hello@yourdomain.com>`,
+  or Resend's onboarding address while testing). Without these,
+  booking/payment emails are recorded as `not_configured` and only
+  the in-app notification is created.
+- **Lesson-tomorrow reminders:** pick any long random string as
+  `REMINDER_SECRET` and add it in Vercel. Then in
+  **Vercel → Project → Settings → Cron Jobs** add a daily cron
+  (Hobby plan allows daily): schedule `0 18 * * *` (18:00 UTC),
+  URL `/api/reminders?secret=YOUR_SECRET`. Or open that URL by hand
+  each evening — no cron is set up by the app.
+
+### 4. Push to GitHub, then trigger a Vercel Deploy Hook (~5 min)
+
+Same as Stage 2: Vercel auto-deploy is broken (no webhooks on the
+repo), so pushing alone does nothing. After the push, open the
+Deploy Hook URL in **Vercel → Project → Settings → Git → Deploy
+Hooks** (create a fresh one if the old hook id returns `not_found`).
+It returns a `PENDING` job; the deployment then appears in
+**Deployments** — check the top entry is the latest commit and says
+**Ready**.
+
+### 5. Smoke-test on the live site (~3 min)
+
+1. Sign in as coach → **Bookings** is on the dashboard. The 3
+   seeded packages should list under Pricing & packages.
+2. Sign up a pupil (or use an existing one), join with the coach's
+   invite code, buy the Single Lesson package from **Bookings** with
+   test card 4242 4242 4242 4242 (any future date, any CVC) → the
+   pupil's credits should show "1 of 1 left" and a receipt like
+   `TPP-1234-ABCDEF` should appear on both Bookings pages.
+3. Pupil books a lesson (pick a day, pick a free slot) → it appears
+   in Upcoming on both sides and uses the credit (0 left, low-credit
+   flag shows). Cancel it → the credit comes back.
+4. Coach → **Bookings** → block a slot, check it shows Blocked on
+   the pupil's booking page, then unblock it.
+
 ## What Stage 2 does NOT build (Stage 3+)
 
 Lesson booking + Stripe payments, coach–pupil messaging +
@@ -114,6 +264,9 @@ are enforced, but true transcoding needs a Supabase Edge Function
 (ffmpeg) — a Stage 5 job.
 
 ## Stage 2 — what you need to do to go live (~10 min, £0)
+
+If Stage 2 is not live yet, do this first — then follow the Stage 3
+go-live steps above (Stage 3 SQL, Stripe test keys, push + Deploy Hook).
 
 The code is built and verified locally but NOT pushed and NOT live.
 Do these in order:
@@ -243,13 +396,14 @@ where email in ('callum-real-email@example.com', 'richard-real-email@example.com
 Founders are then free forever — the app checks `is_founder` before
 any billing logic, and there is no billing in Stage 1 / beta anyway.
 
-## Costs — Stage 1
+## Costs — Stage 3
 
 | Item | Cost now |
 |---|---|
 | Supabase free tier (500 MB DB, 1 GB storage, 50k logins/mo) | £0 |
 | Vercel free tier (hosting, free `.vercel.app` URL) | £0 |
-| Stripe | not used in Stage 1 — test mode only in Stage 2 |
+| Stripe | £0 — test mode only in Stage 3, no live keys, no real charges |
+| Resend (email, optional) | £0 — free tier (3,000 emails/month) |
 | Domain | £0 — deferred, ~£10–15/year later |
 | **Total** | **£0/month** |
 
@@ -273,8 +427,9 @@ only needed once you have many pupils / videos.
    create a pupil account. Say if you want sign-up closed to invite
    codes only in Stage 2.
 6. **Paid pupil price** — set at £12/month in `src/lib/pricing.ts`.
-   Confirm it stays £12, or change it to £10 or £15 before Stage 2
-   Stripe work.
+   Confirm it stays £12, or change it to £10 or £15 before Stage 9
+   Stripe work (the £12 tier checkout — the lesson-package payments
+   in Stage 3 are separate).
 7. **Domain name** — deferred, but tell Muse the name when you want
    it bought (not before).
 
@@ -290,6 +445,11 @@ hosted/
 ├── supabase/schema-stage2.sql # Stage 2: swings, drills, assignments,
 │                              #   combines, targets_goals, swing-videos
 │                              #   bucket + seed drills (run in SQL Editor)
+├── supabase/schema-stage3.sql # Stage 3: coach_pricing, lesson_packages,
+│                              #   package_credits, coach_availability,
+│                              #   blocked_slots, bookings, payments,
+│                              #   notifications + 3 default packages
+│                              #   (run in SQL Editor, AFTER Stage 2)
 ├── src/app/page.tsx           # landing / role redirect (force-dynamic)
 ├── src/app/(auth)/sign-up/    # coach/pupil sign-up (email + password)
 ├── src/app/(auth)/sign-in/    # sign-in
@@ -298,16 +458,33 @@ hosted/
 ├── src/app/coach/swings/      # Stage 2: coach swing inbox + feedback
 ├── src/app/coach/drills/      # Stage 2: drill library + assign
 ├── src/app/coach/combine/     # Stage 2: Combine tests + Targets & Goals
+├── src/app/coach/bookings/    # Stage 3: book for pupils, availability,
+│                              #   pricing, packages, receipts
 ├── src/app/pupil/             # pupil dashboard + plan
 ├── src/app/pupil/swings/      # Stage 2: upload swings + feedback
 ├── src/app/pupil/drills/      # Stage 2: assigned drills + tick-off
 ├── src/app/pupil/combine/     # Stage 2: own Combine + goals
+├── src/app/pupil/bookings/    # Stage 3: book lessons, credits, buy
+│                              #   packages (Stripe test), receipts
+├── src/app/api/stripe/webhook/ # Stage 3: Stripe webhook (test mode,
+│                              #   signature-verified, idempotent)
+├── src/app/api/reminders/     # Stage 3: lesson-tomorrow reminders
+│                              #   (guarded by REMINDER_SECRET)
 ├── src/app/actions.ts         # sign-out, create invite, join coach
 ├── src/app/actions-stage2.ts  # Stage 2: swings, drills, Combine, goals
+├── src/app/actions-stage3.ts  # Stage 3: booking, availability, pricing,
+│                              #   Stripe Checkout, manual payments
+├── src/app/booking-ui.tsx     # Stage 3: day picker + booking lists
 ├── src/app/combine-panel.tsx  # Stage 2: Combine display (shared)
 ├── src/app/combine-import-form.tsx  # Stage 2: paste-a-Trackman-link import (coach + pupil)
 ├── src/app/combine-csv-form.tsx  # Stage 2: TPS CSV upload import (coach + pupil)
 ├── src/app/swing-card.tsx     # Stage 2: swing + video + feedback (shared)
+├── src/lib/booking.ts         # Stage 3: slots, 14-day picker, receipts
+├── src/lib/stripe.ts          # Stage 3: Stripe client (test mode only)
+├── src/lib/email.ts           # Stage 3: Resend email sender (optional)
+├── src/lib/notify.ts          # Stage 3: notifications + low-credit flags
+├── src/lib/payments.ts        # Stage 3: payment + credits issuing (shared
+│                              #   by webhook + manual payments)
 ├── src/lib/combine.ts         # Stage 2: yardages, SG-style helpers
 ├── src/lib/trackman.ts         # Stage 2: Trackman report-link feed (getreport) + parser
 ├── src/lib/trackmanCsv.ts      # Stage 2: TPS Shot Analysis CSV parser
