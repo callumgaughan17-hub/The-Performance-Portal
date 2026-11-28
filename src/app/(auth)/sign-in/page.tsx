@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { Spinner } from "@/app/submit-button";
 
 export default function SignInPage() {
   const [email, setEmail] = useState("");
@@ -42,7 +43,14 @@ export default function SignInPage() {
         </div>
         {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <button type="submit" disabled={busy} className="btn-primary">
-          {busy ? "Signing in…" : "Sign in"}
+          {busy ? (
+            <span className="inline-flex items-center gap-2">
+              <Spinner />
+              Signing in…
+            </span>
+          ) : (
+            "Sign in"
+          )}
         </button>
       </form>
       <p className="text-center text-sm text-slate-500">
