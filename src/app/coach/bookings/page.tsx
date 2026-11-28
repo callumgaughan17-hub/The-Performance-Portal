@@ -15,6 +15,7 @@ import {
   recordManualPayment,
 } from "@/app/actions-stage3";
 import { DayPicker, BookingLists, type BookingRow } from "@/app/booking-ui";
+import { SubmitButton } from "@/app/submit-button";
 import {
   SLOT_TIMES,
   bookingDays,
@@ -242,7 +243,9 @@ export default async function CoachBookingsPage(props: {
             Booking uses 1 of the pupil&apos;s package credits. Cancelling
             returns the credit.
           </p>
-          <button type="submit" className="btn-primary">Book lesson — uses 1 credit</button>
+          <SubmitButton className="btn-primary" pendingLabel="Booking…">
+            Book lesson — uses 1 credit
+          </SubmitButton>
         </form>
       ) : (
         <p className="card text-sm text-slate-500">
@@ -284,12 +287,12 @@ export default async function CoachBookingsPage(props: {
                 );
               })}
             </div>
-            <button
-              type="submit"
+            <SubmitButton
               className="mt-3 rounded-full bg-masters-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-masters-700"
+              pendingLabel={`Saving ${wd.label}…`}
             >
               Save {wd.label}
-            </button>
+            </SubmitButton>
           </form>
         ))}
 
@@ -309,7 +312,9 @@ export default async function CoachBookingsPage(props: {
               </select>
             </div>
             <input name="reason" className="input" placeholder="Reason (optional) — e.g. Away at a tournament" />
-            <button type="submit" className="btn-secondary">Block this slot</button>
+            <SubmitButton className="btn-secondary" pendingLabel="Blocking…">
+              Block this slot
+            </SubmitButton>
           </form>
           {blockedSlots.length > 0 ? (
             <ul className="mt-3 space-y-1">
@@ -322,9 +327,12 @@ export default async function CoachBookingsPage(props: {
                   <form action={unblockSlot}>
                     <input type="hidden" name="lesson_date" value={b.lesson_date} />
                     <input type="hidden" name="start_time" value={b.start_time} />
-                    <button type="submit" className="text-xs font-semibold text-masters-700 underline">
+                    <SubmitButton
+                      className="text-xs font-semibold text-masters-700 underline"
+                      pendingLabel="Unblocking…"
+                    >
                       Unblock
-                    </button>
+                    </SubmitButton>
                   </form>
                 </li>
               ))}
@@ -348,7 +356,9 @@ export default async function CoachBookingsPage(props: {
               className="input"
               required
             />
-            <button type="submit" className="btn-primary w-auto shrink-0 px-5">Save</button>
+            <SubmitButton className="btn-primary w-auto shrink-0 px-5" pendingLabel="Saving…">
+              Save
+            </SubmitButton>
           </div>
           <p className="text-xs text-slate-500">
             Stored in pence (e.g. 4500 = £45). This is the price shown for
@@ -387,9 +397,12 @@ export default async function CoachBookingsPage(props: {
                     <form action={togglePackage} className="shrink-0">
                       <input type="hidden" name="package_id" value={p.id} />
                       <input type="hidden" name="active" value={p.active ? "" : "on"} />
-                      <button type="submit" className="rounded-full border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700">
+                      <SubmitButton
+                        className="rounded-full border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700"
+                        pendingLabel={p.active ? "Hiding…" : "Showing…"}
+                      >
                         {p.active ? "Hide" : "Show"}
-                      </button>
+                      </SubmitButton>
                     </form>
                   ) : null}
                 </li>
@@ -422,7 +435,9 @@ export default async function CoachBookingsPage(props: {
             <label className="label" htmlFor="pkg-blurb">Short description</label>
             <input id="pkg-blurb" name="blurb" className="input" placeholder="e.g. Five lessons to sharpen up for summer" />
           </div>
-          <button type="submit" className="btn-primary">Add package</button>
+          <SubmitButton className="btn-primary" pendingLabel="Adding package…">
+            Add package
+          </SubmitButton>
         </form>
       </section>
 
@@ -456,7 +471,9 @@ export default async function CoachBookingsPage(props: {
             <label className="label" htmlFor="manual-amount">Amount in pence (leave blank for the package price)</label>
             <input id="manual-amount" name="amount_pence" type="number" min={0} className="input" placeholder="e.g. 19900" />
           </div>
-          <button type="submit" className="btn-primary">Record payment &amp; add credits</button>
+          <SubmitButton className="btn-primary" pendingLabel="Recording…">
+            Record payment &amp; add credits
+          </SubmitButton>
         </form>
       ) : null}
 
