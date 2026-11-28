@@ -1,0 +1,79 @@
+export const dynamic = "force-dynamic";
+
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { getSessionProfile, getSwingVideoUrl } from "@/lib/stage2";
+import { SwingCard, type SwingRow } from "@/app/swing-card";
+import UploadForm from "@/app/pupil/swings/upload-form";
+
+/** Pupil swings — upload, watch, read coach feedback. */
+export default async function PupilSwingsPage() {
+  const session = await getSessionProfile();
+  if (!session) redirect("/sign-in");
+  if (session.profile.role !== "pupil") redirect("/coach/swings");
+
+  const supabase = createClient();
+  const { data: swings } = await supabase
+    .from("swings")
+    .select("*")
+    .eq("pupil_id", session.userId)
+    .order("created_at", { ascending: false });
+  const rows = (swings ?? []) as SwingRow[];
+  const videoUrls = new Map<string, string | null>();
+  for (const s of rows) {
+    videoUrls.set(String(s.id), await getSwingVideoUrl(s.video_removed ? null : s.video_path));
+  }
+  const name = session.profile.full_name ?? session.profile.email;
+
+  return (
+    <div className="space-y-5">
+      <section className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-masters-800">My swings</h1>
+          <p className="text-sm text-slate-500">
+            {rows.filter((s) => s.status === "awaiting").length} waiting for
+            feedback · {rows.length} total
+          </p>
+        </div>
+        <Link href="/pupil" className="text-sm font-semibold text-masters-700 underline">
+          ← Dashboard
+        </Link>
+      </section>
+
+      {session.profile.coach_id ? (
+        <UploadForm />
+      ) : (
+        <div className="card">
+          <p className="text-sm text-slate-600">
+            Join your coach first to upload a swing — ask them for their
+            invite code.
+          </p>
+          <Link href="/join" className="btn-primary mt-3">
+            Join my coach
+          </Link>
+        </div>
+      )}
+
+      {!rows.length ? (
+        <div className="card text-center">
+          <p className="font-display text-xl text-masters-800">No swings yet</p>
+          <p className="mt-2 text-sm text-slate-500">
+            Upload your first swing above — your coach will leave feedback
+            here.
+          </p>
+        </div>
+      ) : (
+        rows.map((s) => (
+          <SwingCard
+            key={s.id}
+            swing={s}
+            pupilName={name}
+            videoUrl={videoUrls.get(String(s.id)) ?? null}
+            isCoach={false}
+          />
+        ))
+      )}
+    </div>
+  );
+}
