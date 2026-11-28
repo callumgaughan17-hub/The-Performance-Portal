@@ -54,6 +54,18 @@ export default async function CoachDashboard() {
         </form>
       </section>
 
+      <nav className="grid grid-cols-3 gap-2" aria-label="Coach sections">
+        <a href="/coach/swings" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Swings
+        </a>
+        <a href="/coach/drills" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Drills
+        </a>
+        <a href="/coach/combine" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Combine
+        </a>
+      </nav>
+
       <section className="card space-y-3">
         <h2 className="font-semibold text-masters-800">Invite pupils</h2>
         <p className="text-sm text-slate-600">
@@ -101,16 +113,17 @@ export default async function CoachDashboard() {
       </section>
 
       <section className="card">
-        <h2 className="font-semibold text-masters-800">Stage 1 — what&apos;s here, what&apos;s next</h2>
+        <h2 className="font-semibold text-masters-800">Stage 2 — what&apos;s here, what&apos;s next</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Stage 1 is the foundation: real logins, roles, your pupil list and
-          invite code. Swings, drills, Combine, booking, messaging, video
-          annotation, practice, Rewards and the leaderboard are Stage 2+ —
-          they are <strong>not</strong> in this build yet.
+          Stage 2 is live: swing video upload + feedback, the drill library
+          with assignments, and Trackman Combine tests with Targets &amp;
+          Goals and the Strokes Gained-style view. Still to come: booking
+          + payments, messaging, video annotation, practice, Rewards and
+          the leaderboard.
         </p>
         <p className="mt-2 text-sm text-slate-600">
           Pricing: beta pupils are free; Paid is £{PRICING.pupil.paid.priceMonthlyPence / 100}/month later.
-          No payments are live in Stage 1.
+          No payments are live yet.
         </p>
       </section>
     </div>
