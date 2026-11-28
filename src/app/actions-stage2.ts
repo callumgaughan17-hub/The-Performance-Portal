@@ -1,0 +1,588 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createAdminClient } from "@/lib/supabase/server";
+import { getSessionProfile, getScopedPupil, VIDEO_LIMITS } from "@/lib/stage2";
+import { YARDAGES } from "@/lib/combine";
+import { PRICING } from "@/lib/pricing";
+import {
+  parseTrackmanLink,
+  fetchTrackmanReport,
+  parseCombineReport,
+  scoresJsonFromParsed,
+  type ParsedCombine,
+} from "@/lib/trackman";
+import {
+  parseTrackmanCsv,
+  scoresJsonFromCsv,
+  type ParsedCsvCombine,
+} from "@/lib/trackmanCsv";
+
+const BUCKET = "swing-videos";
+
+function str(fd: FormData, key: string): string {
+  return String(fd.get(key) ?? "").trim();
+}
+
+function num(fd: FormData, key: string, fallback = 0): number {
+  const v = Number(fd.get(key));
+  return Number.isFinite(v) ? v : fallback;
+}
+
+function numOrNull(fd: FormData, key: string): number | null {
+  const raw = String(fd.get(key) ?? "").trim();
+  if (raw === "") return null;
+  const v = Number(raw);
+  return Number.isFinite(v) ? v : null;
+}
+
+async function requireCoach() {
+  const session = await getSessionProfile();
+  if (!session || session.profile.role !== "coach") {
+    throw new Error("Only coaches can do that. Sign in as a coach first.");
+  }
+  return session;
+}
+
+/* ------------------------------------------------------------------ */
+/* Swings / video                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Step 1 of pupil upload: check the 30s / 25MB limits and mint a
+ * signed upload URL. The browser uploads the file straight to
+ * Supabase Storage, then calls recordSwing (step 2). Compression on
+ * upload is not done here — true transcoding needs a Supabase Edge
+ * Function (ffmpeg); see README Stage 2 notes.
+ */
+export async function getSwingUploadUrl(input: {
+  fileName: string;
+  mime: string;
+  sizeBytes: number;
+  seconds: number | null;
+}): Promise<{ token: string; path: string; signedUrl: string }> {
+  const session = await getSessionProfile();
+  if (!session || session.profile.role !== "pupil") {
+    throw new Error("Only pupils upload swings. Sign in as a pupil first.");
+  }
+  if (input.sizeBytes > VIDEO_LIMITS.maxBytes) {
+    throw new Error(
+      `That video is ${(input.sizeBytes / (1024 * 1024)).toFixed(1)} MB — the limit is 25 MB. Trim it to 30 seconds or less and try again.`,
+    );
+  }
+  if (input.seconds != null && input.seconds > VIDEO_LIMITS.maxSeconds) {
+    throw new Error(
+      `That video is ${Math.round(input.seconds)} seconds — the limit is 30 seconds. Trim it and try again.`,
+    );
+  }
+  if (!input.mime.startsWith("video/")) {
+    throw new Error("That file is not a video. Choose a video file (MP4 or MOV).");
+  }
+  const pupil = session.profile;
+  if (!pupil.coach_id) {
+    throw new Error("Join your coach first (you need an invite code) before uploading a swing.");
+  }
+  const safeName = input.fileName.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 80) || "swing.mp4";
+  const path = `${pupil.coach_id}/${pupil.id}/${Date.now()}-${safeName}`;
+  const admin = createAdminClient();
+  const { data, error } = await admin.storage
+    .from(BUCKET)
+    .createSignedUploadUrl(path);
+  if (error || !data) throw new Error(error?.message ?? "Could not start the upload. Try again.");
+  return { token: data.token, path: data.path, signedUrl: data.signedUrl };
+}
+
+/** Step 2 of pupil upload: record the swing row after the file is in storage. */
+export async function recordSwing(fd: FormData) {
+  const session = await getSessionProfile();
+  if (!session || session.profile.role !== "pupil") {
+    throw new Error("Only pupils upload swings. Sign in as a pupil first.");
+  }
+  const pupil = session.profile;
+  if (!pupil.coach_id) throw new Error("Join your coach first before uploading a swing.");
+  const videoPath = str(fd, "video_path");
+  const title = str(fd, "title") || "Swing";
+  const club = str(fd, "club");
+  const viewType = str(fd, "view_type") || "Face-on";
+  const kind = str(fd, "kind") === "checkin" ? "checkin" : "lesson";
+  const sizeBytes = numOrNull(fd, "video_size_bytes");
+  const seconds = numOrNull(fd, "video_seconds");
+  if (sizeBytes != null && sizeBytes > VIDEO_LIMITS.maxBytes) {
+    throw new Error("That video is over the 25 MB limit.");
+  }
+  if (seconds != null && seconds > VIDEO_LIMITS.maxSeconds) {
+    throw new Error("That video is over the 30 second limit.");
+  }
+
+  const admin = createAdminClient();
+  // The new swing becomes the protected "latest" one; older swings
+  // lose protection unless they have feedback or annotations.
+  await admin
+    .from("swings")
+    .update({ is_protected: false })
+    .eq("pupil_id", pupil.id)
+    .eq("feedback", "")
+    .eq("annotation_json", "{}");
+  const { error } = await admin.from("swings").insert({
+    pupil_id: pupil.id,
+    coach_id: pupil.coach_id,
+    title,
+    club,
+    view_type: viewType,
+    kind,
+    status: "awaiting",
+    feedback: "",
+    video_path: videoPath || null,
+    video_mime: str(fd, "video_mime") || null,
+    video_size_bytes: sizeBytes,
+    video_seconds: seconds,
+    annotation_json: "{}",
+    is_protected: true,
+    video_removed: false,
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/pupil/swings");
+  revalidatePath("/coach/swings");
+}
+
+/** Coach leaves feedback on a swing — marks it reviewed and protected. */
+export async function giveFeedback(fd: FormData) {
+  const session = await requireCoach();
+  const swingId = Number(fd.get("swing_id"));
+  const feedback = str(fd, "feedback");
+  if (!feedback) throw new Error("Write the feedback first.");
+  const admin = createAdminClient();
+  const { data: swing } = await admin
+    .from("swings")
+    .select("id, pupil_id, coach_id")
+    .eq("id", swingId)
+    .single();
+  if (!swing || swing.coach_id !== session.userId) {
+    throw new Error("That swing is not one of your pupils'.");
+  }
+  const { error } = await admin
+    .from("swings")
+    .update({ feedback, status: "reviewed", is_protected: true })
+    .eq("id", swingId);
+  if (error) throw new Error(error.message);
+  revalidatePath("/coach/swings");
+  revalidatePath("/pupil/swings");
+}
+
+/**
+ * 6-month tidy-up (coach button on /coach/swings): deletes the video
+ * files of unprotected swings older than 6 months, and marks them
+ * video_removed. The swing row, title and feedback are kept. The
+ * latest swing, any swing with feedback, and any annotated swing are
+ * protected and never touched.
+ */
+export async function cleanupOldVideos(): Promise<void> {
+  const session = await requireCoach();
+  const admin = createAdminClient();
+  const cutoff = new Date();
+  cutoff.setMonth(cutoff.getMonth() - PRICING.videoStorage.deleteAfterMonths);
+  const { data: old } = await admin
+    .from("swings")
+    .select("id, video_path")
+    .eq("coach_id", session.userId)
+    .eq("is_protected", false)
+    .eq("video_removed", false)
+    .lt("created_at", cutoff.toISOString())
+    .not("video_path", "is", null);
+  if (!old?.length) return;
+  const paths = old.map((s: { video_path: string }) => s.video_path);
+  await admin.storage.from(BUCKET).remove(paths);
+  await admin
+    .from("swings")
+    .update({ video_removed: true, video_path: null })
+    .in("id", old.map((s: { id: number }) => s.id));
+  revalidatePath("/coach/swings");
+}
+
+/* ------------------------------------------------------------------ */
+/* Drills                                                              */
+/* ------------------------------------------------------------------ */
+
+/** Coach adds a drill to the library (shared, or their own). */
+export async function addDrill(fd: FormData) {
+  const session = await requireCoach();
+  const title = str(fd, "title");
+  if (!title) throw new Error("Give the drill a title first.");
+  const admin = createAdminClient();
+  const { error } = await admin.from("drills").insert({
+    title,
+    category: str(fd, "category") || "General",
+    description: str(fd, "description"),
+    reps: str(fd, "reps"),
+    focus_area: str(fd, "focus_area"),
+    is_basic: false,
+    coach_id: session.userId,
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/coach/drills");
+  revalidatePath("/pupil/drills");
+}
+
+/**
+ * Coach assigns a drill to one of their pupils for this week.
+ * Free-tier pupils can only be assigned the 5 basic drills —
+ * the full library is a Paid feature (see src/lib/pricing.ts).
+ * Tier gating for the rest (check-ins, Combine history) lands in
+ * Stage 9; this is the same rule the Muse prototype enforces.
+ */
+export async function assignDrill(fd: FormData) {
+  const session = await requireCoach();
+  const pupilId = str(fd, "pupil_id");
+  const drillId = Number(fd.get("drill_id"));
+  const pupil = await getScopedPupil(pupilId, session);
+  if (!pupil) throw new Error("That pupil is not one of yours.");
+  const admin = createAdminClient();
+  const { data: drill } = await admin
+    .from("drills")
+    .select("id, title, is_basic")
+    .eq("id", drillId)
+    .single();
+  if (!drill) throw new Error("That drill was not found.");
+  if (pupil.pupil_tier === "free" && !drill.is_basic) {
+    throw new Error(
+      `${pupil.full_name ?? pupil.email} is on the Free plan — only the 5 basic drills can be assigned. Paid (£12/month) unlocks the full library.`,
+    );
+  }
+  const { error } = await admin.from("drill_assignments").upsert(
+    {
+      pupil_id: pupil.id,
+      drill_id: drill.id,
+      completed: false,
+      week_label: "This week",
+      assigned_by: session.userId,
+    },
+    { onConflict: "pupil_id,drill_id,week_label" },
+  );
+  if (error) throw new Error(error.message);
+  revalidatePath("/coach/drills");
+  revalidatePath("/pupil/drills");
+}
+
+/** Pupil (or their coach) ticks a drill off for the week. */
+export async function toggleAssignment(fd: FormData) {
+  const session = await getSessionProfile();
+  if (!session) throw new Error("Sign in first.");
+  const assignmentId = Number(fd.get("assignment_id"));
+  const completed = fd.get("completed") === "on";
+  const admin = createAdminClient();
+  const { data: row } = await admin
+    .from("drill_assignments")
+    .select("id, pupil_id")
+    .eq("id", assignmentId)
+    .single();
+  if (!row) throw new Error("That assignment was not found.");
+  const pupil = await getScopedPupil(row.pupil_id, session);
+  if (!pupil) throw new Error("That assignment is not yours.");
+  const { error } = await admin
+    .from("drill_assignments")
+    .update({ completed })
+    .eq("id", assignmentId);
+  if (error) throw new Error(error.message);
+  revalidatePath("/pupil/drills");
+  revalidatePath("/coach/drills");
+}
+
+/* ------------------------------------------------------------------ */
+/* Combine + Targets & Goals                                           */
+/* ------------------------------------------------------------------ */
+
+/** Coach records a Trackman Combine test for one of their pupils. */
+export async function addCombine(fd: FormData) {
+  const session = await requireCoach();
+  const pupilId = str(fd, "pupil_id");
+  const pupil = await getScopedPupil(pupilId, session);
+  if (!pupil) throw new Error("That pupil is not one of yours.");
+  const testDate = str(fd, "test_date");
+  const totalScore = num(fd, "total_score");
+  if (!testDate) throw new Error("Enter the test date.");
+  if (!totalScore) throw new Error("Enter the total Combine score.");
+  const scores: Record<string, number> = {};
+  for (const y of YARDAGES) {
+    const v = numOrNull(fd, `yard_${y}`);
+    if (v != null) scores[y] = v;
+  }
+  const admin = createAdminClient();
+  const { error } = await admin.from("combines").insert({
+    pupil_id: pupil.id,
+    coach_id: session.userId,
+    test_date: testDate,
+    total_score: totalScore,
+    scores_json: scores,
+    drive_distance: num(fd, "drive_distance"),
+    drive_offline: num(fd, "drive_offline"),
+    sg_driving: num(fd, "sg_driving"),
+    sg_approach_long: num(fd, "sg_approach_long"),
+    sg_approach_short: num(fd, "sg_approach_short"),
+    sg_short_game: num(fd, "sg_short_game"),
+    sg_putting: numOrNull(fd, "sg_putting"),
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/coach/combine");
+  revalidatePath("/pupil/combine");
+}
+
+/* ------------------------------------------------------------------ */
+/* Combine link import — paste a Trackman report link, check the      */
+/* numbers, then save. See src/lib/trackman.ts for how the feed      */
+/* works: the shared link's report id is POSTed to Trackman's own    */
+/* report endpoint, no login needed. Manual entry (addCombine,       */
+/* above) stays as the fallback.                                     */
+/* ------------------------------------------------------------------ */
+
+export type CombineImportPreview = {
+  ok: boolean;
+  error?: string;
+  pupilId?: string;
+  parsed?: ParsedCombine;
+};
+
+/** Step 1: fetch the shared Trackman report and parse it. Nothing
+ * is saved — the parsed numbers come back for the user to confirm. */
+export async function previewCombineLink(
+  _prev: CombineImportPreview,
+  fd: FormData,
+): Promise<CombineImportPreview> {
+  const session = await getSessionProfile();
+  if (!session) return { ok: false, error: "Sign in first." };
+  const pupilId =
+    session.profile.role === "coach" ? str(fd, "pupil_id") : session.userId;
+  const pupil = await getScopedPupil(pupilId, session);
+  if (!pupil) {
+    return { ok: false, error: "That pupil is not one of yours." };
+  }
+  const link = parseTrackmanLink(str(fd, "report_link"));
+  if ("error" in link) return { ok: false, error: link.error };
+  let raw: unknown;
+  try {
+    raw = await fetchTrackmanReport(link);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not read that Trackman report." };
+  }
+  const parsed = parseCombineReport(raw, link.reportId);
+  if ("error" in parsed) return { ok: false, error: parsed.error };
+  return { ok: true, pupilId: pupil.id, parsed };
+}
+
+export type CombineImportSave = {
+  ok: boolean;
+  error?: string;
+  savedDate?: string;
+};
+
+/** Step 2: save the confirmed import as a Combine test. The
+ * Strokes Gained-style figures are NOT in the Trackman feed, so
+ * they stay 0 (putting null) — same as a hand-entered test with
+ * those fields left blank. */
+export async function saveImportedCombine(
+  _prev: CombineImportSave,
+  fd: FormData,
+): Promise<CombineImportSave> {
+  const session = await getSessionProfile();
+  if (!session) return { ok: false, error: "Sign in first." };
+  const pupilId =
+    session.profile.role === "coach" ? str(fd, "pupil_id") : session.userId;
+  const pupil = await getScopedPupil(pupilId, session);
+  if (!pupil) return { ok: false, error: "That pupil is not one of yours." };
+  let parsed: ParsedCombine;
+  try {
+    parsed = JSON.parse(str(fd, "payload")) as ParsedCombine;
+  } catch {
+    return { ok: false, error: "That import did not come through properly. Fetch the link again." };
+  }
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(parsed.testDate ?? "") ||
+    !Number.isFinite(parsed.totalScore) ||
+    parsed.totalScore < 0 ||
+    parsed.totalScore > 100 ||
+    !Array.isArray(parsed.yardages) ||
+    !parsed.yardages.length
+  ) {
+    return { ok: false, error: "Those imported numbers do not look right. Fetch the link again." };
+  }
+  const coachId =
+    session.profile.role === "coach" ? session.userId : pupil.coach_id;
+  if (!coachId) {
+    return { ok: false, error: "Join your coach first (you need an invite code) before saving a Combine test." };
+  }
+  const admin = createAdminClient();
+  const { error } = await admin.from("combines").insert({
+    pupil_id: pupil.id,
+    coach_id: coachId,
+    test_date: parsed.testDate,
+    total_score: parsed.totalScore,
+    scores_json: scoresJsonFromParsed(parsed),
+    drive_distance: parsed.driveDistanceYds ?? 0,
+    drive_offline: parsed.driveOfflineYds ?? 0,
+    sg_driving: 0,
+    sg_approach_long: 0,
+    sg_approach_short: 0,
+    sg_short_game: 0,
+    sg_putting: null,
+  });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/coach/combine");
+  revalidatePath("/pupil/combine");
+  return { ok: true, savedDate: parsed.testDate };
+}
+
+/**
+ * Targets & Goals — shared by the pupil and their coach.
+ * current/goal handicap, target date, coach's "potential" note, focus.
+ */
+/* ------------------------------------------------------------------ */
+/* Combine CSV import — upload a TPS Shot Analysis CSV export, check */
+/* the parsed numbers, then save. See src/lib/trackmanCsv.ts for     */
+/* what a TPS export does and does not contain: no Distance from    */
+/* Pin column (worked out per shot from carry + side), no Target    */
+/* column (grouped to the nearest Combine target), and NO Combine   */
+/* score (Trackman's own scoring is not published — left at 0       */
+/* unless the file carries a Score column or the user types the     */
+/* total from the Trackman report on the confirm screen). Manual    */
+/* entry and the link import stay as fallbacks.                     */
+/* ------------------------------------------------------------------ */
+
+export type CombineCsvPreview = {
+  ok: boolean;
+  error?: string;
+  pupilId?: string;
+  parsed?: ParsedCsvCombine;
+};
+
+/** Step 1: read the uploaded CSV and parse it. Nothing is saved —
+ * the parsed numbers come back for the user to confirm. */
+export async function previewCsvCombine(
+  _prev: CombineCsvPreview,
+  fd: FormData,
+): Promise<CombineCsvPreview> {
+  const session = await getSessionProfile();
+  if (!session) return { ok: false, error: "Sign in first." };
+  const pupilId =
+    session.profile.role === "coach" ? str(fd, "pupil_id") : session.userId;
+  const pupil = await getScopedPupil(pupilId, session);
+  if (!pupil) {
+    return { ok: false, error: "That pupil is not one of yours." };
+  }
+  const file = fd.get("csv_file");
+  if (!file || typeof file !== "object" || !("text" in file)) {
+    return { ok: false, error: "Choose a CSV file first." };
+  }
+  const f = file as File;
+  if (f.size > 5 * 1024 * 1024) {
+    return { ok: false, error: "That file is over 5 MB — a Combine export should be far smaller. Check you picked the right file." };
+  }
+  if (f.size === 0) {
+    return { ok: false, error: "That file looks empty." };
+  }
+  let text: string;
+  try {
+    text = await f.text();
+  } catch {
+    return { ok: false, error: "Could not read that file. Try again." };
+  }
+  const parsed = parseTrackmanCsv(text);
+  if ("error" in parsed) return { ok: false, error: parsed.error };
+  return { ok: true, pupilId: pupil.id, parsed };
+}
+
+export type CombineCsvSave = {
+  ok: boolean;
+  error?: string;
+  savedDate?: string;
+};
+
+/** Step 2: save the confirmed CSV import as a Combine test. The
+ * test date and total score come from the confirm form: the date
+ * defaults to the one found in the file, the total score defaults
+ * to the one the file carried (usually none — 0) and can be typed
+ * in from the Trackman report. SG-style figures stay 0 (putting
+ * null), as with the link import. */
+export async function saveCsvCombine(
+  _prev: CombineCsvSave,
+  fd: FormData,
+): Promise<CombineCsvSave> {
+  const session = await getSessionProfile();
+  if (!session) return { ok: false, error: "Sign in first." };
+  const pupilId =
+    session.profile.role === "coach" ? str(fd, "pupil_id") : session.userId;
+  const pupil = await getScopedPupil(pupilId, session);
+  if (!pupil) return { ok: false, error: "That pupil is not one of yours." };
+  let parsed: ParsedCsvCombine;
+  try {
+    parsed = JSON.parse(str(fd, "payload")) as ParsedCsvCombine;
+  } catch {
+    return { ok: false, error: "That import did not come through properly. Upload the CSV again." };
+  }
+  const testDate = str(fd, "test_date");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(testDate)) {
+    return { ok: false, error: "Pick the test date first." };
+  }
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    !Array.isArray(parsed.yardages) ||
+    !parsed.yardages.length ||
+    parsed.yardages.some(
+      (y) => !y || typeof y.yardage !== "string" || !Number.isFinite(y.avgFromPinYds) || y.avgFromPinYds < 0,
+    )
+  ) {
+    return { ok: false, error: "Those imported numbers do not look right. Upload the CSV again." };
+  }
+  const totalScoreRaw = str(fd, "total_score");
+  const totalScore =
+    totalScoreRaw === "" ? (parsed.totalScore ?? 0) : Number(totalScoreRaw);
+  if (!Number.isFinite(totalScore) || totalScore < 0 || totalScore > 100) {
+    return { ok: false, error: "The total Combine score should be between 0 and 100." };
+  }
+  const coachId =
+    session.profile.role === "coach" ? session.userId : pupil.coach_id;
+  if (!coachId) {
+    return { ok: false, error: "Join your coach first (you need an invite code) before saving a Combine test." };
+  }
+  const admin = createAdminClient();
+  const { error } = await admin.from("combines").insert({
+    pupil_id: pupil.id,
+    coach_id: coachId,
+    test_date: testDate,
+    total_score: totalScore,
+    scores_json: scoresJsonFromCsv(parsed),
+    drive_distance: parsed.driveDistanceYds ?? 0,
+    drive_offline: parsed.driveOfflineYds ?? 0,
+    sg_driving: 0,
+    sg_approach_long: 0,
+    sg_approach_short: 0,
+    sg_short_game: 0,
+    sg_putting: null,
+  });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/coach/combine");
+  revalidatePath("/pupil/combine");
+  return { ok: true, savedDate: testDate };
+}
+
+export async function saveTargetsGoals(fd: FormData) {
+  const session = await getSessionProfile();
+  if (!session) throw new Error("Sign in first.");
+  const pupilId = str(fd, "pupil_id");
+  const pupil = await getScopedPupil(pupilId, session);
+  if (!pupil) throw new Error("Those goals are not yours to edit.");
+  const admin = createAdminClient();
+  const { error } = await admin.from("targets_goals").upsert({
+    pupil_id: pupil.id,
+    current_handicap: numOrNull(fd, "current_handicap"),
+    goal_handicap: numOrNull(fd, "goal_handicap"),
+    target_date: str(fd, "target_date") || null,
+    potential_note: str(fd, "potential_note"),
+    focus: str(fd, "focus"),
+    updated_at: new Date().toISOString(),
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/coach/combine");
+  revalidatePath("/pupil/combine");
+}
