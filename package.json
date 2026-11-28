@@ -4,9 +4,10 @@
     "@supabase/supabase-js": "^2.55.0",
     "next": "^14.2.13",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "stripe": "^23.2.0"
   },
-  "description": "The Performance Portal (TPP) \u2014 hosted version, Stage 1 foundation. Coach/pupil hub with Supabase Auth, free to start.",
+  "description": "The Performance Portal (TPP) — hosted version, Stage 1 foundation. Coach/pupil hub with Supabase Auth, free to start.",
   "devDependencies": {
     "@types/node": "^22.7.0",
     "@types/react": "^18.3.11",
