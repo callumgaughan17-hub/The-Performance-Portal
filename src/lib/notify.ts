@@ -20,7 +20,9 @@ export type NotificationKind =
   | "payment_receipt"
   | "credits_low"
   | "credits_expired"
-  | "lesson_reminder";
+  | "lesson_reminder"
+  | "feedback_ready"
+  | "drill_assigned";
 
 export async function createNotification(input: {
   coachId: string | null;
