@@ -69,6 +69,11 @@ alter table public.invites enable row level security;
 -- would allow the row (found 2026-11-27, broke coach sign-in).
 grant select, insert, update, delete on public.profiles to anon, authenticated;
 grant select, insert, update, delete on public.invites to anon, authenticated;
+-- 2026-11-28: server actions use the service_role key, and it also needs
+-- explicit grants (same "permission denied" bug found on the Stage 3
+-- tables — the admin client could read but not write).
+grant select, insert, update, delete on public.profiles to service_role;
+grant select, insert, update, delete on public.invites to service_role;
 
 create policy "profiles: own profile readable"
   on public.profiles for select
