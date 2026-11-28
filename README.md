@@ -1,19 +1,19 @@
-# The Performance Portal (TPP) — Hosted, Stage 4
+# The Performance Portal (TPP) — Hosted, Stage 5
 
-**Stage 4 = messaging + notifications, still free to start (£0).**
+**Stage 5 = video annotation + storage limits, still free to start (£0).**
 Stage 1 (real email + password sign-up/sign-in, roles, invite codes,
 founders free forever, beta pupils free) plus Stage 2 (swing video
 upload + coach feedback, drill library + assignments, Trackman Combine
 upload/entry + Targets & Goals with a Strokes Gained-style view) plus
 Stage 3 (lesson booking, package credits, Stripe Checkout in test mode
-only, receipts, booking/payment email notifications) plus:
-coach–pupil chat (one private thread per pupil), an Inbox for every
-notification, unread badges on the dashboards, and email reminders
-(lesson tomorrow, feedback ready, drill due) via the optional free
-Resend setup.
+only, receipts, booking/payment email notifications) plus Stage 4
+(coach–pupil chat, Inbox, unread badges, email reminders) plus:
+drawing on swing videos, slow-motion scrub, side-by-side comparison,
+in-browser video compression on upload, server-side size checks and
+a storage indicator for the coach.
 
-> Stage 4 code is built and verified locally (`npm run build` passes).
-> Stages 1–3 are live at https://the-performance-portal.vercel.app.
+> Stage 5 code is built and verified locally (`npm run build` passes).
+> Stages 1–4 are live at https://the-performance-portal.vercel.app.
 > Vercel auto-deploy works again since the GitHub link was
 > disconnected and reconnected on 2026-11-28 — pushing to GitHub
 > deploys by itself, no Deploy Hook needed (the hook is still there
@@ -39,10 +39,12 @@ Resend setup.
   wired in Stage 1** — test mode only in Stage 3, for lesson packages
   (the £12/month tier checkout itself lands in Stage 9), so no real
   money moves.
-- **Video storage limits (designed, not yet enforced)** — 30 seconds /
+- **Video storage limits (enforced from Stage 5)** — 30 seconds /
   25 MB cap, compression on upload, 6-month tidy-up keeping the latest
   swing / annotated swing / feedback videos. Enforcement lands with the
-  video feature in Stage 2; the limits are already in `pricing.ts`.
+  video feature in Stage 2 (client checks) and Stage 5 (in-browser
+  compression, server-side size check, storage indicator); the limits
+  are already in `pricing.ts`.
 
 ## What Stage 2 builds (new in this folder)
 
@@ -185,15 +187,100 @@ Resend setup.
   Stage 3 `notifications` table: a `read_at` column and two new kinds
   (`feedback_ready`, `drill_assigned`).
 
+## What Stage 5 builds (new in this folder)
+
+- **Video annotation** (`src/app/swing-player.tsx`, `src/lib/annotation.ts`,
+  `src/app/actions-stage5.ts`) — on any swing, open **Video tools** and
+  the coach can pause the video and draw straight onto the frame
+  (gold / red / blue / white pens, undo line, clear), then **Save
+  drawing**. The drawing is stored as overlay data — strokes in
+  normalised coordinates plus the video time it was drawn at — in the
+  existing `swings.annotation_json` column, so the video file is never
+  re-encoded. The pupil sees the drawing on their own Swings page (a
+  badge on the card, and the lines on the video when they open Video
+  tools), with a **Jump to that frame** link. Saving a drawing also
+  protects that swing from the 6-month tidy-up, same as feedback.
+- **Slow-motion scrub** — 1× / 0.5× / 0.25× speed buttons and a scrub
+  slider for frame-by-frame stepping, on every swing video, for coach
+  and pupil.
+- **Side-by-side comparison** — pick another swing from the same pupil
+  and watch them next to each other, with **Play both / Pause both /
+  Restart both** keeping the two videos together.
+- **Compression on upload** (`src/lib/video.ts`, pupil upload form) —
+  best-effort in-browser re-encode (up to 854 px wide, 1.2 Mbps WebM,
+  ported from the Muse prototype), used only when the result is
+  actually smaller; when the device cannot compress, the original
+  file uploads instead. The form shows "Compressing…" then the
+  before/after sizes. True server-side transcoding is NOT built: a
+  Supabase Edge Function cannot run ffmpeg (Deno Deploy has no ffmpeg
+  binary) — see `supabase/functions/compress-swing/NOTES.md` for the
+  full write-up and the two routes if it is ever wanted (a small
+  ffmpeg service, or a hosted transcoding API).
+- **Storage limits enforced** — the 30-second / 25 MB cap is now
+  checked server-side too: `recordSwing` reads the uploaded file's
+  real size from Storage metadata and refuses (and deletes) anything
+  over 25 MB, so the cap no longer relies on the client telling the
+  truth. Duration still cannot be checked server-side (Storage
+  metadata carries no duration) — a client lying about seconds is
+  bounded by the 25 MB cap. The coach Swings page shows a **storage
+  indicator** (videos stored, total uploaded size vs the 1 GB
+  Supabase free tier, how many are due the 6-month tidy-up), and the
+  existing tidy-up button still protects the latest swing, any
+  annotated swing and any swing with feedback.
+- **Schema: none.** Stage 5 needs no new table or column —
+  annotations use `swings.annotation_json` from Stage 2 — so there is
+  **no `supabase/schema-stage5.sql` and nothing to run in Supabase**.
+
+## Stage 5 — what you need to do to go live (~5 min, £0)
+
+Stages 1–4 are already live; Stage 5 only needs a push:
+
+### 1. Push to GitHub — auto-deploy does the rest
+
+Push `hosted/` to GitHub as usual. Vercel auto-deploys `main` by
+itself since the GitHub link was reconnected on 2026-11-28 — check
+**Deployments** for the latest commit saying **Ready** (about a
+minute). No SQL to run, no new env vars. If a push of many commits
+at once ever fails to deploy (it happened once, for Stage 4), a
+single empty commit on `main` kicks it off.
+
+### 2. Smoke-test on the live site (~5 min)
+
+1. Sign in as the pupil → **My swings** → upload a short swing video
+   (the form should say "Compressing…" if the device allows it, then
+   show the before/after sizes; on a device that cannot compress it
+   just uploads the original).
+2. Sign in as coach → **Swings** → the storage card shows the video
+   count and total size. Open the swing → **Video tools** → try 0.25×
+   and drag the scrub slider → **Start drawing**, draw a line, **Save
+   drawing** → "Drawing saved" shows and the card gains an
+   "✎ Annotated" chip.
+3. Still on the coach side, pick another swing of the same pupil in
+   **Side-by-side comparison** → both videos show → **Play both**.
+4. Sign in as the pupil → **My swings** → open the annotated swing →
+   **Video tools** → the coach's lines are on the video, with a
+   "Jump to that frame" link.
+
+## What Stage 5 does NOT build (Stage 6+)
+
+Practice logging + on-course rounds, Rewards, Most Improved
+leaderboard, pupil-tier upgrade checkout (£12/month — the tier itself
+is still not charged; lesson packages are separate), or a custom
+domain. See `STAGE-PLAN.md`. Video tools are not tier-gated yet —
+in the Muse prototype, drawing / slow-mo / side-by-side are Paid
+features; in the hosted app that gating lands with the rest of tier
+enforcement in Stage 9. Server-side video transcoding is not built
+(see above) — compression is in-browser only.
+
 ## What Stage 4 does NOT build (Stage 5+)
 
 Video annotation (drawing / slow-mo / side-by-side), practice
 logging + on-course rounds, Rewards, Most Improved leaderboard,
 pupil-tier upgrade checkout (£12/month — the tier itself is still not
 charged; lesson packages are separate), or a custom domain. See
-`STAGE-PLAN.md`. Video compression on upload is also NOT built:
-the 30s / 25MB limits are enforced, but true transcoding needs a
-Supabase Edge Function (ffmpeg) — a Stage 5 job. Chat has no
+`STAGE-PLAN.md`. (Video compression on upload landed in Stage 5 as
+in-browser compression — see above; true server-side transcoding
+is still not built.) Chat has no
 attachments, no group threads and no push notifications — one
 private thread per coach–pupil pair, in-app only.
 
@@ -245,9 +332,9 @@ Coach–pupil messaging + notifications inbox, video annotation
 rounds, Rewards, Most Improved leaderboard, pupil-tier upgrade
 checkout (£12/month — the tier itself is still not charged; lesson
 packages above are separate), or a custom domain. See
-`STAGE-PLAN.md`. Video compression on upload is also NOT built:
-the 30s / 25MB limits are enforced, but true transcoding needs a
-Supabase Edge Function (ffmpeg) — a Stage 5 job.
+`STAGE-PLAN.md`. (Video compression on upload landed in Stage 5 as
+in-browser compression; true server-side transcoding is still not
+built.)
 
 ## Stage 3 — what you need to do to go live (~15 min, £0)
 
@@ -340,9 +427,8 @@ notifications, video annotation (drawing / slow-mo / side-by-side),
 practice logging + on-course rounds, Rewards, Most Improved
 leaderboard, pupil-tier upgrade checkout, email notifications for
 bookings/payments, or a custom domain. See `STAGE-PLAN.md`.
-Video compression on upload is also NOT built: the 30s / 25MB limits
-are enforced, but true transcoding needs a Supabase Edge Function
-(ffmpeg) — a Stage 5 job.
+(Video compression on upload landed in Stage 5 as in-browser
+compression; true server-side transcoding is still not built.)
 
 ## Stage 2 — what you need to do to go live (~10 min, £0)
 
@@ -555,11 +641,15 @@ hosted/
 ├── src/app/actions-stage2.ts  # Stage 2: swings, drills, Combine, goals
 ├── src/app/actions-stage3.ts  # Stage 3: booking, availability, pricing,
 │                              #   Stripe Checkout, manual payments
+├── src/app/actions-stage5.ts  # Stage 5: saveAnnotation (coach drawing)
 ├── src/app/booking-ui.tsx     # Stage 3: day picker + booking lists
+├── src/app/swing-player.tsx   # Stage 5: video player — slow-mo, scrub,
+│                              #   drawing canvas, side-by-side comparison
 ├── src/app/combine-panel.tsx  # Stage 2: Combine display (shared)
 ├── src/app/combine-import-form.tsx  # Stage 2: paste-a-Trackman-link import (coach + pupil)
 ├── src/app/combine-csv-form.tsx  # Stage 2: TPS CSV upload import (coach + pupil)
 ├── src/app/swing-card.tsx     # Stage 2: swing + video + feedback (shared)
+├── src/lib/annotation.ts      # Stage 5: annotation types, parsing, validation
 ├── src/lib/booking.ts         # Stage 3: slots, 14-day picker, receipts
 ├── src/lib/stripe.ts          # Stage 3: Stripe client (test mode only)
 ├── src/lib/email.ts           # Stage 3: Resend email sender (optional)
@@ -570,7 +660,9 @@ hosted/
 ├── src/lib/trackman.ts         # Stage 2: Trackman report-link feed (getreport) + parser
 ├── src/lib/trackmanCsv.ts      # Stage 2: TPS Shot Analysis CSV parser
 ├── src/lib/stage2.ts          # Stage 2: session/scope helpers
-├── src/lib/video.ts           # Stage 2: 30s/25MB limits (client-safe)
+├── src/lib/video.ts           # Stage 2: 30s/25MB limits (client-safe);
+│                              #   Stage 5: in-browser compression
+├── src/lib/pricing.ts         # £12/mo, founders free, video limits
 ├── src/lib/pricing.ts         # £12/mo, founders free, video limits
 ├── src/lib/supabase/          # browser + server clients
 └── src/middleware.ts          # Supabase session refresh
