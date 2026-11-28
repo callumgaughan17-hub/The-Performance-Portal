@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createInviteCode, signOut } from "@/app/actions";
 import { SubmitButton } from "@/app/submit-button";
+import { getUnreadCounts } from "@/lib/messages";
 import { PRICING } from "@/lib/pricing";
 
 export default async function CoachDashboard() {
@@ -33,6 +34,8 @@ export default async function CoachDashboard() {
     .eq("coach_id", user.id)
     .eq("role", "pupil")
     .order("created_at", { ascending: true });
+
+  const counts = await getUnreadCounts(supabase, user.id, "coach");
 
   return (
     <div className="space-y-5">
@@ -69,6 +72,22 @@ export default async function CoachDashboard() {
         </a>
         <a href="/coach/bookings" className="card p-3 text-center text-sm font-semibold text-masters-700">
           Bookings
+        </a>
+        <a href="/coach/messages" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Messages
+          {counts.unreadMessages > 0 ? (
+            <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-azalea-500 px-1.5 text-xs font-bold text-white">
+              {counts.unreadMessages}
+            </span>
+          ) : null}
+        </a>
+        <a href="/coach/inbox" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Inbox
+          {counts.unreadNotifications > 0 ? (
+            <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-azalea-500 px-1.5 text-xs font-bold text-white">
+              {counts.unreadNotifications}
+            </span>
+          ) : null}
         </a>
       </nav>
 
@@ -121,16 +140,16 @@ export default async function CoachDashboard() {
       </section>
 
       <section className="card">
-        <h2 className="font-semibold text-masters-800">Stage 3 — what&apos;s here, what&apos;s next</h2>
+        <h2 className="font-semibold text-masters-800">Stage 4 — what&apos;s here, what&apos;s next</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Stage 3 is live: lesson booking (14-day picker, 60-minute
-          slots), package credits, Stripe payments in test mode only,
-          receipts, and booking/payment email notifications. Stage 2
-          stays: swing video upload + feedback, the drill library with
-          assignments, and Trackman Combine tests with Targets &amp;
-          Goals and the Strokes Gained-style view. Still to come:
-          messaging, video annotation, practice, Rewards and the
-          leaderboard.
+          Stage 4 is live: coach–pupil messaging (one private thread
+          per pupil), an Inbox for booking, payment, lesson, feedback
+          and drill notifications, and email reminders — lesson
+          tomorrow, feedback ready, drill due — sent by email when
+          Resend is set up, in-app if not. Stage 3 stays: lesson
+          booking, package credits, Stripe payments in test mode only,
+          and receipts. Still to come: video annotation, practice,
+          Rewards and the leaderboard.
         </p>
         <p className="mt-2 text-sm text-slate-600">
           Pricing: beta pupils are free; Paid is £{PRICING.pupil.paid.priceMonthlyPence / 100}/month later.
