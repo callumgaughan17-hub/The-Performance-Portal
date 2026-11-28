@@ -107,6 +107,46 @@ Video storage limits enforced here: 30 s / 25 MB cap, compression on
 upload, 6-month tidy-up (latest swing / annotated / feedback videos kept).
 - Time: half a day · Tokens: ~200,000–400,000
 
+**DONE 2026-11-28 (built + verified locally, NOT pushed, NOT live).**
+Built: `src/lib/annotation.ts` (Stroke / AnnotationData types,
+defensive parsing of the annotation JSON, validation caps: 50
+strokes, 500 points per stroke, 4 pen colours); `src/app/actions-
+stage5.ts` (`saveAnnotation` — coach-only, validates the drawing,
+stores it in the existing `swings.annotation_json`, protects the
+swing from tidy-up); `src/app/swing-player.tsx` (video player with
+1×/0.5×/0.25× speed, scrub slider, drawing canvas over a paused
+frame with undo/clear/save, "Jump to that frame" from the saved
+video time, side-by-side comparison with Play both / Pause both /
+Restart both); `src/app/swing-card.tsx` now uses the player and
+shows an "✎ Annotated" chip; both swings pages pass the same
+pupil's other swings as comparison options. Storage limits:
+`compressVideoFile()` in `src/lib/video.ts` (best-effort in-browser
+re-encode at 854 px / 1.2 Mbps WebM, ported from the prototype —
+used only when smaller, original uploaded otherwise) wired into the
+pupil upload form; `recordSwing` now verifies the uploaded file's
+real size from Storage metadata and refuses/deletes anything over
+25 MB; coach Swings page has a storage indicator (videos stored,
+total uploaded size vs the 1 GB Supabase free tier, how many are
+due the 6-month tidy-up). The 6-month tidy-up action itself is
+unchanged and already protects the latest swing, annotated swings
+and feedback swings — verified by reading the code. `npm run
+typecheck` and `npm run build` pass; production smoke test: `/`
+200, protected pages unauthenticated 307 → sign-in. **No new SQL
+file** — annotations use the `swings.annotation_json` column that
+Stage 2 already created, so there is nothing to run in Supabase
+for Stage 5. To go live: push to GitHub — Vercel auto-deploys
+`main` by itself since the GitHub reconnect on 2026-11-28 — then
+smoke-test (see README). NOT built: server-side transcoding — a
+Supabase Edge Function cannot run ffmpeg (Deno Deploy has no
+ffmpeg binary), so no Edge Function was shipped; the full write-up
+of what true server transcoding would need lives in
+`supabase/functions/compress-swing/NOTES.md`. Duration also cannot
+be verified server-side (Storage metadata carries no duration) —
+a client lying about seconds is bounded by the 25 MB cap. Tier
+gating for video tools (Paid-only drawing/slow-mo/compare in the
+prototype) is NOT enforced here — it lands with the rest of tier
+gating in Stage 9, same as the other Stage 2 features.
+
 ## Stage 6 — practice logging + on-course rounds
 
 Drill log (reps, score, how it felt), streaks, score / GIR / putts /
