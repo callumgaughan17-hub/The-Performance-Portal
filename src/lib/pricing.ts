@@ -1,13 +1,18 @@
 /**
  * TPP pricing — single source of truth, easy to edit.
  * Stage 1: founders are free forever, beta pupils are free.
- * Paid pupil tier is £12/month (pupil pays). Stripe is NOT wired in
- * Stage 1 — it is test-mode only in Stage 2+, so no real money moves.
+ * Paid pupil tier is £12/month (pupil pays). Stripe IS wired in
+ * Stage 3, test mode only, for lesson packages (Single Lesson £45,
+ * 5-Lesson Block £199, Monthly Coaching £99 — see the seeded
+ * lesson_packages in supabase/schema-stage3.sql). The £12/month
+ * pupil tier itself is NOT charged yet — its Stripe checkout lands
+ * in Stage 9. No real money moves anywhere in Stage 3.
  *
  * To change pricing later, edit ONLY this file (and the matching
- * Stripe product in Stage 2). Founders are flagged in the database
- * (`profiles.is_founder`), never by hard-coding an email here — the
- * founder emails below are only the initial seed list for setup.
+ * lesson package in the Bookings page / database). Founders are
+ * flagged in the database (`profiles.is_founder`), never by
+ * hard-coding an email here — the founder emails below are only
+ * the initial seed list for setup.
  */
 
 export const PRICING = {
@@ -39,7 +44,7 @@ export const PRICING = {
   coach: {
     // Coaches are not charged in the beta. Founders are free forever.
     // Other coaches' pricing (£19 / £29 / £49 in the business plan)
-    // is a Stage 2 decision — no coach billing is wired in Stage 1.
+    // is a later-stage decision — no coach billing is wired in Stage 3.
     betaFree: true,
     founderFreeForever: true,
   },
@@ -47,7 +52,7 @@ export const PRICING = {
     // While beta is on, every pupil is treated as free-to-use:
     // Paid-tier features are gifted by the coach, no card is taken.
     enabled: true,
-    note: "Beta: all pupils free. Turn off in Stage 2 when ready to charge £12/mo.",
+    note: "Beta: all pupils free. Turn off in Stage 9 when ready to charge £12/mo.",
   },
   videoStorage: {
     maxSeconds: 30,
