@@ -44,7 +44,7 @@ export default function RootLayout({
           </header>
           <main>{children}</main>
           <footer className="mt-10 border-t border-slate-200 pt-4 text-center text-xs text-slate-500">
-            TPP — free beta · no payments live yet
+            TPP — free beta · lesson payments in Stripe test mode only
           </footer>
         </div>
       </body>
