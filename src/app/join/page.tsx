@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { joinCoachWithCode } from "@/app/actions";
+import { Spinner } from "@/app/submit-button";
 
 export default function JoinPage() {
   const [code, setCode] = useState("");
@@ -56,7 +57,14 @@ export default function JoinPage() {
         </div>
         {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <button type="submit" disabled={busy} className="btn-primary">
-          {busy ? "Joining…" : "Join coach"}
+          {busy ? (
+            <span className="inline-flex items-center gap-2">
+              <Spinner />
+              Joining…
+            </span>
+          ) : (
+            "Join coach"
+          )}
         </button>
       </form>
       <p className="text-center text-sm text-slate-500">
