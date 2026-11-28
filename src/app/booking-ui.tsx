@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { fmtDay, fmtTime } from "@/lib/booking";
 import { cancelBooking, completeBooking } from "@/app/actions-stage3";
+import { SubmitButton } from "@/app/submit-button";
 
 export type BookingRow = {
   id: number;
@@ -81,23 +82,23 @@ function BookingItem(props: {
         {props.canComplete && b.status === "booked" ? (
           <form action={completeBooking}>
             <input type="hidden" name="booking_id" value={b.id} />
-            <button
-              type="submit"
+            <SubmitButton
               className="rounded-full bg-masters-600 px-3 py-1 text-xs font-semibold text-white hover:bg-masters-700"
+              pendingLabel="Marking done…"
             >
               Mark done
-            </button>
+            </SubmitButton>
           </form>
         ) : null}
         {props.canCancel && b.status === "booked" ? (
           <form action={cancelBooking}>
             <input type="hidden" name="booking_id" value={b.id} />
-            <button
-              type="submit"
+            <SubmitButton
               className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              pendingLabel="Cancelling…"
             >
               Cancel
-            </button>
+            </SubmitButton>
           </form>
         ) : null}
       </div>
