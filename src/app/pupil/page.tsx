@@ -128,14 +128,16 @@ export default async function PupilDashboard() {
       </section>
 
       <section className="card">
-        <h2 className="font-semibold text-masters-800">Stage 4 — what&apos;s here, what&apos;s next</h2>
+        <h2 className="font-semibold text-masters-800">Stage 5 — what&apos;s here, what&apos;s next</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Stage 4 is live: message your coach, and check your Inbox
+          Stage 5 is live: video tools on your swings — draw on a
+          video, slow motion and side-by-side comparison. Stage 4
+          stays: message your coach, and check your Inbox
           for lesson, feedback, drill and payment notifications.
           Stage 3 stays: book lessons, buy lesson packages (Stripe
           test mode only — no real money moves), and see your credits
-          and receipts. Still to come: video annotation, practice,
-          Rewards and the leaderboard.
+          and receipts. Still to come: practice, Rewards and the
+          leaderboard.
         </p>
       </section>
     </div>
