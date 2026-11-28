@@ -1,22 +1,23 @@
-# The Performance Portal (TPP) — Hosted, Stage 3
+# The Performance Portal (TPP) — Hosted, Stage 4
 
-**Stage 3 = booking + payments, still free to start (£0).**
+**Stage 4 = messaging + notifications, still free to start (£0).**
 Stage 1 (real email + password sign-up/sign-in, roles, invite codes,
 founders free forever, beta pupils free) plus Stage 2 (swing video
 upload + coach feedback, drill library + assignments, Trackman Combine
-upload/entry + Targets & Goals with a Strokes Gained-style view) plus:
-lesson booking (14-day picker, 60-minute slots), package credits,
-Stripe Checkout in test mode only, receipts, and booking/payment
-email notifications (in-app + optional free Resend email).
+upload/entry + Targets & Goals with a Strokes Gained-style view) plus
+Stage 3 (lesson booking, package credits, Stripe Checkout in test mode
+only, receipts, booking/payment email notifications) plus:
+coach–pupil chat (one private thread per pupil), an Inbox for every
+notification, unread badges on the dashboards, and email reminders
+(lesson tomorrow, feedback ready, drill due) via the optional free
+Resend setup.
 
-> Stage 3 code is built and verified locally (`npm run build` passes)
-> but NOT pushed to GitHub and NOT live. The user must run the Stage 3
-> SQL below, then push + trigger a Vercel Deploy Hook (auto-deploy is
-> broken — no webhooks on the repo).
-
-> Nothing here has been deployed, no external account has been created,
-> and no keys are in this repo. The user must do the steps in
-> **“What you need to do next”** below — each one is free.
+> Stage 4 code is built and verified locally (`npm run build` passes).
+> Stages 1–3 are live at https://the-performance-portal.vercel.app.
+> Vercel auto-deploy works again since the GitHub link was
+> disconnected and reconnected on 2026-11-28 — pushing to GitHub
+> deploys by itself, no Deploy Hook needed (the hook is still there
+> as a fallback if auto-deploy ever stalls).
 
 ## What Stage 1 builds
 
@@ -155,6 +156,88 @@ email notifications (in-app + optional free Resend email).
   pupil + coach once each — run it from a free Vercel Cron (daily)
   or open the URL by hand; no cron is set up in the app.
 
+## What Stage 4 builds (new in this folder)
+
+- **Messaging** (`/coach/messages`, `/pupil/messages`) — one private
+  chat thread per coach–pupil pair. The coach sees a thread list (one
+  per pupil, latest message + unread count); the pupil has a single
+  thread with their coach. Messages are capped at 2,000 characters.
+  Opening a thread marks the other side's unread messages read.
+  No email is sent for chat messages — the unread badge is the alert,
+  so a chatty thread never spams anyone's inbox.
+- **Inbox** (`/coach/inbox`, `/pupil/inbox`) — every in-app
+  notification for that person, newest first, unread rows highlighted.
+  Mark one read, or mark all read. Each row also shows its email
+  state (emailed / email not set up / email failed) when known.
+- **Unread badges** — the Messages and Inbox tiles on both dashboards
+  show a pink count badge when there is anything unread.
+- **Email reminders** — three events, all through the existing
+  `createNotification` + Resend path (in-app row always, email when
+  Resend keys are set, never blocking the action that triggered it):
+  lesson tomorrow (the existing `/api/reminders` route, one reminder
+  per booking — verified it sends via Resend when configured),
+  feedback ready (coach leaves swing feedback → pupil notified),
+  drill due (coach assigns a drill → pupil notified the same day it
+  is set for the week).
+- **Schema** (`supabase/schema-stage4.sql`) — new `messages` table
+  (RLS: coach reads own threads, pupil reads own thread; grants to
+  anon, authenticated AND service_role), plus two extensions to the
+  Stage 3 `notifications` table: a `read_at` column and two new kinds
+  (`feedback_ready`, `drill_assigned`).
+
+## What Stage 4 does NOT build (Stage 5+)
+
+Video annotation (drawing / slow-mo / side-by-side), practice
+logging + on-course rounds, Rewards, Most Improved leaderboard,
+pupil-tier upgrade checkout (£12/month — the tier itself is still not
+charged; lesson packages are separate), or a custom domain. See
+`STAGE-PLAN.md`. Video compression on upload is also NOT built:
+the 30s / 25MB limits are enforced, but true transcoding needs a
+Supabase Edge Function (ffmpeg) — a Stage 5 job. Chat has no
+attachments, no group threads and no push notifications — one
+private thread per coach–pupil pair, in-app only.
+
+## Stage 4 — what you need to do to go live (~5 min, £0)
+
+Stages 1–3 are already live; Stage 4 only needs its SQL, then a
+push (auto-deploy does the rest):
+
+### 1. Run the Stage 4 SQL in Supabase (~2 min)
+
+In Supabase, go to **SQL Editor → New query**, paste the whole
+contents of `supabase/schema-stage4.sql` in this folder, and click
+**Run**. Run it AFTER `supabase/schema-stage3.sql`. It creates the
+`messages` table (RLS + grants to anon / authenticated /
+service_role) and adds `read_at` plus the two new kinds to the
+`notifications` table. It is safe to re-run (`if not exists`
+throughout; the notifications kind constraint is dropped and
+re-added).
+
+### 2. Push to GitHub — auto-deploy does the rest
+
+Push `hosted/` to GitHub as usual. Vercel auto-deploys `main` by
+itself since the GitHub link was reconnected on 2026-11-28 — check
+**Deployments** for the latest commit saying **Ready** (about a
+minute). No Deploy Hook needed; if a push ever fails to deploy,
+the hook in **Settings → Git → Deploy Hooks** is the fallback.
+
+### 3. Smoke-test on the live site (~3 min)
+
+1. Sign in as coach → dashboard shows new **Messages** and
+   **Inbox** tiles. Open Messages, pick the test pupil, send a
+   message → it appears in the thread.
+2. Sign in as the pupil → dashboard **Messages** tile shows an
+   unread badge (1). Open Messages → the coach's message is there,
+   the badge clears. Reply → the coach's Messages tile now shows
+   the unread badge.
+3. As coach, leave feedback on a swing and assign a drill → the
+   pupil's **Inbox** shows "Feedback on your swing is ready" and
+   "New drill for this week", both unread; mark one read, then
+   mark all read.
+4. If Resend keys are set in Vercel, the feedback/drill
+   notifications also arrive by email; without them the rows say
+   "email not set up" and everything still works in-app.
+
 ## What Stage 3 does NOT build (Stage 4+)
 
 Coach–pupil messaging + notifications inbox, video annotation
@@ -227,15 +310,13 @@ only inserts when no shared package with that name exists yet.
   URL `/api/reminders?secret=YOUR_SECRET`. Or open that URL by hand
   each evening — no cron is set up by the app.
 
-### 4. Push to GitHub, then trigger a Vercel Deploy Hook (~5 min)
+### 4. Push to GitHub — auto-deploy does the rest
 
-Same as Stage 2: Vercel auto-deploy is broken (no webhooks on the
-repo), so pushing alone does nothing. After the push, open the
-Deploy Hook URL in **Vercel → Project → Settings → Git → Deploy
-Hooks** (create a fresh one if the old hook id returns `not_found`).
-It returns a `PENDING` job; the deployment then appears in
-**Deployments** — check the top entry is the latest commit and says
-**Ready**.
+Push `hosted/` to GitHub as usual. Vercel auto-deploys `main` by
+itself since the GitHub link was reconnected on 2026-11-28 (before
+that, auto-deploy was broken and a Deploy Hook was needed — the
+hook in **Settings → Git → Deploy Hooks** is now only a fallback).
+Check **Deployments** for the latest commit saying **Ready**.
 
 ### 5. Smoke-test on the live site (~3 min)
 
