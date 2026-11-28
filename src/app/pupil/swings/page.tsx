@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile, getSwingVideoUrl } from "@/lib/stage2";
 import { SwingCard, type SwingRow } from "@/app/swing-card";
+import type { CompareSwingOption } from "@/app/swing-player";
 import UploadForm from "@/app/pupil/swings/upload-form";
 
 /** Pupil swings — upload, watch, read coach feedback. */
@@ -23,6 +24,22 @@ export default async function PupilSwingsPage() {
   const videoUrls = new Map<string, string | null>();
   for (const s of rows) {
     videoUrls.set(String(s.id), await getSwingVideoUrl(s.video_removed ? null : s.video_path));
+  }
+  // Side-by-side options: the pupil's other swings that still have
+  // a video file.
+  const compareOptions = new Map<number, CompareSwingOption[]>();
+  for (const s of rows) {
+    compareOptions.set(
+      s.id,
+      rows
+        .filter((o) => o.id !== s.id && !o.video_removed && o.video_path)
+        .map((o) => ({
+          id: o.id,
+          title: o.title,
+          date: o.created_at.slice(0, 10),
+          videoUrl: videoUrls.get(String(o.id)) ?? null,
+        })),
+    );
   }
   const name = session.profile.full_name ?? session.profile.email;
 
@@ -71,6 +88,7 @@ export default async function PupilSwingsPage() {
             pupilName={name}
             videoUrl={videoUrls.get(String(s.id)) ?? null}
             isCoach={false}
+            compareSwings={compareOptions.get(s.id) ?? []}
           />
         ))
       )}
