@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/actions";
+import { SubmitButton } from "@/app/submit-button";
 import { PRICING } from "@/lib/pricing";
 
 export default async function PupilDashboard() {
@@ -53,7 +54,9 @@ export default async function PupilDashboard() {
           </span>
         </div>
         <form action={signOut} className="mt-4">
-          <button className="btn-secondary" type="submit">Sign out</button>
+          <SubmitButton className="btn-secondary" pendingLabel="Signing out…">
+            Sign out
+          </SubmitButton>
         </form>
       </section>
 
