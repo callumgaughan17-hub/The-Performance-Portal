@@ -1,0 +1,156 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createAdminClient } from "@/lib/supabase/server";
+import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
+
+/* ------------------------------------------------------------------ */
+/* Stage 4 — messaging + Inbox                                        */
+/* ------------------------------------------------------------------ */
+
+function str(fd: FormData, key: string): string {
+  return String(fd.get(key) ?? "").trim();
+}
+
+const MAX_BODY = 2000;
+
+/**
+ * Send a chat message in a coach–pupil thread. There is one thread
+ * per coach–pupil pair: the coach picks the pupil, a pupil always
+ * writes to their own coach. No email is sent for chat messages —
+ * the recipient sees the unread badge on Messages; email is reserved
+ * for the event reminders (lesson tomorrow, feedback ready, drill
+ * due), so a chatty thread never spams anyone's inbox.
+ */
+export async function sendMessage(fd: FormData) {
+  const session = await getSessionProfile();
+  if (!session) throw new Error("Sign in first.");
+  const body = str(fd, "body");
+  if (!body) throw new Error("Write a message first.");
+  if (body.length > MAX_BODY) {
+    throw new Error(`Keep messages under ${MAX_BODY} characters.`);
+  }
+  const admin = createAdminClient();
+  let coachId: string;
+  let pupilId: string;
+  if (session.profile.role === "coach") {
+    const pupil = await getScopedPupil(str(fd, "pupil_id"), session);
+    if (!pupil) throw new Error("That pupil is not one of yours.");
+    coachId = session.userId;
+    pupilId = pupil.id;
+  } else {
+    if (!session.profile.coach_id) {
+      throw new Error("Join your coach first (you need an invite code) before messaging.");
+    }
+    coachId = session.profile.coach_id;
+    pupilId = session.userId;
+  }
+  const { error } = await admin.from("messages").insert({
+    coach_id: coachId,
+    pupil_id: pupilId,
+    sender_role: session.profile.role,
+    body,
+    read_at: null,
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/coach/messages");
+  revalidatePath("/pupil/messages");
+  revalidatePath("/coach");
+  revalidatePath("/pupil");
+}
+
+/**
+ * Mark a thread read — every unread message from the OTHER side in
+ * that thread gets read_at = now. Called when the thread is opened
+ * (see src/app/mark-thread-read.tsx), so the unread badge clears
+ * as soon as the messages have been seen.
+ */
+export async function markThreadRead(pupilId: string): Promise<void> {
+  const session = await getSessionProfile();
+  if (!session) return;
+  const admin = createAdminClient();
+  if (session.profile.role === "coach") {
+    const pupil = await getScopedPupil(pupilId, session);
+    if (!pupil) return;
+    await admin
+      .from("messages")
+      .update({ read_at: new Date().toISOString() })
+      .eq("coach_id", session.userId)
+      .eq("pupil_id", pupil.id)
+      .eq("sender_role", "pupil")
+      .is("read_at", null);
+  } else {
+    if (pupilId !== session.userId || !session.profile.coach_id) return;
+    await admin
+      .from("messages")
+      .update({ read_at: new Date().toISOString() })
+      .eq("coach_id", session.profile.coach_id)
+      .eq("pupil_id", session.userId)
+      .eq("sender_role", "coach")
+      .is("read_at", null);
+  }
+  revalidatePath("/coach/messages");
+  revalidatePath("/pupil/messages");
+  revalidatePath("/coach");
+  revalidatePath("/pupil");
+}
+
+/**
+ * Mark one notification read. The row must belong to the caller
+ * (recipient_role + matching coach_id / pupil_id) — a coach can
+ * never mark a pupil's notification read, or the other way round.
+ */
+export async function markNotificationRead(fd: FormData) {
+  const session = await getSessionProfile();
+  if (!session) throw new Error("Sign in first.");
+  const id = Number(fd.get("notification_id"));
+  if (!Number.isFinite(id)) throw new Error("That notification was not found.");
+  const admin = createAdminClient();
+  const { data: row } = await admin
+    .from("notifications")
+    .select("id, recipient_role, coach_id, pupil_id")
+    .eq("id", id)
+    .single();
+  if (!row) throw new Error("That notification was not found.");
+  const mine =
+    (row.recipient_role === "coach" &&
+      session.profile.role === "coach" &&
+      row.coach_id === session.userId) ||
+    (row.recipient_role === "pupil" &&
+      session.profile.role === "pupil" &&
+      row.pupil_id === session.userId);
+  if (!mine) throw new Error("That notification is not yours.");
+  const { error } = await admin
+    .from("notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/coach/inbox");
+  revalidatePath("/pupil/inbox");
+  revalidatePath("/coach");
+  revalidatePath("/pupil");
+}
+
+/** Mark every unread notification of the caller read, in one go. */
+export async function markAllNotificationsRead() {
+  const session = await getSessionProfile();
+  if (!session) throw new Error("Sign in first.");
+  const admin = createAdminClient();
+  const q = admin
+    .from("notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq(
+      "recipient_role",
+      session.profile.role === "coach" ? "coach" : "pupil",
+    )
+    .is("read_at", null);
+  const { error } =
+    session.profile.role === "coach"
+      ? await q.eq("coach_id", session.userId)
+      : await q.eq("pupil_id", session.userId);
+  if (error) throw new Error(error.message);
+  revalidatePath("/coach/inbox");
+  revalidatePath("/pupil/inbox");
+  revalidatePath("/coach");
+  revalidatePath("/pupil");
+}
