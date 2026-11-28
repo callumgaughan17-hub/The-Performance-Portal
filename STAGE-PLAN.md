@@ -10,6 +10,21 @@ Pupils, swing video upload + feedback, drill library, Trackman Combine
 upload + Targets & Goals / strokes-gained view.
 - Time: about a day · Tokens: ~400,000–700,000
 
+**DONE 2026-11-27 (built + verified locally, NOT pushed, NOT live).**
+Built: `supabase/schema-stage2.sql` (swings, drills,
+drill_assignments, combines, targets_goals, private `swing-videos`
+bucket, 9-drill seed); `/coach/swings`, `/coach/drills`,
+`/coach/combine`, `/pupil/swings`, `/pupil/drills`,
+`/pupil/combine`; signed-URL video upload with 30s/25MB checks;
+coach feedback; 6-month tidy-up action; SG-style Combine panel;
+Targets & Goals. `npm run build` passes; runtime smoke test:
+unauthenticated requests to all new pages redirect to /sign-in.
+To go live: run schema-stage2.sql in Supabase, push to GitHub,
+trigger a Vercel Deploy Hook. NOT built in Stage 2: video
+compression/transcoding (needs an Edge Function — Stage 5), CSV
+import of Combine exports (manual entry only), tier gating beyond
+the basic-drills rule (Stage 9).
+
 ## Stage 3 — booking + payments (Stripe test mode first)
 
 Calendar, lesson slots, package credits, Stripe checkout in test mode,
