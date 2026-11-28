@@ -8,6 +8,7 @@ import {
   type CombineCsvPreview,
   type CombineCsvSave,
 } from "@/app/actions-stage2";
+import { SubmitButton } from "@/app/submit-button";
 
 /**
  * Combine CSV import — upload a Trackman Performance Studio Shot
@@ -88,9 +89,9 @@ function CombineCsvFormInner({
         {preview.error ? (
           <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{preview.error}</p>
         ) : null}
-        <button type="submit" className="btn-secondary">
+        <SubmitButton className="btn-secondary" pendingLabel="Reading CSV…">
           Read CSV
-        </button>
+        </SubmitButton>
       </form>
 
       {parsed ? (
@@ -194,9 +195,9 @@ function CombineCsvFormInner({
           {saved.error ? (
             <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{saved.error}</p>
           ) : null}
-          <button type="submit" className="btn-primary">
+          <SubmitButton className="btn-primary" pendingLabel="Saving…">
             Save this Combine test
-          </button>
+          </SubmitButton>
         </form>
       ) : null}
     </div>
