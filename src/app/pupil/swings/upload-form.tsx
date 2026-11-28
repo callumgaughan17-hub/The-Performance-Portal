@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { getSwingUploadUrl, recordSwing } from "@/app/actions-stage2";
+import { Spinner } from "@/app/submit-button";
 import { VIDEO_LIMITS } from "@/lib/video";
 
 /**
@@ -152,7 +153,14 @@ export default function UploadForm() {
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {done && <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{done}</p>}
       <button type="submit" disabled={busy} className="btn-primary">
-        {busy ? "Uploading…" : "Upload swing"}
+        {busy ? (
+          <span className="inline-flex items-center gap-2">
+            <Spinner />
+            Uploading…
+          </span>
+        ) : (
+          "Upload swing"
+        )}
       </button>
     </form>
   );
