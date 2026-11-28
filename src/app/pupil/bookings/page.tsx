@@ -18,6 +18,20 @@ import {
   parseIsoDay,
 } from "@/lib/booking";
 
+/**
+ * A Supabase query that never rejects — see the same helper in
+ * src/app/coach/bookings/page.tsx. One failed fetch (network error
+ * between Vercel and Supabase) would otherwise reject the page's
+ * Promise.all and crash the whole page with "Application error";
+ * every query here already renders an empty section when its data
+ * is null, so a failed request degrades to an empty list instead.
+ */
+function safeQuery<T>(
+  p: PromiseLike<{ data: T | null }>,
+): Promise<{ data: T | null }> {
+  return Promise.resolve(p).catch(() => ({ data: null }));
+}
+
 /** Pupil bookings — book a lesson, credits + expiry, buy packages, receipts. */
 export default async function PupilBookingsPage(props: {
   searchParams?: { date?: string; purchase?: string };
@@ -41,19 +55,19 @@ export default async function PupilBookingsPage(props: {
   const [creditsRes, bookingsRes, paymentsRes, availRes, blockedRes] =
     await Promise.all([
       coachId
-        ? supabase.from("package_credits").select("*").eq("pupil_id", pupil.id).order("expires_at", { ascending: true })
+        ? safeQuery(supabase.from("package_credits").select("*").eq("pupil_id", pupil.id).order("expires_at", { ascending: true }))
         : Promise.resolve({ data: [] as never[] }),
       coachId
-        ? supabase.from("bookings").select("*").eq("pupil_id", pupil.id).order("lesson_date", { ascending: true }).order("start_time", { ascending: true })
+        ? safeQuery(supabase.from("bookings").select("*").eq("pupil_id", pupil.id).order("lesson_date", { ascending: true }).order("start_time", { ascending: true }))
         : Promise.resolve({ data: [] as never[] }),
       coachId
-        ? supabase.from("payments").select("*").eq("pupil_id", pupil.id).order("paid_at", { ascending: false })
+        ? safeQuery(supabase.from("payments").select("*").eq("pupil_id", pupil.id).order("paid_at", { ascending: false }))
         : Promise.resolve({ data: [] as never[] }),
       coachId
-        ? supabase.from("coach_availability").select("weekday, slot_time, is_on").eq("coach_id", coachId).eq("weekday", weekday)
+        ? safeQuery(supabase.from("coach_availability").select("weekday, slot_time, is_on").eq("coach_id", coachId).eq("weekday", weekday))
         : Promise.resolve({ data: [] as never[] }),
       coachId
-        ? supabase.from("blocked_slots").select("lesson_date, start_time").eq("coach_id", coachId).eq("lesson_date", selected)
+        ? safeQuery(supabase.from("blocked_slots").select("lesson_date, start_time").eq("coach_id", coachId).eq("lesson_date", selected))
         : Promise.resolve({ data: [] as never[] }),
     ]);
   const credits = (creditsRes.data ?? []) as {
@@ -86,7 +100,9 @@ export default async function PupilBookingsPage(props: {
       .filter((b) => b.status === "booked" && b.lesson_date === selected)
       .map((b) => b.start_time),
   );
-  const packages = coachId ? await visiblePackages(coachId) : [];
+  // Same hardening as the queries above: a failed fetch must show
+  // "No packages yet", not crash the page.
+  const packages = coachId ? await visiblePackages(coachId).catch(() => []) : [];
   const totalLeft = credits
     .filter((c) => creditUsable(c))
     .reduce((sum, c) => sum + creditsLeft(c), 0);
