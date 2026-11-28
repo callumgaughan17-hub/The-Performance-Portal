@@ -9,6 +9,7 @@ import { CombinePanel } from "@/app/combine-panel";
 import CombineImportForm from "@/app/combine-import-form";
 import CombineCsvForm from "@/app/combine-csv-form";
 import { addCombine, saveTargetsGoals } from "@/app/actions-stage2";
+import { SubmitButton } from "@/app/submit-button";
 
 /** Coach Combine — pick a pupil, see their tests, add a test, edit goals. */
 export default async function CoachCombinePage({
@@ -162,9 +163,9 @@ export default async function CoachCombinePage({
                     from Combine data, not official on-course Strokes Gained.
                   </p>
                 </div>
-                <button type="submit" className="btn-primary">
+                <SubmitButton className="btn-primary" pendingLabel="Saving test…">
                   Save Combine test
-                </button>
+                </SubmitButton>
               </form>
 
               <form action={saveTargetsGoals} className="card space-y-3">
@@ -229,9 +230,9 @@ export default async function CoachCombinePage({
                     placeholder="What you think this pupil can reach, and why."
                   />
                 </div>
-                <button type="submit" className="btn-primary">
+                <SubmitButton className="btn-primary" pendingLabel="Saving…">
                   Save Targets &amp; Goals
-                </button>
+                </SubmitButton>
               </form>
             </>
           ) : null}
