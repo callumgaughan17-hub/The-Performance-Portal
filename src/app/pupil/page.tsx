@@ -73,6 +73,9 @@ export default async function PupilDashboard() {
         <a href="/pupil/combine" className="card p-3 text-center text-sm font-semibold text-masters-700">
           Combine
         </a>
+        <a href="/pupil/practice" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Practice
+        </a>
         <a href="/pupil/bookings" className="card p-3 text-center text-sm font-semibold text-masters-700">
           Bookings
         </a>
@@ -128,16 +131,18 @@ export default async function PupilDashboard() {
       </section>
 
       <section className="card">
-        <h2 className="font-semibold text-masters-800">Stage 5 — what&apos;s here, what&apos;s next</h2>
+        <h2 className="font-semibold text-masters-800">Stage 6 — what&apos;s here, what&apos;s next</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Stage 5 is live: video tools on your swings — draw on a
+          Stage 6 is live: log practice sessions (reps, score, how it
+          felt) with streaks, and log on-course rounds — score vs par,
+          greens, fairways, putts and Strokes Gained-style putting.
+          Stage 5 stays: video tools on your swings — draw on a
           video, slow motion and side-by-side comparison. Stage 4
           stays: message your coach, and check your Inbox
           for lesson, feedback, drill and payment notifications.
           Stage 3 stays: book lessons, buy lesson packages (Stripe
           test mode only — no real money moves), and see your credits
-          and receipts. Still to come: practice, Rewards and the
-          leaderboard.
+          and receipts. Still to come: Rewards and the leaderboard.
         </p>
       </section>
     </div>
