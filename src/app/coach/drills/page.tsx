@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { addDrill, assignDrill } from "@/app/actions-stage2";
+import { SubmitButton } from "@/app/submit-button";
 
 /** Coach drill library — browse, add, assign to a pupil. */
 export default async function CoachDrillsPage() {
@@ -71,9 +72,9 @@ export default async function CoachDrillsPage() {
             Free-plan pupils can only be assigned the 5 basic drills — the
             full library is Paid (£12/month).
           </p>
-          <button type="submit" className="btn-primary">
+          <SubmitButton className="btn-primary" pendingLabel="Assigning…">
             Assign drill for this week
-          </button>
+          </SubmitButton>
         </form>
       ) : null}
 
@@ -140,9 +141,9 @@ export default async function CoachDrillsPage() {
           <label className="label" htmlFor="drill-desc">Instructions</label>
           <textarea id="drill-desc" name="description" rows={3} className="input" />
         </div>
-        <button type="submit" className="btn-primary">
+        <SubmitButton className="btn-primary" pendingLabel="Adding drill…">
           Add drill
-        </button>
+        </SubmitButton>
       </form>
     </div>
   );
