@@ -42,6 +42,17 @@ export default async function PupilPracticePage() {
     .filter((a) => !a.completed)
     .map((a) => a.drill_id);
   const pupilLabel = session.profile.full_name ?? session.profile.email;
+  const isPaid = session.profile.pupil_tier === "paid";
+  // Stage 9 — Free pupils log against basic drills only (the form
+  // still offers "General practice"); the server refuses non-basic
+  // drills too, so this list is only the early filter.
+  const formDrills = (drills ?? [])
+    .filter((d) => isPaid || d.is_basic)
+    .map((d) => ({
+      id: d.id,
+      title: d.title,
+      is_basic: d.is_basic,
+    }));
 
   return (
     <div className="space-y-5">
@@ -62,11 +73,7 @@ export default async function PupilPracticePage() {
       <PracticeLogForm
         pupilId={session.userId}
         pupilLabel={pupilLabel}
-        drills={(drills ?? []).map((d) => ({
-          id: d.id,
-          title: d.title,
-          is_basic: d.is_basic,
-        }))}
+        drills={formDrills}
         uncompletedDrillIds={uncompletedDrillIds}
       />
 
@@ -75,11 +82,27 @@ export default async function PupilPracticePage() {
         logs={(logs ?? []) as PracticeLogView[]}
         coachView={false}
         canDelete
+        limited={!isPaid}
       />
 
-      <RoundsPanel rounds={(rounds ?? []) as RoundRow[]} canDelete />
-
-      <RoundForm pupilId={session.userId} pupilLabel={pupilLabel} />
+      {isPaid ? (
+        <>
+          <RoundsPanel rounds={(rounds ?? []) as RoundRow[]} canDelete />
+          <RoundForm pupilId={session.userId} pupilLabel={pupilLabel} />
+        </>
+      ) : (
+        <section className="card">
+          <h2 className="font-display text-xl text-masters-800">On-course rounds</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Logging rounds — score vs par, greens, fairways, putts and
+            Strokes Gained-style putting — is a Paid feature. Your
+            Combine score above still updates on Free.
+          </p>
+          <Link href="/pupil/plan" className="btn-primary mt-3">
+            See your plan — upgrade to Paid (£12/month)
+          </Link>
+        </section>
+      )}
     </div>
   );
 }

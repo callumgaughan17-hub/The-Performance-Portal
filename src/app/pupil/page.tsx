@@ -7,6 +7,7 @@ import { signOut } from "@/app/actions";
 import { SubmitButton } from "@/app/submit-button";
 import { getUnreadCounts } from "@/lib/messages";
 import { PRICING } from "@/lib/pricing";
+import { getPlanView } from "@/app/actions-stage9";
 
 export default async function PupilDashboard() {
   let supabase;
@@ -41,6 +42,7 @@ export default async function PupilDashboard() {
   const isPaid = profile.pupil_tier === "paid";
 
   const counts = await getUnreadCounts(supabase, user.id, "pupil");
+  const plan = await getPlanView();
 
   return (
     <div className="space-y-5">
@@ -95,6 +97,12 @@ export default async function PupilDashboard() {
             </span>
           ) : null}
         </a>
+        <a href="/pupil/rewards" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Rewards
+        </a>
+        <a href="/pupil/leaderboard" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Leaderboard
+        </a>
       </nav>
 
       <section className="card space-y-3">
@@ -120,29 +128,46 @@ export default async function PupilDashboard() {
         <h2 className="font-semibold text-masters-800">Your plan</h2>
         <p className="text-sm text-slate-600">
           {isPaid
-            ? `Paid — 3 video check-ins between each lesson, full drills, full Combine history, messaging, practice and Rewards.`
-            : `Free — lesson swings only, 5 basic drills, latest Combine score only. Beta pupils are free for now; Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month) unlocks 3 video check-ins between lessons, the full drill library, full Combine history and messaging.`}
+            ? plan?.gifted
+              ? `Paid — gifted by your coach, free to you. 3 video check-ins between each lesson (${plan.checkinsUsed} of ${plan.checkinLimit} used since your last booked lesson), full drills, full Combine history, messaging, practice and Rewards.`
+              : `Paid — ${PRICING.pupil.paid.priceMonthlyPence / 100}/month. 3 video check-ins between each lesson (${plan ? `${plan.checkinsUsed} of ${plan.checkinLimit} used since your last booked lesson` : "check-ins reset after each lesson"}), full drills, full Combine history, messaging, practice and Rewards.`
+            : `Free — lesson swings only, 5 basic drills, latest Combine score only. Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month) unlocks 3 video check-ins between lessons, the full drill library, full Combine history, messaging, practice streaks and rounds, video tools and full Rewards.`}
         </p>
-        {!isPaid && (
-          <p className="rounded-xl bg-azalea-100 px-3 py-2 text-sm text-azalea-800">
-            Paid upgrade (£12/month, Stripe) is coming later — no card is taken in this beta.
-          </p>
-        )}
+        <Link href="/pupil/plan" className="btn-primary">
+          {isPaid ? "Manage your plan" : `See your plan — upgrade to Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month)`}
+        </Link>
       </section>
 
       <section className="card">
-        <h2 className="font-semibold text-masters-800">Stage 6 — what&apos;s here, what&apos;s next</h2>
+        <h2 className="font-semibold text-masters-800">Stage 9 — what&apos;s here, what&apos;s next</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Stage 6 is live: log practice sessions (reps, score, how it
-          felt) with streaks, and log on-course rounds — score vs par,
-          greens, fairways, putts and Strokes Gained-style putting.
-          Stage 5 stays: video tools on your swings — draw on a
-          video, slow motion and side-by-side comparison. Stage 4
-          stays: message your coach, and check your Inbox
-          for lesson, feedback, drill and payment notifications.
-          Stage 3 stays: book lessons, buy lesson packages (Stripe
-          test mode only — no real money moves), and see your credits
-          and receipts. Still to come: Rewards and the leaderboard.
+          Stage 9 is live: pupil tiers go live — Paid is £12/month,
+          paid by you through Stripe (test mode only, so no real money
+          moves), with 3 video check-ins between lessons, the full
+          drill library, full Combine history, messaging, practice
+          streaks and rounds, video tools and full Rewards. Your coach
+          can also gift you Paid free. Stage 8 stays: the Most
+          Improved leaderboard — your coach&apos;s group ranked by who
+          improved their Combine score most in a calendar month, never
+          by the highest score. The monthly winner — the most improved
+          pupil on the Paid plan — gets 10% off their next package,
+          issued through Rewards. Free pupils can top the board but
+          the voucher goes to the most improved Paid pupil. Stage 7
+          stays: Rewards — earn 15% off your next package by reaching
+          your goal handicap, a free coffee for ticking off every drill
+          set for the week, and 10% off for every player you refer who
+          joins. Your coach approves each voucher in Rewards, then you
+          show the code to use it. Stage 6 stays: log practice
+          sessions (reps, score, how it felt) with streaks, and log
+          on-course rounds — score vs par, greens, fairways, putts and
+          Strokes Gained-style putting. Stage 5 stays: video tools on
+          your swings — draw on a video, slow motion and side-by-side
+          comparison. Stage 4 stays: message your coach, and check
+          your Inbox for lesson, feedback, drill and payment
+          notifications. Stage 3 stays: book lessons, buy lesson
+          packages (Stripe test mode only — no real money moves), and
+          see your credits and receipts. Still to come: testing,
+          fixes and polish (Stage 10).
         </p>
       </section>
     </div>

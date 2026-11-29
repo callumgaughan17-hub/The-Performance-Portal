@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getSwingUploadUrl, recordSwing } from "@/app/actions-stage2";
 import { Spinner } from "@/app/submit-button";
 import { VIDEO_LIMITS, compressVideoFile, formatBytes } from "@/lib/video";
+import { PRICING } from "@/lib/pricing";
 
 /**
  * Pupil swing upload — checks the 30-second / 25 MB limits in the
@@ -14,8 +15,22 @@ import { VIDEO_LIMITS, compressVideoFile, formatBytes } from "@/lib/video";
  * smaller), uploads the file straight to Supabase Storage via a
  * signed URL, then records the swing. No video file ever passes
  * through the Next.js server.
+ *
+ * Stage 9 — the swing type is Lesson swing or Check-in between
+ * lessons (the prototype's wording). Free pupils get no check-ins;
+ * Paid pupils get 3 since their last booked lesson. The server
+ * enforces the same rule in getSwingUploadUrl + recordSwing, so
+ * these notes are only the early warning — the server is the guard.
  */
-export default function UploadForm() {
+export default function UploadForm({
+  isPaid,
+  checkinsUsed,
+}: {
+  isPaid: boolean;
+  checkinsUsed: number;
+}) {
+  const checkinLimit = PRICING.pupil.paid.videoCheckInsBetweenLessons;
+  const checkinsFull = isPaid && checkinsUsed >= checkinLimit;
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -34,6 +49,20 @@ export default function UploadForm() {
     const picked = fileRef.current?.files?.[0];
     if (!picked) {
       setError("Choose a video file first.");
+      return;
+    }
+    // Stage 9 — early warning for the check-in rule (the server
+    // re-checks before the upload and again when recording).
+    if (kind === "checkin" && !isPaid) {
+      setError(
+        "On the Free plan, swings are added at a booked lesson only — there are no between-lesson check-ins. Upgrade to Paid (£12/month) for 3 check-ins between lessons.",
+      );
+      return;
+    }
+    if (kind === "checkin" && checkinsFull) {
+      setError(
+        `You have used all ${checkinLimit} check-ins since your last booked lesson — the next ${checkinLimit} open up after your next lesson.`,
+      );
       return;
     }
     setBusy(true);
@@ -83,6 +112,7 @@ export default function UploadForm() {
         mime: file.type || "video/mp4",
         sizeBytes: file.size,
         seconds,
+        kind: kind === "checkin" ? "checkin" : "lesson",
       });
       // Upload straight to Supabase Storage with the signed URL.
       const supabase = createClient();
@@ -166,9 +196,25 @@ export default function UploadForm() {
       <div>
         <label className="label" htmlFor="swing-kind">Type</label>
         <select id="swing-kind" className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
-          <option value="lesson">Lesson swing</option>
-          <option value="checkin">Check-in between lessons</option>
+          <option value="lesson">Lesson swing — filmed at a booked lesson</option>
+          <option value="checkin">Check-in — sent between lessons</option>
         </select>
+        {kind === "checkin" ? (
+          isPaid ? (
+            <p className="mt-1 text-sm text-slate-500">
+              Check-ins used since the last booked lesson: {checkinsUsed} of {checkinLimit}.
+              {checkinsFull
+                ? ` This block is full — the next ${checkinLimit} open up after the next booked lesson.`
+                : ""}
+            </p>
+          ) : (
+            <p className="mt-1 text-sm text-slate-500">
+              On the Free plan, swings are added at a booked lesson only
+              — there are no between-lesson check-ins. Paid (£12/month)
+              gives you 3 check-ins between lessons.
+            </p>
+          )
+        ) : null}
       </div>
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {status && !error && <p className="rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-800">{status}</p>}

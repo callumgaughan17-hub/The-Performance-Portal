@@ -39,6 +39,7 @@ export function SwingPlayer({
   annotationJson,
   isCoach,
   compareSwings,
+  videoToolsLocked = false,
 }: {
   swingId: number;
   title: string;
@@ -46,6 +47,10 @@ export function SwingPlayer({
   annotationJson: string;
   isCoach: boolean;
   compareSwings: CompareSwingOption[];
+  /** Stage 9 — the pupil is on Free: the Video tools section is
+   * locked (drawing view, slow-mo, side-by-side are Paid). The
+   * video itself still plays and written feedback still shows. */
+  videoToolsLocked?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const compareRef = useRef<HTMLVideoElement | null>(null);
@@ -235,7 +240,7 @@ export function SwingPlayer({
               }`}
             />
           ) : null}
-          {strokes.length > 0 && !toolsOpen ? (
+          {strokes.length > 0 && !toolsOpen && !videoToolsLocked ? (
             <span className="absolute left-2 top-2 rounded-full bg-black/60 px-2.5 py-1 text-xs font-bold text-white">
               ✎ Coach&apos;s drawing on this swing — open Video tools to see it
             </span>
@@ -268,17 +273,26 @@ export function SwingPlayer({
       </div>
 
       <div className="border-t border-slate-200 px-4 py-2.5">
-        <button
-          type="button"
-          aria-expanded={toolsOpen}
-          onClick={() => setToolsOpen((v) => !v)}
-          className="rounded-full border border-slate-300 px-3 py-1 text-sm font-semibold text-slate-800"
-        >
-          ✎ Video tools {toolsOpen ? "▴" : "▾"}
-        </button>
+        {videoToolsLocked ? (
+          <p className="rounded-xl bg-azalea-100 px-3 py-2 text-sm text-azalea-800">
+            Video tools — drawing, slow-motion scrub and side-by-side
+            comparison — are part of Paid (£12/month). On Free you
+            still get the video above and your coach&apos;s written
+            feedback on every swing.
+          </p>
+        ) : (
+          <>
+            <button
+              type="button"
+              aria-expanded={toolsOpen}
+              onClick={() => setToolsOpen((v) => !v)}
+              className="rounded-full border border-slate-300 px-3 py-1 text-sm font-semibold text-slate-800"
+            >
+              ✎ Video tools {toolsOpen ? "▴" : "▾"}
+            </button>
 
-        {toolsOpen ? (
-          <div className="mt-3 space-y-3">
+            {toolsOpen ? (
+              <div className="mt-3 space-y-3">
             <div>
               <p className="text-xs font-bold tracking-wide text-slate-500">SLOW-MOTION SCRUB</p>
               {videoUrl ? (
@@ -454,6 +468,8 @@ export function SwingPlayer({
             </div>
           </div>
         ) : null}
+          </>
+        )}
       </div>
     </div>
   );

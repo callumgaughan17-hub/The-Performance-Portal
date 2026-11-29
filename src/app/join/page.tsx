@@ -7,6 +7,7 @@ import { Spinner } from "@/app/submit-button";
 
 export default function JoinPage() {
   const [code, setCode] = useState("");
+  const [referralCode, setReferralCode] = useState("");
   useEffect(() => {
     const c = new URLSearchParams(window.location.search).get("code");
     if (c) setCode(c);
@@ -20,7 +21,7 @@ export default function JoinPage() {
     setError(null);
     setBusy(true);
     try {
-      const name = await joinCoachWithCode(code);
+      const name = await joinCoachWithCode(code, referralCode || undefined);
       setCoachName(name);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not join with that code.");
@@ -54,6 +55,14 @@ export default function JoinPage() {
         <div>
           <label className="label" htmlFor="code">Invite code</label>
           <input id="code" className="input uppercase" value={code} onChange={(e) => setCode(e.target.value)} placeholder="TPP-XXXXXX" required autoComplete="off" />
+        </div>
+        <div>
+          <label className="label" htmlFor="referral-code">Referral code (optional)</label>
+          <input id="referral-code" className="input uppercase" value={referralCode} onChange={(e) => setReferralCode(e.target.value)} placeholder="TPP-REF-XXXXXX" autoComplete="off" />
+          <p className="mt-1 text-xs text-slate-500">
+            If another pupil referred you, enter their code here — they
+            get 10% off their next package when you join.
+          </p>
         </div>
         {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <button type="submit" disabled={busy} className="btn-primary">

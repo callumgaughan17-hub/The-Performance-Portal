@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
+import { maybeIssueCoffeeReward } from "@/lib/rewards";
+import { canLogRound, drillUsableForTier } from "@/lib/tiers";
 import { PRACTICE_FEELS, sgPuttingStyle, todayIso } from "@/lib/practice";
 
 /* ------------------------------------------------------------------ */
@@ -94,10 +96,16 @@ export async function logPractice(
   if (drillId != null) {
     const { data: drill } = await admin
       .from("drills")
-      .select("id")
+      .select("id, is_basic")
       .eq("id", drillId)
       .single();
     if (!drill) return { ok: false, error: "That drill was not found." };
+    // Stage 9 — a Free pupil cannot log practice against a non-basic
+    // drill (the full library is Paid); basic drills and general
+    // practice are open to everyone.
+    if (!drillUsableForTier((drill as { is_basic: boolean }).is_basic, pupil)) {
+      return { ok: false, error: "That drill is part of the Paid library — on the Free plan only the 5 basic drills can be logged. Upgrade to Paid (£12/month) to unlock the full library." };
+    }
   }
   const { error } = await admin.from("practice_logs").insert({
     pupil_id: pupil.id,
@@ -121,6 +129,14 @@ export async function logPractice(
       .eq("drill_id", drillId)
       .eq("week_label", "This week")
       .eq("completed", false);
+    // Stage 7: ticking off the last drill set for the week earns
+    // the free-coffee voucher (Paid pupils only, once per week).
+    // Best effort — the log already saved.
+    try {
+      await maybeIssueCoffeeReward(admin, pupil);
+    } catch (e) {
+      console.error("coffee reward check failed:", e instanceof Error ? e.message : e);
+    }
   }
   revalidatePath("/pupil/practice");
   revalidatePath("/coach/practice");
@@ -171,6 +187,13 @@ export async function logRound(
   const resolved = await resolvePupil(fd);
   if ("error" in resolved) return { ok: false, error: resolved.error };
   const { pupil } = resolved;
+
+  // Stage 9 — on-course rounds are Paid. This applies whoever calls
+  // it: a coach logging a round for a Free pupil is refused too, or
+  // the tier rule could be bypassed from the coach side.
+  if (!canLogRound(pupil)) {
+    return { ok: false, error: "On-course rounds are a Paid feature — on the Free plan your Combine score still updates, but rounds are not tracked. Upgrade to Paid (£12/month) to log rounds." };
+  }
 
   const roundDate = str(fd, "round_date");
   if (!isDate(roundDate)) {

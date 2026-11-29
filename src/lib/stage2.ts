@@ -10,6 +10,10 @@ export type ProfileRow = {
   is_founder: boolean;
   coach_id: string | null;
   pupil_tier: "free" | "paid";
+  /** True when Paid was gifted by the coach (Stage 9) — the Stripe
+   * webhook must never downgrade a gifted pupil. Undefined until
+   * schema-stage9.sql has been run; read as "not gifted" then. */
+  paid_gifted?: boolean | null;
   invite_code: string | null;
 };
 

@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil, VIDEO_LIMITS } from "@/lib/stage2";
 import { createNotification } from "@/lib/notify";
+import { maybeIssueCoffeeReward, maybeIssueGoalReward } from "@/lib/rewards";
+import { checkinsUsedSinceLesson, drillUsableForTier } from "@/lib/tiers";
 import { YARDAGES } from "@/lib/combine";
 import { PRICING } from "@/lib/pricing";
 import {
@@ -65,6 +67,7 @@ export async function getSwingUploadUrl(input: {
   mime: string;
   sizeBytes: number;
   seconds: number | null;
+  kind?: "lesson" | "checkin";
 }): Promise<{ token: string; path: string; signedUrl: string }> {
   const session = await getSessionProfile();
   if (!session || session.profile.role !== "pupil") {
@@ -87,6 +90,12 @@ export async function getSwingUploadUrl(input: {
   if (!pupil.coach_id) {
     throw new Error("Join your coach first (you need an invite code) before uploading a swing.");
   }
+  // Stage 9 — check the tier rule BEFORE the file uploads, so a
+  // refused check-in never leaves an orphan video in storage.
+  // recordSwing re-checks (step 2 can be called directly).
+  if (input.kind === "checkin") {
+    await assertCheckinAllowed(createAdminClient(), pupil);
+  }
   const safeName = input.fileName.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 80) || "swing.mp4";
   const path = `${pupil.coach_id}/${pupil.id}/${Date.now()}-${safeName}`;
   const admin = createAdminClient();
@@ -95,6 +104,35 @@ export async function getSwingUploadUrl(input: {
     .createSignedUploadUrl(path);
   if (error || !data) throw new Error(error?.message ?? "Could not start the upload. Try again.");
   return { token: data.token, path: data.path, signedUrl: data.signedUrl };
+}
+
+/** Stage 9 — check-in gate (src/lib/tiers.ts rule, ported from the
+ * Muse prototype). Free pupils get no check-ins between lessons;
+ * Paid pupils get 3 since their most recent booked lesson. Lesson
+ * swings are always allowed and never counted. Throws the plain
+ * message the upload form shows. */
+async function assertCheckinAllowed(
+  admin: ReturnType<typeof createAdminClient>,
+  pupil: { id: string; pupil_tier: "free" | "paid" },
+): Promise<void> {
+  if (pupil.pupil_tier === "free") {
+    throw new Error(
+      "On the Free plan, swings are added at a booked lesson only — there are no between-lesson check-ins. " +
+        "Upgrade to Paid (£12/month) for 3 check-ins between lessons.",
+    );
+  }
+  let used: number;
+  try {
+    used = await checkinsUsedSinceLesson(admin, pupil.id);
+  } catch {
+    throw new Error("Could not check how many check-ins you have used — try again.");
+  }
+  const limit = PRICING.pupil.paid.videoCheckInsBetweenLessons;
+  if (used >= limit) {
+    throw new Error(
+      `You have used all ${limit} check-ins since your last booked lesson — the next ${limit} open up after your next lesson.`,
+    );
+  }
 }
 
 /** Step 2 of pupil upload: record the swing row after the file is in storage. */
@@ -120,6 +158,19 @@ export async function recordSwing(fd: FormData) {
   }
 
   const admin = createAdminClient();
+  // Stage 9 — re-check the check-in gate here too: step 2 can be
+  // called directly, bypassing the upload form. A refused check-in
+  // deletes the file that just landed, so it never orphans.
+  if (kind === "checkin") {
+    try {
+      await assertCheckinAllowed(admin, pupil);
+    } catch (e) {
+      if (videoPath) {
+        await admin.storage.from(BUCKET).remove([videoPath]);
+      }
+      throw e;
+    }
+  }
   // Stage 5 — server-side check on the file that actually landed in
   // storage. The browser uploads straight to Storage, so the size
   // above is only what the client claims: here the server reads the
@@ -356,17 +407,38 @@ export async function toggleAssignment(fd: FormData) {
   const admin = createAdminClient();
   const { data: row } = await admin
     .from("drill_assignments")
-    .select("id, pupil_id")
+    .select("id, pupil_id, drill_id, drills(is_basic, title)")
     .eq("id", assignmentId)
     .single();
   if (!row) throw new Error("That assignment was not found.");
   const pupil = await getScopedPupil(row.pupil_id, session);
   if (!pupil) throw new Error("That assignment is not yours.");
+  // Stage 9 — a Free pupil cannot tick off (or use) a non-basic
+  // drill, even one assigned while they were Paid. assignDrill
+  // already refuses assigning non-basic drills to Free pupils; this
+  // closes the hole where the assignment already exists.
+  const drill = (row as { drills: { is_basic: boolean; title: string } | null }).drills;
+  if (drill && !drillUsableForTier(drill.is_basic, pupil)) {
+    throw new Error(
+      `"${drill.title}" is a Paid drill — on the Free plan only the 5 basic drills can be done. Upgrade to Paid (£12/month) to unlock the full library.`,
+    );
+  }
   const { error } = await admin
     .from("drill_assignments")
     .update({ completed })
     .eq("id", assignmentId);
   if (error) throw new Error(error.message);
+  // Stage 7: ticking off the last drill set for the week earns the
+  // free-coffee voucher (Paid pupils only, once per week). Best
+  // effort — the tick already saved, so a reward failure must
+  // never undo it.
+  if (completed) {
+    try {
+      await maybeIssueCoffeeReward(admin, pupil);
+    } catch (e) {
+      console.error("coffee reward check failed:", e instanceof Error ? e.message : e);
+    }
+  }
   revalidatePath("/pupil/drills");
   revalidatePath("/coach/drills");
 }
@@ -667,6 +739,14 @@ export async function saveTargetsGoals(fd: FormData) {
     updated_at: new Date().toISOString(),
   });
   if (error) throw new Error(error.message);
+  // Stage 7: reaching the goal handicap earns the 15% goal voucher
+  // (Paid pupils only, once per goal). Best effort — the goals
+  // already saved, so a reward failure must never undo them.
+  try {
+    await maybeIssueGoalReward(admin, pupil);
+  } catch (e) {
+    console.error("goal reward check failed:", e instanceof Error ? e.message : e);
+  }
   revalidatePath("/coach/combine");
   revalidatePath("/pupil/combine");
 }

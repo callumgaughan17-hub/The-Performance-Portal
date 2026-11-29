@@ -193,6 +193,51 @@ Goal discount (15% in the prototype), weekly-drills free coffee,
 referral 10% off, vouchers, coach approval / mark-as-used.
 - Time: half a day · Tokens: ~150,000–300,000
 
+**DONE 2026-11-29 (built + verified locally, NOT pushed, NOT live).**
+Built: `supabase/schema-stage7.sql` (rewards, referrals,
+profiles.referral_code, notifications kinds reward_earned +
+reward_approved — RLS + grants to anon/authenticated/service_role,
+safe to re-run; validated with pglast, 27 statements);
+`src/lib/rewards.ts` (goal rule: current handicap ≤ goal handicap;
+coffee rule: every drill set for the week ticked off, once per
+week by Monday key; referral rule: 10% off; voucher codes
+TPP-RWD-XXXXXX, referral codes TPP-REF-XXXXXX; expiry goal 90 /
+coffee 30 / referral 90 days — the prototype's values; dedupe by
+trigger_key; error-tolerant reads); `src/app/actions-stage7.ts`
+(approveReward, markRewardUsed, getOrCreateReferralCode,
+recordReferral, confirmReferral — all return result objects, never
+throw); `/coach/rewards` + `/pupil/rewards` (vouchers with status
+chips/codes/expiry, referral code with copy, progress panels,
+close-to-earning list, referrals to confirm — error-tolerant if
+the Stage 7 SQL has not been run yet); issuance wired into the
+existing flows — `saveTargetsGoals` issues the 15% goal voucher
+(pending), `toggleAssignment` / `logPractice` tick-off issues the
+free-coffee voucher (pending, once per week), and the join flow
+(`joinCoachWithCode` + `/join`, optional referral-code field)
+creates a confirmed referral and issues the referrer a 10%
+voucher (pending) when the code belongs to a pupil of the same
+coach; `src/lib/notify.ts` gains the two new kinds. Tier rule
+(src/lib/pricing.ts): Free pupils earn referral rewards only;
+goal, coffee and leaderboard vouchers are Paid. Rewards tiles on
+both dashboards and the dashboard "Stage 6" section updated to
+Stage 7 on BOTH dashboards (the Stage 5 label bug is not
+repeated). `npm run typecheck` and `npm run build` pass (26
+routes, both new ones ƒ Dynamic); helper checks 20/20 pass
+(week keys, code formats, expiry, tier gate, handicap display);
+production smoke test: `/` 200, `/coach/rewards` and
+`/pupil/rewards` unauthenticated 307 → sign-in. To go live: run
+schema-stage7.sql in Supabase (AFTER schema-stage2.sql), push to
+GitHub, then smoke-test (see README). NOT built: the Most
+Improved leaderboard voucher itself (Stage 8 — the 'leaderboard'
+kind is already in the table so Stage 8 only has to issue it),
+coach-issued "coach's choice" rewards (the prototype's manual
+IssueRewardForm — earned rewards only in this stage), or
+discount redemption at Stripe checkout (vouchers are codes the
+coach honours when a package is bought — Stage 9 wires them into
+checkout). NOT verified without live Supabase keys: real
+earn/approve/use flows against a live database, referral-code
+join round-trip, or email delivery of reward notifications.
+
 ## Stage 8 — Most Improved leaderboard
 
 Per-coach leaderboard, ranked only by Combine improvement over a
@@ -200,12 +245,129 @@ calendar month (not best overall score), monthly winner gets a 10% off
 next-package voucher in Rewards.
 - Time: a few hours · Tokens: ~100,000–200,000
 
+**DONE 2026-11-29 (built + verified locally, NOT pushed, NOT live).**
+Built: `supabase/schema-stage8.sql` (leaderboard_awards with
+unique (coach_id, month) so a month can only be confirmed once —
+base_score / latest_score kept from the prototype's award record
+shape so past winners show "68 → 74 · +6"; RLS + grants to anon /
+authenticated / service_role, safe to re-run; validated with
+pglast, 12 statements); `src/lib/leaderboard.ts` (boardForMonth
+ported exactly from the prototype — baseline = latest test before
+the month, or first test inside it when they tested twice in the
+month; latest = latest test inside the month; improvement =
+latest − baseline; ties split by higher latest score, then pupil
+id; eligible winner = most improved pupil on the Paid plan with
+improvement > 0; month helpers, pupils-off-board notes, board
+months; error-tolerant reads); `src/app/actions-stage8.ts`
+(confirmLeaderboardWinner — coach-only, recomputes the board
+server-side, inserts the award idempotently and issues the 10%
+'leaderboard' voucher via Stage 7's issueReward with trigger key
+`leaderboard:<coach_id>:<month>`, starting 'pending' for the coach
+to approve in Rewards; re-confirming returns the existing award,
+never a second voucher; no action deletes or re-opens a confirmed
+month); `/coach/leaderboard` + `/pupil/leaderboard` (shared
+`src/app/leaderboard-board.tsx`: month picker, leader/winner hero,
+board rows with "Leading the voucher race" / "Free · view only"
+badges, off-board notes, coach confirm-winner flow with the
+"can't be undone" wording, past winners with voucher status —
+error-tolerant if the Stage 8 SQL has not been run yet);
+Leaderboard tiles on both dashboards and the dashboard "Stage 7"
+section updated to Stage 8 on BOTH dashboards. No new
+notification kind — issueReward already notifies both sides with
+reward_earned. `npm run typecheck` and `npm run build` pass (28
+routes, both new ones ƒ Dynamic); helper checks 30/30 pass
+(baseline/latest, two-tests-in-month baseline, tie-breaks,
+improvement-only ranking, Free-tops-board / Paid-wins rule,
+improvement > 0 gate, off-board notes, board months); production
+smoke test: `/` 200, `/coach/leaderboard` and `/pupil/leaderboard`
+(and both Rewards pages) unauthenticated 307 → sign-in. To go
+live: run schema-stage8.sql in Supabase (AFTER schema-stage2.sql
+and schema-stage7.sql), push to GitHub, then smoke-test (see
+README). NOT built: no overall-best board anywhere (by design —
+the board ranks by improvement only), no deleting or re-opening a
+confirmed month, no automatic end-of-month confirm (the coach
+confirms when ready, current month included). NOT verified without
+live Supabase keys: real confirm/award/voucher flows against a
+live database, or the approve-then-use round-trip for a
+leaderboard voucher.
+
 ## Stage 9 — pupil tiers go live (Stripe)
 
 Free vs Paid £12/month, pupil pays, upgrade checkout, coach gift of
 Paid to beta pupils, tier limits enforced server-side (3 video
 check-ins between lessons for Paid, 0 for Free, 5 basic drills, etc.).
 - Time: half a day · Tokens: ~150,000–300,000
+
+**DONE 2026-11-29 (built + verified locally, NOT pushed, NOT live).**
+Built: `supabase/schema-stage9.sql` (pupil_subscriptions — one row
+per pupil, unique stripe_subscription_id as the webhook idempotency
+guard; `swings.kind` column; `profiles.paid_gifted`; notifications
+kinds tier_upgraded + tier_cancelled — RLS + grants to anon /
+authenticated / service_role, safe to re-run; validated with pglast,
+16 statements); `src/lib/tiers.ts` (the single place tier rules
+live: effectiveTier, checkinsUsedPure / checkinsUsedSinceLesson —
+the prototype's rule, check-ins since the most recent booked/
+completed lesson, date granularity — canSendMessage, canLogRound,
+videoToolsLocked, drillUsableForTier, recordTierCheckout,
+applySubscriptionEvent with the gifted guard — a Stripe event never
+downgrades a gifted pupil); `src/lib/stripe.ts` gains
+isStripeTestKey (subscriptions refuse unless the key starts
+sk_test_); `src/app/actions-stage9.ts` (buyTierSubscription —
+reuses/creates the Stripe Product + recurring £12/month Price by
+lookup_key `tpp-paid-pupil-monthly`, Checkout mode 'subscription',
+returns the URL — never sets Paid directly; cancelTierSubscription
+— cancels at period end, pupil stays Paid until then;
+giftPaid / revokeGift — coach-only, own pupils; gift refuses when
+the pupil already pays through Stripe; revoke keeps Paid when an
+active Stripe subscription exists; all return result objects, never
+throw); `/pupil/plan` (tier, what it unlocks, check-ins used,
+subscription status — active / cancels on <date> / gifted by coach —
+Upgrade and Cancel buttons); the Stripe webhook now also handles
+`checkout.session.completed` with metadata.kind === 'tier' plus
+`customer.subscription.updated` / `.deleted` (package flow
+unchanged); server-side enforcement in the actions, not just the
+UI — recordSwing refuses Free check-ins and Paid check-ins past 3
+since the last lesson (checked before upload too, so a refused
+check-in never orphans a video), sendMessage refuses Free pupils
+(coaches can still message them; Free pupils read), logRound
+refuses Free pupils (whoever calls it), logPractice refuses
+non-basic drills for Free pupils, toggleAssignment refuses ticking
+off a non-basic drill for Free pupils (the hole assignDrill left
+behind), Free practice view is sessions-this-week only with no
+streak/history, Free Combine hides the SG-style view and the
+"biggest leak" line as well as history, video tools are locked for
+Free pupils on both sides (video + written feedback still show);
+Rewards (Stage 7, referral-only for Free) and leaderboard (Stage 8,
+Paid-only winner) verified gated, not rebuilt. Beta is OFF
+(`PRICING.beta.enabled = false`) and the copy no longer says Paid
+is "coming later" (sign-up, both dashboards, plan page, landing,
+footer). Dashboard "Stage 8" section updated to Stage 9 on BOTH
+dashboards; coach pupil list has Gift Paid / Take gift back
+buttons. `npm run typecheck` and `npm run build` pass (29 routes,
+new `/pupil/plan` ƒ Dynamic); helper checks 39/39 pass (check-in
+counting, limits, gates, gifted, period-end from the subscription
+item) plus 23/23 DB-logic checks against a fake admin client
+(checkout idempotency, deleted downgrades a payer, never a gifted
+pupil, updated syncs cancel flag + period end, past_due keeps Paid);
+production smoke test: `/` 200, `/pupil`, `/coach`,
+`/pupil/swings`, `/pupil/messages`, `/pupil/practice`, `/pupil/plan`
+unauthenticated 307 → sign-in, webhook without keys → 503,
+webhook GET 405. To go live: run schema-stage9.sql in Supabase
+(AFTER schema-stage2.sql, schema-stage7.sql and schema-stage8.sql),
+add `customer.subscription.deleted` and
+`customer.subscription.updated` to the Stripe webhook endpoint
+(the existing `checkout.session.completed` subscription stays),
+push to GitHub, then smoke-test (see README). NOT verified without
+live Supabase/Stripe keys: the real test-mode Checkout round-trip,
+webhook delivery from Stripe, or the subscription cancel/downgrade
+flows against a live database — those need the go-live steps done
+first. NOT built: discount redemption of Rewards vouchers at
+Stripe checkout (vouchers are still codes the coach honours when a
+package is bought), or any coach billing (£19/£29/£49 — later
+stage). One Stripe API note, found during the build: in this Stripe
+API version (2026-11-18) `current_period_end` lives on the
+subscription ITEM (`items.data[0].current_period_end`), not on the
+subscription — see `subscriptionPeriodEndUnix` in src/lib/tiers.ts.
 
 ## Stage 10 — testing, fixes and polish
 

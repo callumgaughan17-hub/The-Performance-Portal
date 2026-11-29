@@ -2,8 +2,9 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getSwingVideoUrl } from "@/lib/stage2";
+import { checkinsUsedSinceLesson, videoToolsLocked } from "@/lib/tiers";
 import { SwingCard, type SwingRow } from "@/app/swing-card";
 import type { CompareSwingOption } from "@/app/swing-player";
 import UploadForm from "@/app/pupil/swings/upload-form";
@@ -42,6 +43,15 @@ export default async function PupilSwingsPage() {
     );
   }
   const name = session.profile.full_name ?? session.profile.email;
+  const isPaid = session.profile.pupil_tier === "paid";
+  // Check-ins used since the last booked lesson (Stage 9) — shown
+  // on the upload form; 0 when the count cannot be read.
+  let checkinsUsed = 0;
+  try {
+    checkinsUsed = await checkinsUsedSinceLesson(createAdminClient(), session.userId);
+  } catch {
+    checkinsUsed = 0;
+  }
 
   return (
     <div className="space-y-5">
@@ -59,7 +69,7 @@ export default async function PupilSwingsPage() {
       </section>
 
       {session.profile.coach_id ? (
-        <UploadForm />
+        <UploadForm isPaid={isPaid} checkinsUsed={checkinsUsed} />
       ) : (
         <div className="card">
           <p className="text-sm text-slate-600">
@@ -89,6 +99,7 @@ export default async function PupilSwingsPage() {
             videoUrl={videoUrls.get(String(s.id)) ?? null}
             isCoach={false}
             compareSwings={compareOptions.get(s.id) ?? []}
+            videoToolsLocked={videoToolsLocked(session.profile)}
           />
         ))
       )}

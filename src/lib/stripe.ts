@@ -23,6 +23,21 @@ export function getStripe(): Stripe | null {
   return new Stripe(key, { apiVersion: "2026-11-18.endive" });
 }
 
+/** True only when the configured key is a Stripe TEST key
+ * (sk_test_...). Stage 9 refuses to run any subscription step on a
+ * live key — test mode only, same stance as Stage 3. */
+export function isStripeTestKey(): boolean {
+  const key = process.env.STRIPE_SECRET_KEY ?? "";
+  return key.startsWith("sk_test_");
+}
+
+export function stripeNotTestKeyError(): Error {
+  return new Error(
+    "Stripe is not in test mode — the configured key is not a test key (sk_test_...). " +
+      "Stage 9 subscriptions only run in Stripe test mode, so nothing was charged and nothing changed.",
+  );
+}
+
 export function stripeNotConfiguredError(): Error {
   return new Error(
     "Stripe payments are not set up yet — no Stripe test key is configured. " +

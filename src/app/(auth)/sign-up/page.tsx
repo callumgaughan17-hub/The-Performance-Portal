@@ -125,8 +125,8 @@ export default function SignUpPage() {
 
       <p className="text-center text-sm text-slate-500">
         {role === "coach"
-          ? "Coaches in the beta are free. Founders Callum and Richard Law are free forever."
-          : "Pupils in the beta are free. Paid is £12/month later — no card is taken now."}{" "}
+          ? "Coaches are free in the beta. Founders Callum and Richard Law are free forever."
+          : "Pupils start on Free. Paid is £12/month — upgrade any time from your plan page (Stripe test mode, no real money moves)."}{" "}
         Already have an account? <Link href="/sign-in" className="font-semibold text-masters-700 underline">Sign in</Link>
       </p>
     </div>

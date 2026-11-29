@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile, getSwingVideoUrl, formatBytes } from "@/lib/stage2";
+import { videoToolsLocked } from "@/lib/tiers";
 import { SwingCard, type SwingRow } from "@/app/swing-card";
 import type { CompareSwingOption } from "@/app/swing-player";
 import { cleanupOldVideos } from "@/app/actions-stage2";
@@ -25,10 +26,15 @@ export default async function CoachSwingsPage() {
   const rows = (swings ?? []) as SwingRow[];
   const pupilIds = [...new Set(rows.map((s) => s.pupil_id))];
   const { data: pupils } = pupilIds.length
-    ? await supabase.from("profiles").select("id, full_name, email").in("id", pupilIds)
-    : { data: [] as Array<{ id: string; full_name: string | null; email: string }> };
+    ? await supabase.from("profiles").select("id, full_name, email, pupil_tier").in("id", pupilIds)
+    : { data: [] as Array<{ id: string; full_name: string | null; email: string; pupil_tier: string }> };
   const names = new Map(
     (pupils ?? []).map((p) => [p.id, p.full_name ?? p.email]),
+  );
+  // Stage 9 — video tools are Paid-only for the pupil the swing
+  // belongs to (prototype rule, both sides).
+  const tiers = new Map(
+    (pupils ?? []).map((p) => [p.id, p.pupil_tier]),
   );
   const awaiting = rows.filter((s) => s.status === "awaiting");
   const videoUrls = new Map<string, string | null>();
@@ -126,6 +132,7 @@ export default async function CoachSwingsPage() {
             videoUrl={videoUrls.get(String(s.id)) ?? null}
             isCoach
             compareSwings={compareOptions.get(s.id) ?? []}
+            videoToolsLocked={videoToolsLocked({ pupil_tier: (tiers.get(s.pupil_id) ?? "free") as "free" | "paid" })}
           />
         ))
       )}

@@ -6,6 +6,7 @@ import { createInviteCode, signOut } from "@/app/actions";
 import { SubmitButton } from "@/app/submit-button";
 import { getUnreadCounts } from "@/lib/messages";
 import { PRICING } from "@/lib/pricing";
+import { GiftButtons } from "@/app/coach/gift-buttons";
 
 export default async function CoachDashboard() {
   let supabase;
@@ -28,9 +29,12 @@ export default async function CoachDashboard() {
   if (!profile) redirect("/sign-in");
   if (profile.role !== "coach") redirect("/pupil");
 
+  // select("*") so paid_gifted (Stage 9) is read when the column
+  // exists, without breaking the page before schema-stage9.sql
+  // has been run (a named column list would fail then).
   const { data: pupils } = await supabase
     .from("profiles")
-    .select("id, full_name, email, pupil_tier, created_at")
+    .select("*")
     .eq("coach_id", user.id)
     .eq("role", "pupil")
     .order("created_at", { ascending: true });
@@ -92,6 +96,12 @@ export default async function CoachDashboard() {
             </span>
           ) : null}
         </a>
+        <a href="/coach/rewards" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Rewards
+        </a>
+        <a href="/coach/leaderboard" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Leaderboard
+        </a>
       </nav>
 
       <section className="card space-y-3">
@@ -127,28 +137,59 @@ export default async function CoachDashboard() {
           </p>
         ) : (
           <ul className="divide-y divide-slate-100">
-            {pupils.map((p) => (
-              <li key={p.id} className="flex items-center justify-between py-2">
-                <div>
-                  <p className="text-sm font-semibold">{p.full_name ?? p.email}</p>
-                  <p className="text-xs text-slate-500">{p.email}</p>
-                </div>
-                <span className={`badge ${p.pupil_tier === "paid" ? "badge-paid" : "badge-free"}`}>
-                  {p.pupil_tier === "paid" ? "Paid £12/mo" : "Free"}
-                </span>
-              </li>
-            ))}
+            {pupils.map((p) => {
+              const gifted = (p as { paid_gifted?: boolean | null }).paid_gifted === true;
+              const paid = p.pupil_tier === "paid";
+              return (
+                <li key={p.id} className="flex items-center justify-between gap-3 py-2">
+                  <div>
+                    <p className="text-sm font-semibold">{p.full_name ?? p.email}</p>
+                    <p className="text-xs text-slate-500">{p.email}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className={`badge ${paid ? "badge-paid" : "badge-free"}`}>
+                      {paid ? (gifted ? "Paid · gifted" : "Paid £12/mo") : "Free"}
+                    </span>
+                    <GiftButtons
+                      pupilId={p.id}
+                      pupilName={p.full_name ?? p.email}
+                      gifted={gifted}
+                      isPaid={paid}
+                    />
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
 
       <section className="card">
-        <h2 className="font-semibold text-masters-800">Stage 6 — what&apos;s here, what&apos;s next</h2>
+        <h2 className="font-semibold text-masters-800">Stage 9 — what&apos;s here, what&apos;s next</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Stage 6 is live: practice logging with streaks, and
-          on-course rounds — score vs par, greens, fairways, putts
-          and Strokes Gained-style putting, per pupil. Stage 5
-          stays: video tools on swings — draw on a video,
+          Stage 9 is live: pupil tiers go live — Paid is £12/month,
+          paid by the pupil through Stripe (test mode only, so no real
+          money moves), with 3 video check-ins between lessons, the
+          full drill library, full Combine history, messaging,
+          practice streaks and rounds, video tools and full Rewards.
+          You can also gift Paid free to a pupil from the list above
+          (take it back any time). Stage 8 stays: the Most Improved
+          leaderboard — one board per coach, ranked only by how much
+          each pupil improved their Combine score in a calendar month,
+          never by the highest score. At the end of a month you confirm
+          the winner — the most improved pupil on the Paid plan — and
+          they get a 10% off next-package voucher in Rewards (pending
+          for you to approve). Free pupils can top the board but the
+          voucher goes to the most improved Paid pupil. Stage 7 stays:
+          Rewards — goal discounts (15% off when a pupil reaches
+          their goal handicap), a free coffee when a pupil ticks
+          off every drill set for the week, and referral rewards (10%
+          off when a referred player joins). Vouchers land as pending
+          for you to approve in Rewards, then you mark them used when
+          the pupil redeems the code. Stage 6 stays: practice logging
+          with streaks, and on-course rounds — score vs par, greens,
+          fairways, putts and Strokes Gained-style putting, per pupil.
+          Stage 5 stays: video tools on swings — draw on a video,
           slow motion, side-by-side comparison, and uploads
           compressed in the browser with a 25 MB server-side check.
           Stage 4 stays: coach–pupil messaging (one private thread
@@ -157,12 +198,14 @@ export default async function CoachDashboard() {
           tomorrow, feedback ready, drill due — sent by email when
           Resend is set up, in-app if not. Stage 3 stays: lesson
           booking, package credits, Stripe payments in test mode only,
-          and receipts. Still to come: Rewards and the leaderboard.
+          and receipts. Still to come: testing, fixes and polish
+          (Stage 10).
         </p>
         <p className="mt-2 text-sm text-slate-600">
-          Pricing: beta pupils are free; Paid is £{PRICING.pupil.paid.priceMonthlyPence / 100}/month later.
-          Lesson packages are paid by Stripe test mode only — no real
-          money moves yet.
+          Pricing: Paid is £{PRICING.pupil.paid.priceMonthlyPence / 100}/month, paid by the pupil
+          through Stripe test mode — no real money moves yet. Gift
+          Paid free to beta pupils from the list above.
+          Lesson packages are paid by Stripe test mode only.
         </p>
       </section>
     </div>

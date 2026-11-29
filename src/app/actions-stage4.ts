@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
+import { canSendMessage } from "@/lib/tiers";
 
 /* ------------------------------------------------------------------ */
 /* Stage 4 — messaging + Inbox                                        */
@@ -41,6 +42,14 @@ export async function sendMessage(fd: FormData) {
   } else {
     if (!session.profile.coach_id) {
       throw new Error("Join your coach first (you need an invite code) before messaging.");
+    }
+    // Stage 9 — messaging is Paid for pupils: Free pupils are
+    // read-only (they can read the coach's messages, not send their
+    // own). Coaches can always message a Free pupil.
+    if (!canSendMessage(session.profile, "pupil")) {
+      throw new Error(
+        "Messaging is a Paid feature — on the Free plan you can read your coach's messages but not send your own. Upgrade to Paid (£12/month) to message your coach.",
+      );
     }
     coachId = session.profile.coach_id;
     pupilId = session.userId;

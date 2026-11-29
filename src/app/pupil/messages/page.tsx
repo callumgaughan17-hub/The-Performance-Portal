@@ -77,6 +77,7 @@ export default async function PupilMessagesPage() {
         otherName={coachName}
         messages={messages}
         currentRole="pupil"
+        canSend={session.profile.pupil_tier === "paid"}
       />
     </div>
   );

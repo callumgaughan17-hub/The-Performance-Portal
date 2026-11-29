@@ -47,7 +47,7 @@ export default async function Home() {
           Targets &amp; Goals, booking, messaging and Rewards.
         </p>
         <p className="mt-3 inline-flex rounded-full bg-azalea-100 px-3 py-1 text-xs font-semibold text-azalea-800">
-          Free beta — no payments live yet
+          Paid plan £12/month · Stripe test mode only — no real money moves
         </p>
       </section>
 
@@ -90,7 +90,7 @@ export default async function Home() {
           <li>Coaches sign up with email and password — founders are free forever.</li>
           <li>Each coach gets an invite code to share with their pupils.</li>
           <li>Pupils sign up, join their coach, and see only their own coach.</li>
-          <li>Beta pupils are free. Paid is £12/month later — Stripe test mode only for now.</li>
+          <li>Pupils start on Free. Paid is £12/month, paid by the pupil — upgrade from their plan page (Stripe test mode only, no real money moves).</li>
         </ol>
       </section>
     </div>

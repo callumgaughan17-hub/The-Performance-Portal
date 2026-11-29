@@ -38,6 +38,7 @@ export function SwingCard({
   videoUrl,
   isCoach,
   compareSwings,
+  videoToolsLocked = false,
 }: {
   swing: SwingRow;
   pupilName: string;
@@ -45,6 +46,10 @@ export function SwingCard({
   isCoach: boolean;
   /** Other swings from the same pupil that can be compared with. */
   compareSwings: CompareSwingOption[];
+  /** Stage 9 — the pupil is on Free: video tools (drawing view,
+   * slow-mo, side-by-side) are Paid-only. The video itself and the
+   * written feedback below still show. */
+  videoToolsLocked?: boolean;
 }) {
   const annotated = parseAnnotation(swing.annotation_json).strokes.length > 0;
   return (
@@ -89,6 +94,7 @@ export function SwingCard({
           annotationJson={swing.annotation_json ?? "{}"}
           isCoach={isCoach}
           compareSwings={compareSwings}
+          videoToolsLocked={videoToolsLocked}
         />
       ) : swing.video_path && swing.video_removed ? (
         <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-500">

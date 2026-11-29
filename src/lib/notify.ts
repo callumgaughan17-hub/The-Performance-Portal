@@ -22,7 +22,11 @@ export type NotificationKind =
   | "credits_expired"
   | "lesson_reminder"
   | "feedback_ready"
-  | "drill_assigned";
+  | "drill_assigned"
+  | "reward_earned"
+  | "reward_approved"
+  | "tier_upgraded"
+  | "tier_cancelled";
 
 export async function createNotification(input: {
   coachId: string | null;

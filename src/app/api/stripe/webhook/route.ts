@@ -1,19 +1,28 @@
 /**
- * Stage 3 — Stripe webhook (TEST MODE ONLY).
+ * Stage 3 + Stage 9 — Stripe webhook (TEST MODE ONLY).
  *
  * POST /api/stripe/webhook — Stripe calls this when a Checkout
- * payment completes. The signature is verified with
- * STRIPE_WEBHOOK_SECRET using the RAW request body; an unverified
- * request is rejected (400) and nothing is recorded.
+ * payment completes or a subscription changes. The signature is
+ * verified with STRIPE_WEBHOOK_SECRET using the RAW request body;
+ * an unverified request is rejected (400) and nothing is recorded.
  *
- * On checkout.session.completed:
- *   1. Idempotency: if a payment already exists with this
- *      stripe_checkout_session_id, the event is ignored (Stripe
- *      can deliver the same event more than once).
- *   2. The payment row + receipt code + package_credits row are
- *      created (see src/lib/payments.ts).
- *   3. The pupil gets a receipt notification and the coach gets
- *      a payment notification (email attempted via Resend if set).
+ * checkout.session.completed:
+ *   - metadata.kind === 'tier' (Stage 9): a pupil paid for the Paid
+ *     plan (£12/month). Idempotent on the Stripe subscription id —
+ *     a subscription already recorded is never applied twice. Sets
+ *     profiles.pupil_tier = 'paid', paid_gifted = false, and upserts
+ *     the pupil_subscriptions row (see src/lib/tiers.ts).
+ *   - otherwise (Stage 3): a lesson-package payment. Idempotent on
+ *     stripe_checkout_session_id. Records the payment, generates a
+ *     receipt code and grants the lesson credits (see
+ *     src/lib/payments.ts).
+ * customer.subscription.updated (Stage 9): syncs status /
+ *   cancel_at_period_end / current_period_end into
+ *   pupil_subscriptions, and the profile tier (active → Paid).
+ * customer.subscription.deleted (Stage 9): drops the pupil to Free
+ *   — UNLESS paid_gifted is true, in which case only the
+ *   subscription row is marked cancelled and the gifted pupil stays
+ *   Paid (the gifted guard in src/lib/tiers.ts).
  *
  * No live keys: this only ever sees test-mode events while
  * STRIPE_SECRET_KEY is a test key. Live mode is not wired in.
@@ -24,6 +33,12 @@ import { getStripe } from "@/lib/stripe";
 import { issuePaymentWithCredits } from "@/lib/payments";
 import { createNotification } from "@/lib/notify";
 import { fmtDay, fmtPence, isoDay } from "@/lib/booking";
+import {
+  applySubscriptionEvent,
+  recordTierCheckout,
+  subscriptionPeriodEndIso,
+  paidPriceLabel,
+} from "@/lib/tiers";
 
 export const dynamic = "force-dynamic";
 
@@ -59,12 +74,133 @@ export async function POST(req: Request) {
     );
   }
 
+  const admin = createAdminClient();
+
+  // -- Stage 9: subscription lifecycle events ----------------------
+  if (
+    event.type === "customer.subscription.updated" ||
+    event.type === "customer.subscription.deleted"
+  ) {
+    const sub = event.data.object;
+    const applied = await applySubscriptionEvent(admin, {
+      id: sub.id,
+      customer: sub.customer,
+      status: sub.status,
+      cancel_at_period_end: sub.cancel_at_period_end,
+      items: sub.items,
+      metadata: sub.metadata,
+    });
+    if (!applied.ok) {
+      console.error("Stripe webhook: subscription sync failed:", applied.error);
+      return NextResponse.json(
+        { error: applied.error ?? "Could not sync the subscription." },
+        { status: 500 },
+      );
+    }
+    // Tell the pupil their plan ended (deleted only, and only when
+    // they were actually downgraded — a gifted pupil keeps Paid).
+    if (event.type === "customer.subscription.deleted" && applied.downgraded && applied.pupilId) {
+      const { data: profile } = await admin
+        .from("profiles")
+        .select("coach_id")
+        .eq("id", applied.pupilId)
+        .single();
+      await createNotification({
+        coachId: (profile as { coach_id: string | null } | null)?.coach_id ?? null,
+        pupilId: applied.pupilId,
+        recipientRole: "pupil",
+        kind: "tier_cancelled",
+        title: "Your Paid plan has ended",
+        body: `Your Paid plan (${paidPriceLabel()}) has ended — you are on the Free plan now. You can upgrade again from your plan page.`,
+      });
+    }
+    return NextResponse.json({
+      received: true,
+      pupilId: applied.pupilId,
+      downgraded: applied.downgraded,
+    });
+  }
+
   if (event.type !== "checkout.session.completed") {
-    // We only care about completed checkouts; acknowledge the rest.
+    // We only care about completed checkouts and subscription
+    // changes; acknowledge the rest.
     return NextResponse.json({ received: true, ignored: event.type });
   }
 
   const session = event.data.object;
+
+  // -- Stage 9: tier subscription checkout -------------------------
+  if (session.metadata?.kind === "tier") {
+    const pupilId = session.metadata?.pupil_id;
+    const coachId = session.metadata?.coach_id ?? null;
+    const subscriptionId =
+      typeof session.subscription === "string" ? session.subscription : null;
+    if (!pupilId || !subscriptionId) {
+      return NextResponse.json(
+        { error: "Tier checkout session is missing pupil/subscription metadata." },
+        { status: 400 },
+      );
+    }
+    // The subscription itself carries the status + period end.
+    let status = "active";
+    let currentPeriodEnd: string | null = null;
+    try {
+      const sub = await stripe.subscriptions.retrieve(subscriptionId);
+      status = sub.status;
+      currentPeriodEnd = subscriptionPeriodEndIso(sub);
+    } catch (e) {
+      console.error("Stripe webhook: could not retrieve subscription:", e instanceof Error ? e.message : e);
+    }
+    const recorded = await recordTierCheckout(admin, {
+      pupilId,
+      coachId,
+      stripeCustomerId:
+        typeof session.customer === "string" ? session.customer : null,
+      stripeSubscriptionId: subscriptionId,
+      status,
+      currentPeriodEnd,
+    });
+    if (!recorded.ok) {
+      console.error("Stripe webhook: could not record tier subscription:", recorded.error);
+      return NextResponse.json(
+        { error: recorded.error ?? "Could not record the tier subscription." },
+        { status: 500 },
+      );
+    }
+    if (recorded.duplicate) {
+      return NextResponse.json({ received: true, duplicate: true });
+    }
+    const { data: pupil } = await admin
+      .from("profiles")
+      .select("full_name, email")
+      .eq("id", pupilId)
+      .single();
+    const who = (pupil as { full_name: string | null; email: string } | null)
+      ?.full_name ??
+      (pupil as { email: string } | null)?.email ??
+      "A pupil";
+    await createNotification({
+      coachId,
+      pupilId,
+      recipientRole: "pupil",
+      kind: "tier_upgraded",
+      title: `You are on Paid — ${paidPriceLabel()}`,
+      body:
+        `Your Paid subscription (${paidPriceLabel()}) is confirmed. You now get 3 video check-ins between lessons, ` +
+        `the full drill library, full Combine history, messaging, full practice and Rewards.`,
+    });
+    await createNotification({
+      coachId,
+      pupilId,
+      recipientRole: "coach",
+      kind: "tier_upgraded",
+      title: `${who} upgraded to Paid`,
+      body: `${who} upgraded to the Paid plan (${paidPriceLabel()}).`,
+    });
+    return NextResponse.json({ received: true, pupilId, tier: "paid" });
+  }
+
+  // -- Stage 3: lesson-package checkout (unchanged) ----------------
   const sessionId = session.id;
   const pupilId = session.metadata?.pupil_id;
   const coachId = session.metadata?.coach_id;
@@ -75,8 +211,6 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-
-  const admin = createAdminClient();
 
   // Idempotency — never record (or pay credits for) the same
   // Checkout session twice.

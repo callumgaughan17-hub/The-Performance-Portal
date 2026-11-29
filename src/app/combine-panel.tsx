@@ -90,9 +90,13 @@ export function CombinePanel({ tests, limited }: { tests: CombineRow[]; limited:
             Drive offline: <span className="font-semibold">{latest.drive_offline} yds</span>
           </p>
         </div>
-        <p className="mt-3 text-sm text-slate-600">
-          Biggest leak: <span className="font-semibold text-slate-900">{weakestArea(latest)}</span>
-        </p>
+        {/* Stage 9 — the "biggest leak" is Strokes Gained-style, so
+          Free pupils (latest score only) do not see it either. */}
+        {!limited ? (
+          <p className="mt-3 text-sm text-slate-600">
+            Biggest leak: <span className="font-semibold text-slate-900">{weakestArea(latest)}</span>
+          </p>
+        ) : null}
       </section>
 
       {limited ? (

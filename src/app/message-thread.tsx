@@ -7,17 +7,21 @@ import MarkThreadRead from "@/app/mark-thread-read";
  * One coach–pupil chat thread: message bubbles + send box.
  * Shared by /coach/messages (coach picks the pupil) and
  * /pupil/messages (one thread, with their coach).
+ * Stage 9 — `canSend` is false for a Free pupil: messaging is Paid,
+ * so they read the thread but cannot send (the server refuses too).
  */
 export default function MessageThread({
   pupilId,
   otherName,
   messages,
   currentRole,
+  canSend = true,
 }: {
   pupilId: string;
   otherName: string;
   messages: MessageRow[];
   currentRole: "coach" | "pupil";
+  canSend?: boolean;
 }) {
   return (
     <div className="space-y-4">
@@ -65,24 +69,32 @@ export default function MessageThread({
           })}
         </ul>
       )}
-      <form action={sendMessage} className="card space-y-3">
-        <input type="hidden" name="pupil_id" value={pupilId} />
-        <label className="label" htmlFor="message-body">
-          Message {otherName}
-        </label>
-        <textarea
-          id="message-body"
-          name="body"
-          rows={3}
-          maxLength={2000}
-          required
-          className="input"
-          placeholder="Type your message…"
-        />
-        <SubmitButton className="btn-primary" pendingLabel="Sending…">
-          Send message
-        </SubmitButton>
-      </form>
+      {canSend ? (
+        <form action={sendMessage} className="card space-y-3">
+          <input type="hidden" name="pupil_id" value={pupilId} />
+          <label className="label" htmlFor="message-body">
+            Message {otherName}
+          </label>
+          <textarea
+            id="message-body"
+            name="body"
+            rows={3}
+            maxLength={2000}
+            required
+            className="input"
+            placeholder="Type your message…"
+          />
+          <SubmitButton className="btn-primary" pendingLabel="Sending…">
+            Send message
+          </SubmitButton>
+        </form>
+      ) : (
+        <p className="rounded-xl bg-azalea-100 px-3 py-2 text-sm text-azalea-800">
+          You are on the Free plan, so you can read your coach&apos;s
+          messages here but not send your own. Paid (£12/month) opens
+          messaging — see <a href="/pupil/plan" className="font-semibold underline">your plan</a>.
+        </p>
+      )}
     </div>
   );
 }

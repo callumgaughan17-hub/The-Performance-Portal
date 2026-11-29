@@ -24,23 +24,41 @@ export type PracticeLogView = {
  * counting back from today (or yesterday when nothing is logged
  * today yet). The coach also gets a nudge warning when a pupil
  * has not practised in over a week.
+ *
+ * Stage 9 — `limited` is the Free pupil view (the prototype's rule):
+ * how many sessions happened this week, but no streak and no
+ * session-by-session history (those are Paid).
  */
 export default function PracticeHistory({
   pupilName,
   logs,
   coachView,
   canDelete,
+  limited = false,
 }: {
   pupilName: string;
   logs: PracticeLogView[];
   coachView: boolean;
   canDelete: boolean;
+  limited?: boolean;
 }) {
   const sorted = logs
     .slice()
     .sort((a, b) => b.log_date.localeCompare(a.log_date) || b.id - a.id);
   const streak = practiceStreak(sorted);
   const thisWeek = sessionsThisWeek(sorted);
+  if (limited) {
+    return (
+      <section className="card">
+        <h2 className="font-display text-xl text-masters-800">Practice history</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          {thisWeek} practice session{thisWeek === 1 ? "" : "s"} ticked off this week.
+          Streaks and your full practice history are part of the Paid
+          plan (£12/month).
+        </p>
+      </section>
+    );
+  }
   const stale =
     sorted.length === 0 ||
     (sorted[0] != null && sorted[0].log_date < isoDay(-6));

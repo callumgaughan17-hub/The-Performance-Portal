@@ -2,6 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { issueReward } from "@/lib/rewards";
+import type { ProfileRow } from "@/lib/stage2";
 
 /** Sign the current user out. */
 export async function signOut() {
@@ -58,8 +60,17 @@ export async function createInviteCode() {
  * Pupil joins a coach with an invite code.
  * Sets the pupil's coach_id, and (beta) leaves their tier as Free.
  * The coach's invite use count is incremented.
+ *
+ * Stage 7 — optional referral code: when a pupil joins quoting
+ * another pupil's referral code (TPP-REF-XXXXXX), the referrer
+ * must be a pupil of the SAME coach, and cannot be the joining
+ * pupil themselves. A bad code stops the join with a plain message
+ * (the pupil can retry without one); a good code creates a
+ * 'confirmed' referrals row and issues the referrer a 10% voucher
+ * (pending — the coach approves it in Rewards). With no referral
+ * code the join works exactly as before.
  */
-export async function joinCoachWithCode(code: string) {
+export async function joinCoachWithCode(code: string, referralCode?: string) {
   const clean = code.trim().toUpperCase();
   if (!clean) throw new Error("Enter an invite code.");
   const supabase = createClient();
@@ -70,7 +81,7 @@ export async function joinCoachWithCode(code: string) {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, role")
+    .select("id, role, full_name, email")
     .eq("id", user.id)
     .single();
   if (!profile || profile.role !== "pupil") {
@@ -91,6 +102,34 @@ export async function joinCoachWithCode(code: string) {
     throw new Error("That invite code has already been used up.");
   }
 
+  // Validate the referral code BEFORE the join, so a bad code never
+  // leaves a half-joined pupil. A missing Stage 7 column (SQL not
+  // run yet) reads as "not found" — the join can still go ahead
+  // without a code.
+  const refClean = (referralCode ?? "").trim().toUpperCase();
+  let referrer: ProfileRow | null = null;
+  if (refClean) {
+    const { data: found, error: refError } = await admin
+      .from("profiles")
+      .select("*")
+      .eq("referral_code", refClean)
+      .single();
+    if (refError || !found || found.role !== "pupil") {
+      throw new Error(
+        "That referral code was not found (or referrals are not set up yet). Check it and try again — or leave it blank and join without one.",
+      );
+    }
+    referrer = found as ProfileRow;
+    if (referrer.id === profile.id) {
+      throw new Error("That is your own referral code — leave it blank, or use a code from another pupil.");
+    }
+    if (referrer.coach_id !== invite.coach_id) {
+      throw new Error(
+        "That referral code belongs to a pupil of a different coach. Leave it blank, or use a code from one of this coach's pupils.",
+      );
+    }
+  }
+
   const { error: updateError } = await admin
     .from("profiles")
     .update({ coach_id: invite.coach_id })
@@ -101,6 +140,39 @@ export async function joinCoachWithCode(code: string) {
     .from("invites")
     .update({ uses: invite.uses + 1 })
     .eq("code", clean);
+
+  // Stage 7: the referral lands. Best effort after the join itself
+  // has saved — a failure here must never un-join the pupil.
+  if (referrer) {
+    try {
+      const joinerName = profile.full_name ?? profile.email;
+      const { data: refRow, error: refInsertError } = await admin
+        .from("referrals")
+        .insert({
+          referrer_pupil_id: referrer.id,
+          referred_pupil_id: profile.id,
+          coach_id: invite.coach_id,
+          code: refClean,
+          referred_name: joinerName,
+          status: "confirmed",
+          confirmed_at: new Date().toISOString(),
+        })
+        .select("id")
+        .single();
+      if (refInsertError || !refRow) {
+        console.error("referral row insert failed:", refInsertError?.message);
+      } else {
+        await issueReward(admin, {
+          pupil: referrer,
+          kind: "referral",
+          description: `${joinerName} joined with your referral code. Show this code when you buy your next package and 10% comes off.`,
+          triggerKey: `referral:${(refRow as { id: number }).id}`,
+        });
+      }
+    } catch (e) {
+      console.error("referral reward failed:", e instanceof Error ? e.message : e);
+    }
+  }
 
   return invite.coach_name || "your coach";
 }

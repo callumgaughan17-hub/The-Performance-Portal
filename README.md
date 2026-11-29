@@ -1,6 +1,6 @@
-# The Performance Portal (TPP) — Hosted, Stage 6
+# The Performance Portal (TPP) — Hosted, Stage 9
 
-**Stage 6 = practice logging + on-course rounds, still free to start (£0).**
+**Stage 9 = pupil tiers go live — Paid is £12/month through Stripe (test mode only), with a coach gift of Paid and every tier limit enforced server-side — still free to start (£0).**
 Stage 1 (real email + password sign-up/sign-in, roles, invite codes,
 founders free forever, beta pupils free) plus Stage 2 (swing video
 upload + coach feedback, drill library + assignments, Trackman Combine
@@ -10,11 +10,14 @@ only, receipts, booking/payment email notifications) plus Stage 4
 (coach–pupil chat, Inbox, unread badges, email reminders) plus Stage 5
 (drawing on swing videos, slow-motion scrub, side-by-side comparison,
 in-browser video compression on upload, server-side size checks and
-a storage indicator for the coach) plus: practice session logging
-with streaks, and on-course rounds (score vs par, GIR, putts,
-fairways, Strokes Gained-style putting).
+a storage indicator for the coach) plus Stage 6 (practice session
+logging with streaks, and on-course rounds — score vs par, GIR, putts,
+fairways, Strokes Gained-style putting) plus: Rewards — vouchers
+earned automatically (15% off for reaching a goal handicap, a free
+coffee for finishing the week's drills, 10% off for referring a
+player who joins), approved by the coach, with referral codes.
 
-> Stage 6 code is built and verified locally (`npm run build` passes).
+> Stage 9 code is built and verified locally (`npm run build` passes).
 > Stages 1–5 are live at https://the-performance-portal.vercel.app.
 > Vercel auto-deploy works again since the GitHub link was
 > disconnected and reconnected on 2026-11-28 — pushing to GitHub
@@ -45,7 +48,7 @@ fairways, Strokes Gained-style putting).
 - **Pricing config** — `src/lib/pricing.ts` is the single source of
   truth. Paid pupil tier is £12/month (pupil pays). **Stripe is NOT
   wired in Stage 1** — test mode only in Stage 3, for lesson packages
-  (the £12/month tier checkout itself lands in Stage 9), so no real
+  (the £12/month tier checkout itself landed in Stage 9), so no real
   money moves.
 - **Video storage limits (enforced from Stage 5)** — 30 seconds /
   25 MB cap, compression on upload, 6-month tidy-up keeping the latest
@@ -354,27 +357,354 @@ Production).
    from the coach side and check it appears.
 4. Delete one log and one round (either side) and check they go.
 
+## What Stage 7 builds (new in this folder)
+
+- **Rewards** (`/coach/rewards`, `/pupil/rewards`,
+  `src/app/actions-stage7.ts`, `src/lib/rewards.ts`) — vouchers a
+  pupil earns automatically, each with a code like `TPP-RWD-ABC123`,
+  a status (pending → available → used) and an expiry date. Every
+  earned voucher starts **pending** — the coach approves it in
+  Rewards (pending → available), then marks it **used** when the
+  pupil redeems the code. Both sides get an in-app notification
+  when a voucher is earned (`reward_earned`) and the pupil gets one
+  when it is approved (`reward_approved`); email goes out the same
+  way as other notifications when Resend is set up.
+- **How vouchers are earned** (the Muse prototype's exact rules):
+  **goal** — the pupil's current handicap reaches (is at or below)
+  their goal handicap in Targets & Goals → 15% off the next
+  package, valid 90 days, one per goal handicap value;
+  **coffee** — every drill set for the week is ticked off → a free
+  coffee, valid 30 days, at most one per calendar week;
+  **referral** — a player joins quoting the pupil's referral code
+  → 10% off the next package, valid 90 days. Goal and coffee are
+  Paid-tier rewards (Free pupils earn referral rewards only — see
+  `src/lib/pricing.ts`); the free coffee and goal discount simply
+  do not land for a Free pupil until they are on Paid. A voucher
+  can never be earned twice for the same trigger (same goal, same
+  week, same referral) — each issue carries a trigger key and the
+  app checks it first.
+- **Referrals** — every pupil gets one referral code
+  (`TPP-REF-XXXXXX`, shown on their Rewards page with a copy
+  button), created lazily the first time they open Rewards. Two
+  ways to earn: the new player enters the code on the **join page**
+  (optional field — joining without a code works exactly as
+  before), which creates a confirmed referral and issues the
+  referrer's 10% voucher straight away; or the pupil records a
+  referred player's name in Rewards and the coach **confirms** it
+  when that player joins, which issues the voucher then. The code
+  must belong to a pupil of the same coach, and cannot be the
+  joining pupil's own.
+- **Coach Rewards page** — vouchers waiting for approval (with
+  Approve buttons), a "Close to earning" list (Paid pupils one
+  drill from a free coffee, or within two shots of their goal
+  handicap — the prototype's rule), referrals to confirm, active
+  rewards (with Mark as used), all referrals, and used & past
+  rewards.
+- **Pupil Rewards page** — how many rewards are ready to use, the
+  four "How you earn" cards (Paid badges on the Paid-only ones
+  for Free pupils), progress panels (this week's drills with a
+  progress bar, progress to the goal handicap, referrals with the
+  shareable code), ready-to-use vouchers with their codes and
+  expiry, and used & past rewards.
+- **Schema** (`supabase/schema-stage7.sql`) — new `rewards` and
+  `referrals` tables, a `referral_code` column on `profiles`, and
+  two new notification kinds (`reward_earned`,
+  `reward_approved`). RLS: pupil reads own, coach reads own
+  pupils'; grants to anon, authenticated AND service_role +
+  sequences. Safe to re-run (`if not exists` throughout; the
+  policies are dropped first, since Postgres has no
+  `CREATE POLICY IF NOT EXISTS`).
+- **Tier gating:** the referral-only rule for Free pupils IS
+  enforced here (it is the Rewards tier rule itself). The Most
+  Improved winner's voucher is NOT issued yet — the
+  `leaderboard` kind is already in the `rewards` table so Stage 8
+  only has to issue it.
+
+## Stage 7 — what you need to do to go live (~5 min, £0)
+
+Stages 1–5 are already live; Stage 7 needs its SQL, then a push:
+
+### 1. Run the Stage 7 SQL in Supabase (~2 min)
+
+In Supabase, go to **SQL Editor → New query**, paste the whole
+contents of `supabase/schema-stage7.sql` in this folder, and click
+**Run**. Run it AFTER `supabase/schema-stage2.sql` (the drills
+library and Targets & Goals are what the reward triggers read).
+It creates the `rewards` and `referrals` tables, adds
+`referral_code` to `profiles`, and extends the `notifications`
+kind list. It is safe to re-run (`if not exists` throughout).
+
+### 2. Push to GitHub — auto-deploy does the rest
+
+Push `hosted/` to GitHub as usual. Vercel auto-deploys `main` by
+itself since the GitHub link was reconnected on 2026-11-28 — check
+**Deployments** for the latest commit saying **Ready** (about a
+minute). If a push does not deploy (it has happened — see the note
+at the top of this file), deploy from the Vercel dashboard
+(Deployments → … → Create Deployment → main → Deploy to
+Production).
+
+### 3. Smoke-test on the live site (~5 min)
+
+1. Sign in as the pupil → **Rewards** is on the dashboard. Your
+   referral code shows (e.g. `TPP-REF-ABC123`) with a Copy button.
+   Record a referral by name → it appears under Referrals as
+   waiting to confirm.
+2. Sign in as coach → **Rewards** → the recorded referral is under
+   "Referrals to confirm". Confirm it → the pupil's Rewards page
+   shows a 10% voucher waiting for approval; approve it → it shows
+   "Ready to use" with its code. Mark it used → it moves to
+   "Used & past rewards".
+3. As the pupil, tick off every drill set for the week (or as the
+   coach, set one drill and tick it off) → if the pupil is on Paid,
+   a free-coffee voucher appears as pending on both Rewards pages.
+   On Free it does not — that is the tier rule working.
+4. Set the pupil's current handicap to their goal handicap in
+   Targets & Goals (Combine page) → if the pupil is on Paid, a
+   15% goal voucher appears as pending. Change the goal to a new
+   value and reach it again to check a second voucher earns.
+
+## What Stage 8 builds (new in this folder)
+
+- **Most Improved leaderboard** (`/coach/leaderboard`, `/pupil/leaderboard`,
+  `src/app/actions-stage8.ts`, `src/lib/leaderboard.ts`, shared board in
+  `src/app/leaderboard-board.tsx`) — one board per coach's group, ranked
+  **only by Combine improvement over a calendar month — never by the highest
+  score**. A pupil's improvement is their latest Combine test inside the
+  month minus their baseline: their latest test before the month, or their
+  first test inside it when they tested twice in the month. Pupils with no
+  test inside the month are off the board (listed below it, with the reason:
+  "First test this month — one more test posts an improvement", "No Combine
+  test in [month] yet", or "No Combine test yet"). Ties split by the higher
+  latest score, then pupil id, so the order is stable.
+- **Month picker** — every month the group has tested in, plus the current
+  month, newest first. While the month is open the board says "The month
+  isn't over — the board can still change"; once it is over, "The month is
+  over — the winner just needs confirming".
+- **Confirming the winner (coach only)** — the coach confirms the month's
+  winner from the board. The winner is the most improved pupil **on the Paid
+  plan** with improvement over 0. Free pupils can top the board on
+  improvement — they get a "Free · view only" badge and the board says so —
+  but the voucher goes to the most improved Paid pupil, who gets a "Leading
+  the voucher race" badge. Confirming records the win and issues a 10% off
+  next-package voucher into Rewards as **pending** — the coach approves it
+  there, same as every other voucher. A month can only be confirmed once:
+  re-confirming returns the existing award and never issues a second
+  voucher, and there is no way to delete or re-open a confirmed month.
+  The coach can confirm the current month too, or wait until it ends.
+- **Past winners** — every confirmed month for the coach's group, newest
+  first, with winner, baseline → latest score and improvement, and the
+  voucher's status (pending / ready / used). Pupils see only their own
+  coach's board and past winners, and only their own voucher's status;
+  coaches see only their own pupils' board.
+- **Schema** (`supabase/schema-stage8.sql`) — new `leaderboard_awards`
+  table (coach, month `YYYY-MM`, pupil, baseline / latest score,
+  improvement, voucher link; unique on coach + month so a month is
+  confirmed once). RLS: coach reads own awards, pupils read their own
+  coach's awards; grants to anon, authenticated AND service_role +
+  sequences. Safe to re-run (`if not exists` throughout; the policies
+  are dropped first, since Postgres has no `CREATE POLICY IF NOT EXISTS`).
+- **No new notification kind** — the winner's voucher goes through Stage 7's
+  `issueReward`, which already notifies both sides (`reward_earned`).
+- **No overall-best board anywhere** — by design. The board ranks by
+  improvement only; there is no page, tile or list that ranks pupils by
+  their best Combine score.
+
+## Stage 8 — what you need to do to go live (~5 min, £0)
+
+Stages 1–5 are already live; Stage 8 needs its SQL, then a push:
+
+### 1. Run the Stage 8 SQL in Supabase (~2 min)
+
+In Supabase, go to **SQL Editor → New query**, paste the whole
+contents of `supabase/schema-stage8.sql` in this folder, and click
+**Run**. Run it AFTER `supabase/schema-stage2.sql` (the Combine
+tests are what the board ranks) and AFTER `supabase/schema-stage7.sql`
+(the winner's voucher is issued into the Rewards table). It creates
+the `leaderboard_awards` table (RLS + grants to anon / authenticated /
+service_role). It is safe to re-run (`if not exists` throughout).
+
+### 2. Push to GitHub — auto-deploy does the rest
+
+Push `hosted/` to GitHub as usual. Vercel auto-deploys `main` by
+itself since the GitHub link was reconnected on 2026-11-28 — check
+**Deployments** for the latest commit saying **Ready** (about a
+minute). If a push does not deploy (it has happened — see the note
+at the top of this file), deploy from the Vercel dashboard
+(Deployments → … → Create Deployment → main → Deploy to
+Production).
+
+### 3. Smoke-test on the live site (~5 min)
+
+1. Sign in as the pupil → **Leaderboard** is on the dashboard. With
+   no Combine tests yet the board is empty and says so; log a
+   Combine test (or two, in different months) and the board starts
+   to fill.
+2. Sign in as coach → **Leaderboard** → pick a month where a Paid
+   pupil improved → they show as "Leading the voucher race".
+   **Confirm winner** → the win records, and a 10% voucher appears
+   as pending in **Rewards** — approve it there and it shows "Ready
+   to use" on the pupil's Rewards page.
+3. Go back to the Leaderboard → the month now shows the winner, and
+   confirming again does nothing (no second voucher). Check the
+   past winners list shows the win.
+4. Check a Free pupil topping the board: they show at the top with
+   "Free · view only", and the voucher goes to the most improved
+   Paid pupil instead.
+
+## What Stage 9 builds (new in this folder)
+
+- **Paid plan, live** (`/pupil/plan`, `src/app/actions-stage9.ts`,
+  `src/lib/tiers.ts`) — the beta is off: pupils start on Free and
+  upgrade to Paid at £12/month, paid by the pupil through Stripe
+  Checkout in **test mode only** (test card 4242 4242 4242 4242 — no
+  real money moves). The plan page shows the tier, what it unlocks,
+  check-ins used since the last booked lesson, and the subscription
+  status — active, cancels on a date, or gifted by the coach. The
+  price is read from `src/lib/pricing.ts` (the single source of
+  truth) — £12 is not hard-coded anywhere else. The Stripe Product
+  + recurring Price are looked up by lookup key
+  (`tpp-paid-pupil-monthly`) and reused, so upgrading never creates
+  a duplicate product. Cancelling stops the next payment — the pupil
+  stays Paid until the end of the month already paid for, then the
+  webhook drops them to Free.
+- **Coach gift of Paid** — on the coach dashboard, next to each
+  pupil: **Gift Paid** (free beta access, no Stripe — sets
+  `paid_gifted`, with a `pupil_subscriptions` row of status
+  `gifted` so the source is visible) and **Take gift back**. A gift
+  is refused when the pupil already pays through Stripe, and taking
+  it back keeps the pupil on Paid when they have an active Stripe
+  subscription (only the gift flag is cleared then).
+- **Webhook, extended** (`src/app/api/stripe/webhook/route.ts`) —
+  the Stage 3 package flow is unchanged. New: a completed Checkout
+  with `metadata.kind === 'tier'` sets the pupil Paid (idempotent on
+  the Stripe subscription id), `customer.subscription.updated`
+  syncs status / cancel-at-period-end / period end, and
+  `customer.subscription.deleted` drops the pupil to Free — **unless
+  the pupil was gifted, in which case a Stripe event never
+  downgrades them** (the gifted guard in `src/lib/tiers.ts`).
+  Every subscription step refuses unless the Stripe key is a test
+  key (`sk_test_...`).
+- **Tier limits, enforced in the server actions** (a Free pupil
+  cannot do these even by calling the action directly): video
+  check-ins — Free gets none, Paid gets 3 since their most recent
+  booked lesson (the Muse prototype's rule, date granularity);
+  lesson swings are always allowed. Messaging — Free pupils read
+  their thread but cannot send; coaches can still message a Free
+  pupil. Practice — Free pupils log sessions and see sessions this
+  week only, no streak, no history; on-course rounds are Paid.
+  Combine — Free pupils see their latest score only (the
+  Strokes Gained-style view, yardage breakdown, history and the
+  "biggest leak" line are Paid). Video tools — drawing view,
+  slow-mo and side-by-side are Paid; Free pupils still watch the
+  video and read written feedback. Drills — Free pupils can only be
+  assigned, tick off, or log practice against the 5 basic drills.
+  Rewards (Free: referral-only) and the leaderboard (voucher to the
+  most improved Paid pupil) were already gated in Stages 7/8 and
+  are unchanged.
+- **Schema** (`supabase/schema-stage9.sql`) — new
+  `pupil_subscriptions` table (unique Stripe subscription id),
+  `swings.kind`, `profiles.paid_gifted`, and two new notification
+  kinds (`tier_upgraded`, `tier_cancelled`). RLS: pupil reads own,
+  coach reads own pupils'; grants to anon, authenticated AND
+  service_role + sequences. Safe to re-run (`if not exists`
+  throughout; the policies are dropped first, since Postgres has no
+  `CREATE POLICY IF NOT EXISTS`).
+- **No voucher redemption at checkout yet** — Rewards vouchers are
+  still codes the coach honours when a package is bought; Stage 9
+  does not wire them into Stripe. Coach billing (£19/£29/£49) is
+  not built either — coaches are still free, founders free forever.
+
+## Stage 9 — what you need to do to go live (~10 min, £0)
+
+Stages 1–5 are already live; Stage 9 needs its SQL, a webhook
+change, then a push:
+
+### 1. Run the Stage 9 SQL in Supabase (~2 min)
+
+In Supabase, go to **SQL Editor → New query**, paste the whole
+contents of `supabase/schema-stage9.sql` in this folder, and click
+**Run**. Run it AFTER `supabase/schema-stage2.sql` (the swings
+table and bookings are what the new columns and the check-in count
+read), AFTER `supabase/schema-stage7.sql` (the notifications kind
+list extended here builds on Stage 7's) and AFTER
+`supabase/schema-stage8.sql` (the leaderboard eligibility rule
+reads the tier Stage 9 now charges for). It creates the
+`pupil_subscriptions` table, adds `swings.kind` and
+`profiles.paid_gifted`, and extends the notifications kind list
+(RLS + grants to anon / authenticated / service_role). It is safe
+to re-run (`if not exists` throughout).
+
+### 2. Add the two subscription events to the Stripe webhook (~2 min)
+
+The Stripe test keys and webhook secret are already in Vercel from
+Stage 3 — nothing new to add there. In **Stripe → Developers →
+Webhooks → the existing endpoint**
+(`https://the-performance-portal.vercel.app/api/stripe/webhook`),
+add two events alongside the existing `checkout.session.completed`:
+`customer.subscription.deleted` and
+`customer.subscription.updated`. Without them, cancelling a
+subscription in Stripe would never reach the app (the pupil would
+stay Paid). No new env vars, no new keys — test mode only, same as
+Stage 3.
+
+### 3. Push to GitHub — auto-deploy does the rest
+
+Push `hosted/` to GitHub as usual. Vercel auto-deploys `main` by
+itself since the GitHub link was reconnected on 2026-11-28 — check
+**Deployments** for the latest commit saying **Ready** (about a
+minute). If a push does not deploy (it has happened — see the note
+at the top of this file), deploy from the Vercel dashboard
+(Deployments → … → Create Deployment → main → Deploy to
+Production).
+
+### 4. Smoke-test on the live site (~5 min)
+
+1. Sign in as the pupil → **Your plan** on the dashboard → **See
+   your plan** → **Upgrade to Paid — £12/month** → Stripe Checkout
+   → pay with test card 4242 4242 4242 4242 (any future date, any
+   CVC) → back on the plan page it should say Paid, active, with
+   the next payment date. (If it still says Free straight after,
+   refresh once — Stripe confirms in the background.)
+2. Still as the pupil, upload a swing as a **Check-in** → it saves,
+   and the plan page shows "1 of 3 used since your last booked
+   lesson". Upload two more check-ins → the fourth is refused
+   ("used all 3 check-ins…"). Upload a **Lesson swing** → it saves
+   (lesson swings are always allowed).
+3. As the pupil, send a message to the coach → it sends. Sign in
+   as the coach → **Messages** → reply → the pupil sees it.
+4. Sign in as coach → dashboard → pick a Free pupil → **Gift
+   Paid** → they show "Paid · gifted" and their plan page says
+   gifted by the coach. **Take gift back** → they are Free again.
+5. As the pupil, **Cancel Paid at the end of this month** on the
+   plan page → it says "Cancels on <date>" and you stay Paid until
+   then. (Cancelling in the Stripe dashboard instead should do the
+   same, once the webhook events in step 2 are set — that is the
+   part that needs the live webhook to verify.)
+
 ## What Stage 5 does NOT build (Stage 6+)
 
-Rewards, Most Improved leaderboard, pupil-tier upgrade checkout
+Most Improved leaderboard, pupil-tier upgrade checkout
 (£12/month — the tier itself is still not charged; lesson packages
 are separate), or a custom domain. See `STAGE-PLAN.md`. (Practice
-logging + on-course rounds landed in Stage 6.) Video tools are not
-tier-gated yet — in the Muse prototype, drawing / slow-mo /
-side-by-side are Paid features; in the hosted app that gating lands
-with the rest of tier enforcement in Stage 9. Server-side video
-transcoding is not built (see above) — compression is in-browser
+logging + on-course rounds landed in Stage 6; Rewards landed in
+Stage 7; the Most Improved leaderboard landed in Stage 8; the
+pupil-tier upgrade checkout landed in Stage 9.) Video tools are
+tier-gated since Stage 9 — drawing / slow-mo / side-by-side are
+Paid features, Free pupils watch the video and read feedback.
+Server-side video transcoding is not built (see above) —
+compression is in-browser
 only.
 
 ## What Stage 4 does NOT build (Stage 5+)
 
 Video annotation (drawing / slow-mo / side-by-side), practice
-logging + on-course rounds, Rewards, Most Improved leaderboard,
+logging + on-course rounds, Most Improved leaderboard,
 pupil-tier upgrade checkout (£12/month — the tier itself is still not
 charged; lesson packages are separate), or a custom domain. See
 `STAGE-PLAN.md`. (Video compression on upload landed in Stage 5 as
 in-browser compression — see above; true server-side transcoding
-is still not built.) Chat has no
+is still not built. Rewards landed in Stage 7.) Chat has no
 attachments, no group threads and no push notifications — one
 private thread per coach–pupil pair, in-app only.
 
@@ -423,12 +753,12 @@ the hook in **Settings → Git → Deploy Hooks** is the fallback.
 
 Coach–pupil messaging + notifications inbox, video annotation
 (drawing / slow-mo / side-by-side), practice logging + on-course
-rounds, Rewards, Most Improved leaderboard, pupil-tier upgrade
+rounds, Most Improved leaderboard, pupil-tier upgrade
 checkout (£12/month — the tier itself is still not charged; lesson
 packages above are separate), or a custom domain. See
 `STAGE-PLAN.md`. (Video compression on upload landed in Stage 5 as
 in-browser compression; true server-side transcoding is still not
-built.)
+built. Rewards landed in Stage 7.)
 
 ## Stage 3 — what you need to do to go live (~15 min, £0)
 
@@ -518,11 +848,12 @@ Check **Deployments** for the latest commit saying **Ready**.
 
 Lesson booking + Stripe payments, coach–pupil messaging +
 notifications, video annotation (drawing / slow-mo / side-by-side),
-practice logging + on-course rounds, Rewards, Most Improved
+practice logging + on-course rounds, Most Improved
 leaderboard, pupil-tier upgrade checkout, email notifications for
 bookings/payments, or a custom domain. See `STAGE-PLAN.md`.
 (Video compression on upload landed in Stage 5 as in-browser
-compression; true server-side transcoding is still not built.)
+compression; true server-side transcoding is still not built.
+Rewards landed in Stage 7.)
 
 ## Stage 2 — what you need to do to go live (~10 min, £0)
 
@@ -715,6 +1046,18 @@ hosted/
 │                              #   read_at + 2 new kinds
 ├── supabase/schema-stage6.sql # Stage 6: practice_logs + rounds
 │                              #   (run in SQL Editor, AFTER Stage 2)
+├── supabase/schema-stage7.sql # Stage 7: rewards + referrals +
+│                              #   profiles.referral_code + 2 new
+│                              #   notification kinds
+│                              #   (run in SQL Editor, AFTER Stage 2)
+├── supabase/schema-stage8.sql # Stage 8: leaderboard_awards
+│                              #   (run in SQL Editor, AFTER Stage 2
+│                              #   and Stage 7)
+├── supabase/schema-stage9.sql # Stage 9: pupil_subscriptions +
+│                              #   swings.kind + profiles.paid_gifted +
+│                              #   2 new notification kinds
+│                              #   (run in SQL Editor, AFTER Stage 2,
+│                              #   Stage 7 and Stage 8)
 ├── src/app/page.tsx           # landing / role redirect (force-dynamic)
 ├── src/app/(auth)/sign-up/    # coach/pupil sign-up (email + password)
 ├── src/app/(auth)/sign-in/    # sign-in
@@ -726,11 +1069,22 @@ hosted/
 ├── src/app/coach/bookings/    # Stage 3: book for pupils, availability,
 │                              #   pricing, packages, receipts
 ├── src/app/coach/practice/    # Stage 6: pupil practice logs + rounds
+├── src/app/coach/rewards/     # Stage 7: approve vouchers, confirm
+│                              #   referrals, close-to-earning list
+├── src/app/coach/leaderboard/ # Stage 8: Most Improved board +
+│                              #   confirm winner
+├── src/app/pupil/leaderboard/ # Stage 8: own coach's Most Improved board
+├── src/app/pupil/rewards/     # Stage 7: vouchers, referral code,
+│                              #   progress to the next reward
 ├── src/app/pupil/             # pupil dashboard + plan
+├── src/app/pupil/plan/        # Stage 9: Your plan — upgrade (Stripe
+│                              #   test), subscription status, cancel
 ├── src/app/pupil/swings/      # Stage 2: upload swings + feedback
 ├── src/app/pupil/drills/      # Stage 2: assigned drills + tick-off
 ├── src/app/pupil/combine/     # Stage 2: own Combine + goals
 ├── src/app/pupil/practice/    # Stage 6: log practice + rounds
+├── src/app/pupil/rewards/     # Stage 7: vouchers, referral code,
+│                              #   progress to the next reward
 ├── src/app/pupil/bookings/    # Stage 3: book lessons, credits, buy
 │                              #   packages (Stripe test), receipts
 ├── src/app/api/stripe/webhook/ # Stage 3: Stripe webhook (test mode,
@@ -744,6 +1098,20 @@ hosted/
 ├── src/app/actions-stage5.ts  # Stage 5: saveAnnotation (coach drawing)
 ├── src/app/actions-stage6.ts  # Stage 6: logPractice, logRound,
 │                              #   deletePracticeLog, deleteRound
+├── src/app/actions-stage7.ts  # Stage 7: approveReward,
+│                              #   markRewardUsed, getOrCreateReferralCode,
+│                              #   recordReferral, confirmReferral
+├── src/app/actions-stage8.ts  # Stage 8: confirmLeaderboardWinner
+├── src/app/actions-stage9.ts  # Stage 9: buyTierSubscription,
+│                              #   cancelTierSubscription, giftPaid,
+│                              #   revokeGift, getPlanView
+├── src/app/reward-card.tsx    # Stage 7: voucher card (shared,
+│                              #   coach + pupil)
+├── src/app/leaderboard-board.tsx  # Stage 8: Most Improved board
+│                              #   (shared, coach + pupil)
+├── src/app/referral-code-copy.tsx  # Stage 7: copy referral code
+├── src/app/record-referral-form.tsx  # Stage 7: record a referral
+│                              #   by name
 ├── src/app/practice-log-form.tsx  # Stage 6: log-a-session form
 ├── src/app/round-form.tsx     # Stage 6: add-a-round form (9/18 holes)
 ├── src/app/practice-history.tsx  # Stage 6: streak + history
@@ -758,6 +1126,9 @@ hosted/
 ├── src/lib/annotation.ts      # Stage 5: annotation types, parsing, validation
 ├── src/lib/booking.ts         # Stage 3: slots, 14-day picker, receipts
 ├── src/lib/stripe.ts          # Stage 3: Stripe client (test mode only)
+├── src/lib/tiers.ts           # Stage 9: tier rules — check-in count,
+│                              #   per-feature gates, subscription sync
+│                              #   (incl. the gifted guard)
 ├── src/lib/email.ts           # Stage 3: Resend email sender (optional)
 ├── src/lib/notify.ts          # Stage 3: notifications + low-credit flags
 ├── src/lib/payments.ts        # Stage 3: payment + credits issuing (shared
@@ -765,6 +1136,11 @@ hosted/
 ├── src/lib/combine.ts         # Stage 2: yardages, SG-style helpers
 ├── src/lib/practice.ts        # Stage 6: streak, SG putting
 │                              #   benchmark, round averages
+├── src/lib/leaderboard.ts     # Stage 8: boardForMonth, eligible
+│                              #   winner, month helpers, safe reads
+├── src/lib/rewards.ts         # Stage 7: goal/coffee/referral
+│                              #   rules, voucher + referral codes,
+│                              #   trigger-key dedupe, safe reads
 ├── src/lib/trackman.ts         # Stage 2: Trackman report-link feed (getreport) + parser
 ├── src/lib/trackmanCsv.ts      # Stage 2: TPS Shot Analysis CSV parser
 ├── src/lib/stage2.ts          # Stage 2: session/scope helpers
