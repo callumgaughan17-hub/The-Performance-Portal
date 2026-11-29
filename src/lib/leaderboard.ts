@@ -145,7 +145,10 @@ export function boardForMonth(
     if (!latest) continue;
     const before = pupilTests.filter((t) => monthKeyOf(t.date) < monthKey);
     const base = before[before.length - 1] ?? (inMonth.length > 1 ? inMonth[0] : undefined);
-    if (!base || base.date.getTime() >= latest.date.getTime()) continue;
+    // Same-day tests are different rows (sorted by date, then id), so
+    // the guard is identity, not date: two tests on one day still
+    // post an improvement. The old date guard dropped them.
+    if (!base || base.combine.id === latest.combine.id) continue;
     rows.push({
       pupil,
       base: base.combine,
