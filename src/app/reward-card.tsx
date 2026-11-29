@@ -98,6 +98,7 @@ export default function RewardCard({
       {!expired && reward.status === "pending" && role === "coach" ? (
         <form
           action={async (fd: FormData) => {
+            "use server";
             await approveReward(fd);
           }}
         >
@@ -110,6 +111,7 @@ export default function RewardCard({
       {!expired && reward.status === "available" && role === "coach" ? (
         <form
           action={async (fd: FormData) => {
+            "use server";
             await markRewardUsed(fd);
           }}
         >

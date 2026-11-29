@@ -107,6 +107,7 @@ export default function PracticeHistory({
               {canDelete ? (
                 <form
                   action={async (fd: FormData) => {
+                    "use server";
                     await deletePracticeLog(fd);
                   }}
                   className="mt-1"

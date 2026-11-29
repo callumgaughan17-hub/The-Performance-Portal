@@ -112,6 +112,7 @@ export default function RoundsPanel({
                 {canDelete ? (
                   <form
                     action={async (fd: FormData) => {
+                      "use server";
                       await deleteRound(fd);
                     }}
                     className="mt-1"

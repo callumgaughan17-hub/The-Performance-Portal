@@ -72,19 +72,27 @@ export default function UploadForm({
           `That video is ${(picked.size / (1024 * 1024)).toFixed(1)} MB — the limit is 25 MB. Trim it to 30 seconds or less and try again.`,
         );
       }
-      // Read the duration from the file's own metadata.
+      // Read the duration from the file's own metadata. Gives up
+      // after 5 s (unknown duration) rather than hanging the form
+      // when the browser never loads the metadata.
       const seconds = await new Promise<number | null>((resolve) => {
         const url = URL.createObjectURL(picked);
         const v = document.createElement("video");
         v.preload = "metadata";
-        v.onloadedmetadata = () => {
-          const s = Number.isFinite(v.duration) ? v.duration : null;
+        let settled = false;
+        const finish = (s: number | null) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
           URL.revokeObjectURL(url);
           resolve(s);
         };
+        const timer = setTimeout(() => finish(null), 5_000);
+        v.onloadedmetadata = () => {
+          finish(Number.isFinite(v.duration) ? v.duration : null);
+        };
         v.onerror = () => {
-          URL.revokeObjectURL(url);
-          resolve(null);
+          finish(null);
         };
         v.src = url;
       });
@@ -95,10 +103,15 @@ export default function UploadForm({
       }
       // Stage 5: compress on the device where the browser allows it.
       // Best-effort — if it fails or is not smaller, the original
-      // file is uploaded instead, never a broken upload.
+      // file is uploaded instead, never a broken upload. Compression
+      // has its own internal timeouts, but never let it hold the
+      // upload hostage: after 30 s, upload the original file.
       let file = picked;
       setStatus("Compressing video on your device…");
-      const compressed = await compressVideoFile(picked);
+      const compressed = await Promise.race([
+        compressVideoFile(picked),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 30_000)),
+      ]);
       if (compressed) {
         file = compressed;
         setStatus(

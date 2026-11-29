@@ -186,6 +186,7 @@ export default async function CoachRewardsPage() {
                 <span className="font-semibold">{r.referred_name || "a player"}</span>
                 <form
                   action={async (fd: FormData) => {
+                    "use server";
                     await confirmReferral(fd);
                   }}
                   className="mt-2"

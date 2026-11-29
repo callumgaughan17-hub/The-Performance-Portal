@@ -39,6 +39,37 @@ function numOrNull(fd: FormData, key: string): number | null {
   return Number.isFinite(v) ? v : null;
 }
 
+/** Race a database call against a shared deadline so a hung call
+ * fails fast with a plain error instead of hanging until the
+ * serverless function is killed — the form then just sits on
+ * "Saving…" forever with no message (the CSV Combine save in Stage
+ * 10 testing: preview worked, the save never answered and nothing
+ * was stored). Database work here normally takes under 2 s, so a
+ * 10 s shared budget per save is generous; a call that misses it
+ * was not going to answer. */
+async function withDbTimeout<T>(p: PromiseLike<T>, deadline: number, what: string): Promise<T> {
+  const ms = Math.max(0, deadline - Date.now());
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      p,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `Timed out ${what} — the database did not answer. Check your connection and try again.`,
+              ),
+            ),
+          ms,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 async function requireCoach() {
   const session = await getSessionProfile();
   if (!session || session.profile.role !== "coach") {
@@ -538,12 +569,24 @@ export async function saveImportedCombine(
   _prev: CombineImportSave,
   fd: FormData,
 ): Promise<CombineImportSave> {
-  const session = await getSessionProfile();
-  if (!session) return { ok: false, error: "Sign in first." };
-  const pupilId =
-    session.profile.role === "coach" ? str(fd, "pupil_id") : session.userId;
-  const pupil = await getScopedPupil(pupilId, session);
-  if (!pupil) return { ok: false, error: "That pupil is not one of yours." };
+  // 10 s for all database work in this save — see withDbTimeout.
+  const deadline = Date.now() + 10_000;
+  let session: Awaited<ReturnType<typeof getSessionProfile>>;
+  let pupil: Awaited<ReturnType<typeof getScopedPupil>>;
+  try {
+    session = await withDbTimeout(getSessionProfile(), deadline, "checking your sign-in");
+    if (!session) return { ok: false, error: "Sign in first." };
+    const pupilId =
+      session.profile.role === "coach" ? str(fd, "pupil_id") : session.userId;
+    pupil = await withDbTimeout(
+      getScopedPupil(pupilId, session),
+      deadline,
+      "finding your pupil record",
+    );
+    if (!pupil) return { ok: false, error: "That pupil is not one of yours." };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
+  }
   let parsed: ParsedCombine;
   try {
     parsed = JSON.parse(str(fd, "payload")) as ParsedCombine;
@@ -567,22 +610,35 @@ export async function saveImportedCombine(
   if (!coachId) {
     return { ok: false, error: "Join your coach first (you need an invite code) before saving a Combine test." };
   }
-  const admin = createAdminClient();
-  const { error } = await admin.from("combines").insert({
-    pupil_id: pupil.id,
-    coach_id: coachId,
-    test_date: parsed.testDate,
-    total_score: parsed.totalScore,
-    scores_json: scoresJsonFromParsed(parsed),
-    drive_distance: parsed.driveDistanceYds ?? 0,
-    drive_offline: parsed.driveOfflineYds ?? 0,
-    sg_driving: 0,
-    sg_approach_long: 0,
-    sg_approach_short: 0,
-    sg_short_game: 0,
-    sg_putting: null,
-  });
-  if (error) return { ok: false, error: error.message };
+  try {
+    // Inside the try so a missing service-role key (or any other
+    // setup failure) comes back as a plain error, never a throw.
+    const admin = createAdminClient();
+    const insertResult = await withDbTimeout(
+      // Promise.resolve turns the Supabase query builder (a
+      // thenable, not a Promise) into a real Promise so the
+      // result type is inferred instead of unknown.
+      Promise.resolve(admin.from("combines").insert({
+        pupil_id: pupil.id,
+        coach_id: coachId,
+        test_date: parsed.testDate,
+        total_score: parsed.totalScore,
+        scores_json: scoresJsonFromParsed(parsed),
+        drive_distance: parsed.driveDistanceYds ?? 0,
+        drive_offline: parsed.driveOfflineYds ?? 0,
+        sg_driving: 0,
+        sg_approach_long: 0,
+        sg_approach_short: 0,
+        sg_short_game: 0,
+        sg_putting: null,
+      })),
+      deadline,
+      "saving the Combine test",
+    );
+    if (insertResult.error) return { ok: false, error: insertResult.error.message };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
+  }
   revalidatePath("/coach/combine");
   revalidatePath("/pupil/combine");
   return { ok: true, savedDate: parsed.testDate };
@@ -663,12 +719,24 @@ export async function saveCsvCombine(
   _prev: CombineCsvSave,
   fd: FormData,
 ): Promise<CombineCsvSave> {
-  const session = await getSessionProfile();
-  if (!session) return { ok: false, error: "Sign in first." };
-  const pupilId =
-    session.profile.role === "coach" ? str(fd, "pupil_id") : session.userId;
-  const pupil = await getScopedPupil(pupilId, session);
-  if (!pupil) return { ok: false, error: "That pupil is not one of yours." };
+  // 10 s for all database work in this save — see withDbTimeout.
+  const deadline = Date.now() + 10_000;
+  let session: Awaited<ReturnType<typeof getSessionProfile>>;
+  let pupil: Awaited<ReturnType<typeof getScopedPupil>>;
+  try {
+    session = await withDbTimeout(getSessionProfile(), deadline, "checking your sign-in");
+    if (!session) return { ok: false, error: "Sign in first." };
+    const pupilId =
+      session.profile.role === "coach" ? str(fd, "pupil_id") : session.userId;
+    pupil = await withDbTimeout(
+      getScopedPupil(pupilId, session),
+      deadline,
+      "finding your pupil record",
+    );
+    if (!pupil) return { ok: false, error: "That pupil is not one of yours." };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
+  }
   let parsed: ParsedCsvCombine;
   try {
     parsed = JSON.parse(str(fd, "payload")) as ParsedCsvCombine;
@@ -701,22 +769,35 @@ export async function saveCsvCombine(
   if (!coachId) {
     return { ok: false, error: "Join your coach first (you need an invite code) before saving a Combine test." };
   }
-  const admin = createAdminClient();
-  const { error } = await admin.from("combines").insert({
-    pupil_id: pupil.id,
-    coach_id: coachId,
-    test_date: testDate,
-    total_score: totalScore,
-    scores_json: scoresJsonFromCsv(parsed),
-    drive_distance: parsed.driveDistanceYds ?? 0,
-    drive_offline: parsed.driveOfflineYds ?? 0,
-    sg_driving: 0,
-    sg_approach_long: 0,
-    sg_approach_short: 0,
-    sg_short_game: 0,
-    sg_putting: null,
-  });
-  if (error) return { ok: false, error: error.message };
+  try {
+    // Inside the try so a missing service-role key (or any other
+    // setup failure) comes back as a plain error, never a throw.
+    const admin = createAdminClient();
+    const insertResult = await withDbTimeout(
+      // Promise.resolve turns the Supabase query builder (a
+      // thenable, not a Promise) into a real Promise so the
+      // result type is inferred instead of unknown.
+      Promise.resolve(admin.from("combines").insert({
+        pupil_id: pupil.id,
+        coach_id: coachId,
+        test_date: testDate,
+        total_score: totalScore,
+        scores_json: scoresJsonFromCsv(parsed),
+        drive_distance: parsed.driveDistanceYds ?? 0,
+        drive_offline: parsed.driveOfflineYds ?? 0,
+        sg_driving: 0,
+        sg_approach_long: 0,
+        sg_approach_short: 0,
+        sg_short_game: 0,
+        sg_putting: null,
+      })),
+      deadline,
+      "saving the Combine test",
+    );
+    if (insertResult.error) return { ok: false, error: insertResult.error.message };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
+  }
   revalidatePath("/coach/combine");
   revalidatePath("/pupil/combine");
   return { ok: true, savedDate: testDate };
