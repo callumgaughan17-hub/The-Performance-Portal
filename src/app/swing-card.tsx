@@ -143,11 +143,14 @@ export function SwingCard({
           <SubmitButton className="btn-primary" pendingLabel="Sending…">
             Send feedback
           </SubmitButton>
-          <SavedNote ok={feedbackState.ok} message="Feedback sent." />
         </form>
       ) : (
         <p className="text-sm text-slate-500">Your coach hasn&apos;t left feedback on this one yet.</p>
       )}
+      {/* SavedNote lives outside the form: after a save the form is
+          replaced by the feedback display (swing.feedback is set), so
+          a note inside the form would unmount unseen. */}
+      <SavedNote ok={feedbackState.ok} message="Feedback sent." />
     </article>
   );
 }
