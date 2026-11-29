@@ -1,6 +1,10 @@
+"use client";
+
+import { useFormState } from "react-dom";
 import { giveFeedback } from "@/app/actions-stage2";
+import { SavedNote } from "@/app/saved-note";
 import { SubmitButton } from "@/app/submit-button";
-import { formatBytes } from "@/lib/stage2";
+import { formatBytes } from "@/lib/video";
 import { parseAnnotation } from "@/lib/annotation";
 import { SwingPlayer, type CompareSwingOption } from "@/app/swing-player";
 
@@ -52,6 +56,13 @@ export function SwingCard({
   videoToolsLocked?: boolean;
 }) {
   const annotated = parseAnnotation(swing.annotation_json).strokes.length > 0;
+  // Stage 11 — giveFeedback returns { ok, error } (see
+  // src/app/actions-stage2.ts), so a failure shows inline instead of
+  // crashing the page, and a success shows a persistent SavedNote.
+  const [feedbackState, feedbackAction] = useFormState<
+    { ok: boolean; error?: string },
+    FormData
+  >(giveFeedback, { ok: false });
   return (
     <article className="card space-y-3">
       <div className="flex items-start justify-between gap-3">
@@ -112,7 +123,7 @@ export function SwingCard({
           <p className="mt-1 text-sm leading-6 text-slate-900">{swing.feedback}</p>
         </div>
       ) : isCoach ? (
-        <form action={giveFeedback} className="space-y-2">
+        <form action={feedbackAction} className="space-y-2">
           <input type="hidden" name="swing_id" value={swing.id} />
           <label className="block text-sm font-medium text-slate-700">
             Your feedback for {pupilName.split(" ")[0]}
@@ -124,9 +135,15 @@ export function SwingCard({
               className="input mt-1"
             />
           </label>
+          {feedbackState.error ? (
+            <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
+              {feedbackState.error}
+            </p>
+          ) : null}
           <SubmitButton className="btn-primary" pendingLabel="Sending…">
             Send feedback
           </SubmitButton>
+          <SavedNote ok={feedbackState.ok} message="Feedback sent." />
         </form>
       ) : (
         <p className="text-sm text-slate-500">Your coach hasn&apos;t left feedback on this one yet.</p>

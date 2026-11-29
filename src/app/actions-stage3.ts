@@ -18,6 +18,18 @@ import { getStripe, stripeNotConfiguredError, appUrl } from "@/lib/stripe";
 import { createNotification, maybeNotifyLowCredits } from "@/lib/notify";
 import { issuePaymentWithCredits } from "@/lib/payments";
 
+/**
+ * Stage 11 — every user-facing action in this file returns a result
+ * object instead of throwing, so a validation failure, a clash, or
+ * no credits shows inline on the page (via useFormState) instead of
+ * crashing it with Next.js "Application error". Only redirect()
+ * (Stripe checkout) still throws, as Next.js requires.
+ */
+export type Stage3Result = {
+  ok: boolean;
+  error?: string;
+};
+
 function str(fd: FormData, key: string): string {
   return String(fd.get(key) ?? "").trim();
 }
@@ -27,12 +39,19 @@ function num(fd: FormData, key: string, fallback = 0): number {
   return Number.isFinite(v) ? v : fallback;
 }
 
+/** The signed-in coach, or null when not signed in as a coach. */
 async function requireCoach() {
   const session = await getSessionProfile();
-  if (!session || session.profile.role !== "coach") {
-    throw new Error("Only coaches can do that. Sign in as a coach first.");
-  }
+  if (!session || session.profile.role !== "coach") return null;
   return session;
+}
+
+/** Shared "not a coach" result for the coach-only actions below. */
+function notCoach(): Stage3Result {
+  return {
+    ok: false,
+    error: "Only coaches can do that. Sign in as a coach first.",
+  };
 }
 
 type PackageRow = {
@@ -89,11 +108,15 @@ function pupilDisplay(p: { full_name: string | null; email: string }): string {
 /* ------------------------------------------------------------------ */
 
 /** Coach sets their single-lesson price (pence, e.g. 4500 = £45). */
-export async function saveLessonPrice(fd: FormData) {
+export async function saveLessonPrice(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
+  if (!session) return notCoach();
   const pence = Math.round(num(fd, "price_pence"));
   if (pence < 0 || pence > 100000) {
-    throw new Error("Enter a single-lesson price between £0 and £1,000.");
+    return {
+      ok: false,
+      error: "Enter a single-lesson price between £0 and £1,000.",
+    };
   }
   const admin = createAdminClient();
   const { error } = await admin.from("coach_pricing").upsert({
@@ -102,27 +125,35 @@ export async function saveLessonPrice(fd: FormData) {
     currency: "GBP",
     updated_at: new Date().toISOString(),
   });
-  if (error) throw new Error(error.message);
+  if (error) return { ok: false, error: error.message };
   revalidatePath("/coach/bookings");
   revalidatePath("/pupil/bookings");
+  return { ok: true };
 }
 
 /** Coach adds a package of their own, or edits one (package_id set). */
-export async function savePackage(fd: FormData) {
+export async function savePackage(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
+  if (!session) return notCoach();
   const name = str(fd, "name");
   const pricePence = Math.round(num(fd, "price_pence"));
   const lessonsCount = Math.round(num(fd, "lessons_count"));
   const durationDays = Math.round(num(fd, "duration_days", 30));
-  if (!name) throw new Error("Give the package a name first.");
+  if (!name) return { ok: false, error: "Give the package a name first." };
   if (pricePence < 0 || pricePence > 100000) {
-    throw new Error("Enter a package price between £0 and £1,000.");
+    return {
+      ok: false,
+      error: "Enter a package price between £0 and £1,000.",
+    };
   }
   if (lessonsCount < 1 || lessonsCount > 52) {
-    throw new Error("A package holds between 1 and 52 lessons.");
+    return { ok: false, error: "A package holds between 1 and 52 lessons." };
   }
   if (durationDays < 1 || durationDays > 365) {
-    throw new Error("Credits should last between 1 and 365 days.");
+    return {
+      ok: false,
+      error: "Credits should last between 1 and 365 days.",
+    };
   }
   const packageId = num(fd, "package_id");
   const admin = createAdminClient();
@@ -143,25 +174,27 @@ export async function savePackage(fd: FormData) {
       .eq("id", packageId)
       .single();
     if (!existing || (existing as { coach_id: string }).coach_id !== session.userId) {
-      throw new Error("That package is not yours to edit.");
+      return { ok: false, error: "That package is not yours to edit." };
     }
     const { error } = await admin
       .from("lesson_packages")
       .update(row)
       .eq("id", packageId);
-    if (error) throw new Error(error.message);
+    if (error) return { ok: false, error: error.message };
   } else {
     const { error } = await admin.from("lesson_packages").insert(row);
-    if (error) throw new Error(error.message);
+    if (error) return { ok: false, error: error.message };
   }
   revalidatePath("/coach/bookings");
   revalidatePath("/pupil/bookings");
+  return { ok: true };
 }
 
 /** Coach turns one of their own packages on/off. Shared templates
  * (coach_id null) cannot be switched off by one coach. */
-export async function togglePackage(fd: FormData) {
+export async function togglePackage(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
+  if (!session) return notCoach();
   const packageId = num(fd, "package_id");
   const active = fd.get("active") === "on";
   const admin = createAdminClient();
@@ -171,15 +204,16 @@ export async function togglePackage(fd: FormData) {
     .eq("id", packageId)
     .single();
   if (!existing || (existing as { coach_id: string }).coach_id !== session.userId) {
-    throw new Error("That package is not yours to change.");
+    return { ok: false, error: "That package is not yours to change." };
   }
   const { error } = await admin
     .from("lesson_packages")
     .update({ active })
     .eq("id", packageId);
-  if (error) throw new Error(error.message);
+  if (error) return { ok: false, error: error.message };
   revalidatePath("/coach/bookings");
   revalidatePath("/pupil/bookings");
+  return { ok: true };
 }
 
 /* ------------------------------------------------------------------ */
@@ -187,10 +221,13 @@ export async function togglePackage(fd: FormData) {
 /* ------------------------------------------------------------------ */
 
 /** Coach saves one weekday's 7 slots (checkboxes slot_09:00 etc.). */
-export async function saveAvailability(fd: FormData) {
+export async function saveAvailability(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
+  if (!session) return notCoach();
   const weekday = num(fd, "weekday");
-  if (weekday < 0 || weekday > 6) throw new Error("Pick a day of the week first.");
+  if (weekday < 0 || weekday > 6) {
+    return { ok: false, error: "Pick a day of the week first." };
+  }
   const admin = createAdminClient();
   for (const slot of SLOT_TIMES) {
     const on = fd.get(`slot_${slot}`) === "on";
@@ -204,20 +241,22 @@ export async function saveAvailability(fd: FormData) {
       },
       { onConflict: "coach_id,weekday,slot_time" },
     );
-    if (error) throw new Error(error.message);
+    if (error) return { ok: false, error: error.message };
   }
   revalidatePath("/coach/bookings");
   revalidatePath("/pupil/bookings");
+  return { ok: true };
 }
 
 /** Coach blocks a one-off slot (away, holiday, etc.). */
-export async function blockSlot(fd: FormData) {
+export async function blockSlot(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
+  if (!session) return notCoach();
   const date = str(fd, "lesson_date");
   const time = str(fd, "start_time");
-  if (!parseIsoDay(date)) throw new Error("Pick a date to block.");
+  if (!parseIsoDay(date)) return { ok: false, error: "Pick a date to block." };
   if (!(SLOT_TIMES as readonly string[]).includes(time)) {
-    throw new Error("Pick a valid slot time to block.");
+    return { ok: false, error: "Pick a valid slot time to block." };
   }
   const admin = createAdminClient();
   const { data: clash } = await admin
@@ -229,9 +268,10 @@ export async function blockSlot(fd: FormData) {
     .eq("status", "booked")
     .limit(1);
   if (clash?.length) {
-    throw new Error(
-      `That slot (${fmtDay(date)} at ${fmtTime(time)}) already has a lesson booked — cancel or move the lesson first.`,
-    );
+    return {
+      ok: false,
+      error: `That slot (${fmtDay(date)} at ${fmtTime(time)}) already has a lesson booked — cancel or move the lesson first.`,
+    };
   }
   const { error } = await admin.from("blocked_slots").upsert(
     {
@@ -242,14 +282,16 @@ export async function blockSlot(fd: FormData) {
     },
     { onConflict: "coach_id,lesson_date,start_time" },
   );
-  if (error) throw new Error(error.message);
+  if (error) return { ok: false, error: error.message };
   revalidatePath("/coach/bookings");
   revalidatePath("/pupil/bookings");
+  return { ok: true };
 }
 
 /** Coach unblocks a one-off blocked slot. */
-export async function unblockSlot(fd: FormData) {
+export async function unblockSlot(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
+  if (!session) return notCoach();
   const date = str(fd, "lesson_date");
   const time = str(fd, "start_time");
   const admin = createAdminClient();
@@ -259,9 +301,10 @@ export async function unblockSlot(fd: FormData) {
     .eq("coach_id", session.userId)
     .eq("lesson_date", date)
     .eq("start_time", time);
-  if (error) throw new Error(error.message);
+  if (error) return { ok: false, error: error.message };
   revalidatePath("/coach/bookings");
   revalidatePath("/pupil/bookings");
+  return { ok: true };
 }
 
 /* ------------------------------------------------------------------ */
@@ -286,36 +329,48 @@ async function usableCredit(
 
 /**
  * Book a lesson — pupil booking their own, or a coach booking for
- * one of their pupils. Uses 1 package credit. The partial unique
- * index on bookings (coach, date, time, status='booked') is the
- * final double-booking guard; the checks below give a friendly
- * error before the database has to.
+ * one of their pupils. Uses 1 package credit. Returns a result
+ * object (Stage 11): a clash, a validation failure or no credits
+ * comes back as { ok: false, error } and shows inline on the booking
+ * page instead of crashing it. The partial unique index on bookings
+ * (coach, date, time, status='booked') is the final double-booking
+ * guard; the checks below give a friendly error before the database
+ * has to.
  */
-export async function bookLesson(fd: FormData) {
+export async function bookLesson(
+  _prev: Stage3Result,
+  fd: FormData,
+): Promise<Stage3Result> {
   const session = await getSessionProfile();
-  if (!session) throw new Error("Sign in first.");
+  if (!session) return { ok: false, error: "Sign in first." };
   const pupilId =
     session.profile.role === "coach" ? str(fd, "pupil_id") : session.userId;
   const pupil = await getScopedPupil(pupilId, session);
-  if (!pupil) throw new Error("That pupil is not one of yours.");
+  if (!pupil) return { ok: false, error: "That pupil is not one of yours." };
   const coachId = pupil.coach_id;
   if (!coachId) {
-    throw new Error("Join your coach first (you need an invite code) before booking a lesson.");
+    return {
+      ok: false,
+      error: "Join your coach first (you need an invite code) before booking a lesson.",
+    };
   }
   if (session.profile.role === "coach" && coachId !== session.userId) {
-    throw new Error("That pupil is not one of yours.");
+    return { ok: false, error: "That pupil is not one of yours." };
   }
   const date = str(fd, "lesson_date");
   const time = str(fd, "start_time");
   const note = str(fd, "note");
   const day = parseIsoDay(date);
-  if (!day) throw new Error("Pick a date for the lesson.");
+  if (!day) return { ok: false, error: "Pick a date for the lesson." };
   if (!(SLOT_TIMES as readonly string[]).includes(time)) {
-    throw new Error("Pick one of the lesson slots (09:00–18:00).");
+    return { ok: false, error: "Pick one of the lesson slots (09:00–18:00)." };
   }
   const allowed = bookingDays().map((d) => d.iso);
   if (!allowed.includes(date)) {
-    throw new Error("Lessons can only be booked up to 14 days ahead. Pick a day in the next two weeks.");
+    return {
+      ok: false,
+      error: "Lessons can only be booked up to 14 days ahead. Pick a day in the next two weeks.",
+    };
   }
   const admin = createAdminClient();
   // Weekly availability: a row saying off means the slot is not offered.
@@ -327,9 +382,10 @@ export async function bookLesson(fd: FormData) {
     .eq("slot_time", time)
     .single();
   if (avail && (avail as { is_on: boolean }).is_on === false) {
-    throw new Error(
-      `Your coach does not offer the ${fmtTime(time)} slot on ${fmtDay(date)}s. Pick another slot.`,
-    );
+    return {
+      ok: false,
+      error: `Your coach does not offer the ${fmtTime(time)} slot on ${fmtDay(date)}s. Pick another slot.`,
+    };
   }
   // One-off block?
   const { data: blocked } = await admin
@@ -340,7 +396,10 @@ export async function bookLesson(fd: FormData) {
     .eq("start_time", time)
     .limit(1);
   if (blocked?.length) {
-    throw new Error(`That slot (${fmtDay(date)} at ${fmtTime(time)}) is blocked — your coach is away. Pick another slot.`);
+    return {
+      ok: false,
+      error: `That slot (${fmtDay(date)} at ${fmtTime(time)}) is blocked — your coach is away. Pick another slot.`,
+    };
   }
   // Already booked?
   const { data: clash } = await admin
@@ -352,14 +411,18 @@ export async function bookLesson(fd: FormData) {
     .eq("status", "booked")
     .limit(1);
   if (clash?.length) {
-    throw new Error(`That slot (${fmtDay(date)} at ${fmtTime(time)}) is already booked. Pick another slot.`);
+    return {
+      ok: false,
+      error: "That slot is already booked — pick another time",
+    };
   }
   // Credits: need at least 1 left on a usable (unexpired) row.
   const credit = await usableCredit(admin, pupil.id, coachId);
   if (!credit) {
-    throw new Error(
-      "No lesson credits left — buy a package first (Single Lesson £45, 5-Lesson Block £199, or Monthly Coaching £99), then book.",
-    );
+    return {
+      ok: false,
+      error: "No lesson credits left — buy a package first (Single Lesson £45, 5-Lesson Block £199, or Monthly Coaching £99), then book.",
+    };
   }
   // Spend the credit: one update, guarded so it cannot go below 0
   // or past the row's total.
@@ -370,7 +433,10 @@ export async function bookLesson(fd: FormData) {
     .lt("lessons_used", credit.lessons_total)
     .select("id");
   if (!spent?.length) {
-    throw new Error("That credit was just used by another booking. Try again.");
+    return {
+      ok: false,
+      error: "That credit was just used by another booking. Try again.",
+    };
   }
   const { data: booking, error } = await admin
     .from("bookings")
@@ -393,9 +459,16 @@ export async function bookLesson(fd: FormData) {
       .update({ lessons_used: credit.lessons_used })
       .eq("id", credit.id);
     if (error?.message?.includes("bookings_no_double_booking_idx")) {
-      throw new Error(`That slot (${fmtDay(date)} at ${fmtTime(time)}) was just booked by someone else. Pick another slot.`);
+      // Lost the race: someone else booked this slot a moment ago.
+      return {
+        ok: false,
+        error: "That slot is already booked — pick another time",
+      };
     }
-    throw new Error(error?.message ?? "Could not book that lesson. Try again.");
+    return {
+      ok: false,
+      error: error?.message ?? "Could not book that lesson. Try again.",
+    };
   }
   const bookingId = (booking as { id: number }).id;
   const who = pupilDisplay(pupil);
@@ -421,15 +494,16 @@ export async function bookLesson(fd: FormData) {
   await maybeNotifyLowCredits({ coachId, pupilId: pupil.id, pupilName: who });
   revalidatePath("/coach/bookings");
   revalidatePath("/pupil/bookings");
+  return { ok: true };
 }
 
 /**
  * Cancel a booked lesson — pupil cancelling their own, or the coach.
  * Returns the credit (lessons_used - 1, never below 0).
  */
-export async function cancelBooking(fd: FormData) {
+export async function cancelBooking(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await getSessionProfile();
-  if (!session) throw new Error("Sign in first.");
+  if (!session) return { ok: false, error: "Sign in first." };
   const bookingId = num(fd, "booking_id");
   const admin = createAdminClient();
   const { data: booking } = await admin
@@ -437,7 +511,7 @@ export async function cancelBooking(fd: FormData) {
     .select("*")
     .eq("id", bookingId)
     .single();
-  if (!booking) throw new Error("That booking was not found.");
+  if (!booking) return { ok: false, error: "That booking was not found." };
   const b = booking as {
     id: number;
     pupil_id: string;
@@ -448,15 +522,18 @@ export async function cancelBooking(fd: FormData) {
     package_credit_id: number | null;
   };
   const pupil = await getScopedPupil(b.pupil_id, session);
-  if (!pupil) throw new Error("That booking is not yours to cancel.");
+  if (!pupil) return { ok: false, error: "That booking is not yours to cancel." };
   if (b.status !== "booked") {
-    throw new Error(`That lesson is already ${b.status} — it cannot be cancelled.`);
+    return {
+      ok: false,
+      error: `That lesson is already ${b.status} — it cannot be cancelled.`,
+    };
   }
   const { error } = await admin
     .from("bookings")
     .update({ status: "cancelled" })
     .eq("id", bookingId);
-  if (error) throw new Error(error.message);
+  if (error) return { ok: false, error: error.message };
   // Refund the credit to the exact row the booking used.
   if (b.package_credit_id) {
     const { data: credit } = await admin
@@ -494,11 +571,13 @@ export async function cancelBooking(fd: FormData) {
   });
   revalidatePath("/coach/bookings");
   revalidatePath("/pupil/bookings");
+  return { ok: true };
 }
 
 /** Coach marks a booked lesson as done (completed). */
-export async function completeBooking(fd: FormData) {
+export async function completeBooking(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
+  if (!session) return notCoach();
   const bookingId = num(fd, "booking_id");
   const admin = createAdminClient();
   const { data: booking } = await admin
@@ -507,18 +586,19 @@ export async function completeBooking(fd: FormData) {
     .eq("id", bookingId)
     .single();
   if (!booking || (booking as { coach_id: string }).coach_id !== session.userId) {
-    throw new Error("That booking is not one of yours.");
+    return { ok: false, error: "That booking is not one of yours." };
   }
   if ((booking as { status: string }).status !== "booked") {
-    throw new Error("Only a booked lesson can be marked done.");
+    return { ok: false, error: "Only a booked lesson can be marked done." };
   }
   const { error } = await admin
     .from("bookings")
     .update({ status: "completed" })
     .eq("id", bookingId);
-  if (error) throw new Error(error.message);
+  if (error) return { ok: false, error: error.message };
   revalidatePath("/coach/bookings");
   revalidatePath("/pupil/bookings");
+  return { ok: true };
 }
 
 /* ------------------------------------------------------------------ */
@@ -531,22 +611,30 @@ export async function completeBooking(fd: FormData) {
  * The credits are only granted by the webhook after Stripe confirms
  * payment — buying never grants credits directly. Refuses with a
  * plain-English error when no Stripe test key is configured.
+ * The redirect still throws (Next.js requires it); validation
+ * failures return a result object instead.
  */
-export async function buyPackage(fd: FormData) {
+export async function buyPackage(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await getSessionProfile();
   if (!session || session.profile.role !== "pupil") {
-    throw new Error("Only pupils buy packages. Sign in as a pupil first.");
+    return {
+      ok: false,
+      error: "Only pupils buy packages. Sign in as a pupil first.",
+    };
   }
   const pupil = session.profile;
   if (!pupil.coach_id) {
-    throw new Error("Join your coach first (you need an invite code) before buying a package.");
+    return {
+      ok: false,
+      error: "Join your coach first (you need an invite code) before buying a package.",
+    };
   }
   const packageId = num(fd, "package_id");
   const packages = await visiblePackages(pupil.coach_id);
   const pkg = packages.find((p) => p.id === packageId);
-  if (!pkg) throw new Error("That package was not found.");
+  if (!pkg) return { ok: false, error: "That package was not found." };
   const stripe = getStripe();
-  if (!stripe) throw stripeNotConfiguredError();
+  if (!stripe) return { ok: false, error: stripeNotConfiguredError().message };
   const base = appUrl();
   const checkout = await stripe.checkout.sessions.create({
     mode: "payment",
@@ -573,7 +661,10 @@ export async function buyPackage(fd: FormData) {
     cancel_url: `${base}/pupil/bookings?purchase=cancelled`,
   });
   if (!checkout.url) {
-    throw new Error("Stripe did not return a checkout page. Try again — no payment was taken.");
+    return {
+      ok: false,
+      error: "Stripe did not return a checkout page. Try again — no payment was taken.",
+    };
   }
   redirect(checkout.url);
 }
@@ -584,21 +675,22 @@ export async function buyPackage(fd: FormData) {
  * receipt — this is the real equivalent of the prototype's demo
  * payments. Grants the package credits straight away (no Stripe).
  */
-export async function recordManualPayment(fd: FormData) {
+export async function recordManualPayment(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
+  if (!session) return notCoach();
   const pupilId = str(fd, "pupil_id");
   const pupil = await getScopedPupil(pupilId, session);
-  if (!pupil) throw new Error("That pupil is not one of yours.");
+  if (!pupil) return { ok: false, error: "That pupil is not one of yours." };
   const packageId = num(fd, "package_id");
   const packages = await visiblePackages(session.userId);
   const pkg = packages.find((p) => p.id === packageId);
-  if (!pkg) throw new Error("Pick a package for this payment.");
+  if (!pkg) return { ok: false, error: "Pick a package for this payment." };
   // Optional override (e.g. a discount) — otherwise the package price.
   const overrideRaw = str(fd, "amount_pence");
   const amountPence =
     overrideRaw === "" ? pkg.price_pence : Math.round(Number(overrideRaw));
   if (!Number.isFinite(amountPence) || amountPence < 0 || amountPence > 100000) {
-    throw new Error("Enter an amount between £0 and £1,000.");
+    return { ok: false, error: "Enter an amount between £0 and £1,000." };
   }
   const admin = createAdminClient();
   const issued = await issuePaymentWithCredits(admin, {
@@ -633,4 +725,5 @@ export async function recordManualPayment(fd: FormData) {
   });
   revalidatePath("/coach/bookings");
   revalidatePath("/pupil/bookings");
+  return { ok: true };
 }

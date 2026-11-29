@@ -1,19 +1,23 @@
 /**
  * Stage 3 — lesson-tomorrow reminders.
  *
- * GET /api/reminders?secret=... — finds every lesson booked for
- * tomorrow and queues/sends a reminder notification to the pupil
- * and to the coach (in-app + email via Resend when configured).
+ * GET /api/reminders — finds every lesson booked for tomorrow and
+ * queues/sends a reminder notification to the pupil and to the
+ * coach (in-app + email via Resend when configured).
  *
- * Guarded by REMINDER_SECRET: the request must carry it either as
- * the `secret` query param or the `x-reminder-secret` header, and
- * it must match the REMINDER_SECRET env var. Without the secret
- * set, the route refuses (503) — it never runs unguarded.
+ * Auth — either of these passes:
+ *  - REMINDER_SECRET, carried as the `secret` query param or the
+ *    `x-reminder-secret` header (for calling the URL by hand), or
+ *  - Vercel's automatic `Authorization: Bearer $CRON_SECRET`
+ *    header, sent by the daily cron in vercel.json (CRON_SECRET is
+ *    auto-provisioned by Vercel when a cron exists — there is
+ *    nothing to set, and no secret lives in any file).
+ * With neither secret set, the route refuses (503) — it never
+ * runs unguarded.
  *
- * No cron is set up in the app. To run this daily, add a free
- * Vercel Cron (Hobby plan allows daily crons) calling this URL
- * with the secret, or open the URL by hand each evening. See the
- * README Stage 3 section for the exact Vercel Cron step.
+ * Cron: vercel.json runs this daily at 07:00 UTC
+ * ("0 7 * * *"). Vercel crons run on UTC, and the Hobby plan
+ * allows daily crons, so one daily cron is within the limit.
  *
  * Idempotency: a booking only gets one reminder — the route skips
  * any booking that already has a lesson_reminder notification.
@@ -32,11 +36,12 @@ function tomorrowIso(): string {
 
 export async function GET(req: Request) {
   const secret = process.env.REMINDER_SECRET;
-  if (!secret) {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!secret && !cronSecret) {
     return NextResponse.json(
       {
         error:
-          "Reminders are not configured — set REMINDER_SECRET in Vercel env vars (see README Stage 3), then call this URL with ?secret=YOUR_SECRET.",
+          "Reminders are not configured — set REMINDER_SECRET in Vercel env vars (see README Stage 3), then call this URL with ?secret=YOUR_SECRET. (The daily Vercel cron in vercel.json authenticates with CRON_SECRET instead, auto-provisioned by Vercel.)",
       },
       { status: 503 },
     );
@@ -46,7 +51,17 @@ export async function GET(req: Request) {
     url.searchParams.get("secret") ??
     req.headers.get("x-reminder-secret") ??
     "";
-  if (provided !== secret) {
+  // Vercel's cron calls carry `Authorization: Bearer $CRON_SECRET`
+  // automatically — accept that as well as the manual secret, so
+  // the cron never needs a secret in the URL. Either secret being
+  // set is enough; an unset one simply does not match.
+  const authHeader = req.headers.get("authorization") ?? "";
+  const bearer = authHeader.startsWith("Bearer ")
+    ? authHeader.slice("Bearer ".length)
+    : "";
+  const manualOk = Boolean(secret) && provided !== "" && provided === secret;
+  const cronOk = Boolean(cronSecret) && bearer !== "" && bearer === cronSecret;
+  if (!manualOk && !cronOk) {
     return NextResponse.json({ error: "Wrong or missing reminder secret." }, { status: 401 });
   }
 

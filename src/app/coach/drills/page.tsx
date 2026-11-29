@@ -4,7 +4,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
-import { addDrill, assignDrill } from "@/app/actions-stage2";
+import { addDrill } from "@/app/actions-stage2";
+import { AssignDrillForm } from "@/app/assign-drill-form";
 import { SubmitButton } from "@/app/submit-button";
 
 /** Coach drill library — browse, add, assign to a pupil. */
@@ -45,37 +46,7 @@ export default async function CoachDrillsPage() {
       </section>
 
       {(pupils ?? []).length > 0 && (drills ?? []).length > 0 ? (
-        <form action={assignDrill} className="card space-y-3">
-          <h2 className="font-display text-xl text-masters-800">Assign a drill</h2>
-          <div>
-            <label className="label" htmlFor="assign-pupil">Pupil</label>
-            <select id="assign-pupil" name="pupil_id" className="input" required>
-              {(pupils ?? []).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.full_name ?? p.email} ({p.pupil_tier === "paid" ? "Paid" : "Free"})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor="assign-drill">Drill</label>
-            <select id="assign-drill" name="drill_id" className="input" required>
-              {(drills ?? []).map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.title}
-                  {d.is_basic ? " ★ basic" : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-          <p className="text-xs text-slate-500">
-            Free-plan pupils can only be assigned the 5 basic drills — the
-            full library is Paid (£12/month).
-          </p>
-          <SubmitButton className="btn-primary" pendingLabel="Assigning…">
-            Assign drill for this week
-          </SubmitButton>
-        </form>
+        <AssignDrillForm pupils={pupils ?? []} drills={drills ?? []} />
       ) : null}
 
       {!(drills ?? []).length ? (

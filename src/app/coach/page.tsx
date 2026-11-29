@@ -2,8 +2,9 @@ export const dynamic = "force-dynamic";
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { createInviteCode, signOut } from "@/app/actions";
+import { signOut } from "@/app/actions";
 import { SubmitButton } from "@/app/submit-button";
+import InviteCodeForm from "@/app/coach/invite-code-form";
 import { getUnreadCounts } from "@/lib/messages";
 import { PRICING } from "@/lib/pricing";
 import { GiftButtons } from "@/app/coach/gift-buttons";
@@ -52,9 +53,9 @@ export default async function CoachDashboard() {
             <p className="mt-1 text-sm text-slate-500">{profile.email}</p>
           </div>
           {profile.is_founder ? (
-            <span className="badge badge-founder">Founder · free forever</span>
+            <span className="badge badge-founder shrink-0 whitespace-nowrap">Founder · free forever</span>
           ) : (
-            <span className="badge badge-free">Beta · free</span>
+            <span className="badge badge-free shrink-0 whitespace-nowrap">Beta · free</span>
           )}
         </div>
         <form action={signOut} className="mt-4">
@@ -115,11 +116,9 @@ export default async function CoachDashboard() {
             {profile.invite_code}
           </p>
         ) : (
-          <form action={createInviteCode}>
-            <SubmitButton className="btn-primary" pendingLabel="Creating code…">
-              Create my invite code
-            </SubmitButton>
-          </form>
+          <InviteCodeForm
+            appUrl={process.env.NEXT_PUBLIC_APP_URL ?? "your-app-url"}
+          />
         )}
         <p className="text-xs text-slate-500">
           Invite link (once deployed): {process.env.NEXT_PUBLIC_APP_URL ?? "your-app-url"}/join

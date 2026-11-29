@@ -274,12 +274,19 @@ export async function recordSwing(fd: FormData) {
   revalidatePath("/coach/swings");
 }
 
-/** Coach leaves feedback on a swing — marks it reviewed and protected. */
-export async function giveFeedback(fd: FormData) {
+/** Coach leaves feedback on a swing — marks it reviewed and protected.
+ * Returns { ok: true } on success; validation failures return
+ * { ok: false, error } instead of throwing, so the form can show a
+ * plain message (the Stage 6 pattern). Only missing auth /
+ * not-your-pupil still throw. */
+export async function giveFeedback(
+  _prev: { ok: boolean; error?: string },
+  fd: FormData,
+): Promise<{ ok: boolean; error?: string }> {
   const session = await requireCoach();
   const swingId = Number(fd.get("swing_id"));
   const feedback = str(fd, "feedback");
-  if (!feedback) throw new Error("Write the feedback first.");
+  if (!feedback) return { ok: false, error: "Write the feedback first." };
   const admin = createAdminClient();
   const { data: swing } = await admin
     .from("swings")
@@ -297,26 +304,30 @@ export async function giveFeedback(fd: FormData) {
   // Stage 4: tell the pupil their feedback is ready (in-app + email
   // when Resend is configured). Best-effort — the feedback itself
   // already saved, so a notification failure must never undo it.
+  // The notification is addressed to the PUPIL (recipientRole
+  // "pupil"), so it lands in the pupil's Inbox and on the pupil
+  // dashboard badge — never in the coach's Inbox. That is by design:
+  // the coach already knows they left the feedback, so a coach
+  // inbox with no feedback_ready row is not a bug.
   try {
-    const { data: pupil } = await admin
-      .from("profiles")
-      .select("full_name, email")
-      .eq("id", swing.pupil_id)
-      .single();
-    const who = (pupil as { full_name: string | null } | null)?.full_name ?? "Your coach";
+    // Stage 11 — the body used to name the PUPIL ("<pupil> has left
+    // feedback on your swing"), which read as if the pupil had left
+    // feedback on their own swing. It is the coach leaving it.
+    const coachName = session.profile.full_name ?? "Your coach";
     await createNotification({
       coachId: swing.coach_id,
       pupilId: swing.pupil_id,
       recipientRole: "pupil",
       kind: "feedback_ready",
       title: "Feedback on your swing is ready",
-      body: `${who} has left feedback on your swing. Open Swings to read it and watch the video again.`,
+      body: `${coachName} has left feedback on your swing. Open Swings to read it and watch the video again.`,
     });
   } catch (e) {
     console.error("feedback_ready notification failed:", e instanceof Error ? e.message : e);
   }
   revalidatePath("/coach/swings");
   revalidatePath("/pupil/swings");
+  return { ok: true };
 }
 
 /**
@@ -380,7 +391,10 @@ export async function addDrill(fd: FormData) {
  * Tier gating for the rest (check-ins, Combine history) lands in
  * Stage 9; this is the same rule the Muse prototype enforces.
  */
-export async function assignDrill(fd: FormData) {
+export async function assignDrill(
+  _prev: { ok: boolean; error?: string },
+  fd: FormData,
+): Promise<{ ok: boolean; error?: string }> {
   const session = await requireCoach();
   const pupilId = str(fd, "pupil_id");
   const drillId = Number(fd.get("drill_id"));
@@ -392,11 +406,12 @@ export async function assignDrill(fd: FormData) {
     .select("id, title, is_basic")
     .eq("id", drillId)
     .single();
-  if (!drill) throw new Error("That drill was not found.");
+  if (!drill) return { ok: false, error: "That drill was not found." };
   if (pupil.pupil_tier === "free" && !drill.is_basic) {
-    throw new Error(
-      `${pupil.full_name ?? pupil.email} is on the Free plan — only the 5 basic drills can be assigned. Paid (£12/month) unlocks the full library.`,
-    );
+    return {
+      ok: false,
+      error: `${pupil.full_name ?? pupil.email} is on the Free plan — only the 5 basic drills can be assigned. Paid (£12/month) unlocks the full library.`,
+    };
   }
   const { error } = await admin.from("drill_assignments").upsert(
     {
@@ -411,7 +426,9 @@ export async function assignDrill(fd: FormData) {
   if (error) throw new Error(error.message);
   // Stage 4: tell the pupil a drill is due this week (in-app + email
   // when Resend is configured). Best-effort — the assignment already
-  // saved, so a notification failure must never undo it.
+  // saved, so a notification failure must never undo it. Addressed
+  // to the PUPIL, so it lands in the pupil's Inbox, never the
+  // coach's (see giveFeedback above).
   try {
     const coachName = session.profile.full_name ?? "Your coach";
     await createNotification({
@@ -427,6 +444,7 @@ export async function assignDrill(fd: FormData) {
   }
   revalidatePath("/coach/drills");
   revalidatePath("/pupil/drills");
+  return { ok: true };
 }
 
 /** Pupil (or their coach) ticks a drill off for the week. */
@@ -803,12 +821,25 @@ export async function saveCsvCombine(
   return { ok: true, savedDate: testDate };
 }
 
-export async function saveTargetsGoals(fd: FormData) {
+export type TargetsGoalsResult = {
+  ok: boolean;
+  error?: string;
+};
+
+/**
+ * Coach or pupil saves Targets & Goals (Stage 11 — returns a result
+ * object so the form can show a persistent SavedNote / inline error
+ * via useFormState instead of crashing on a throw).
+ */
+export async function saveTargetsGoals(
+  _prev: TargetsGoalsResult,
+  fd: FormData,
+): Promise<TargetsGoalsResult> {
   const session = await getSessionProfile();
-  if (!session) throw new Error("Sign in first.");
+  if (!session) return { ok: false, error: "Sign in first." };
   const pupilId = str(fd, "pupil_id");
   const pupil = await getScopedPupil(pupilId, session);
-  if (!pupil) throw new Error("Those goals are not yours to edit.");
+  if (!pupil) return { ok: false, error: "Those goals are not yours to edit." };
   const admin = createAdminClient();
   const { error } = await admin.from("targets_goals").upsert({
     pupil_id: pupil.id,
@@ -819,7 +850,7 @@ export async function saveTargetsGoals(fd: FormData) {
     focus: str(fd, "focus"),
     updated_at: new Date().toISOString(),
   });
-  if (error) throw new Error(error.message);
+  if (error) return { ok: false, error: error.message };
   // Stage 7: reaching the goal handicap earns the 15% goal voucher
   // (Paid pupils only, once per goal). Best effort — the goals
   // already saved, so a reward failure must never undo them.
@@ -830,4 +861,113 @@ export async function saveTargetsGoals(fd: FormData) {
   }
   revalidatePath("/coach/combine");
   revalidatePath("/pupil/combine");
+  return { ok: true };
+}
+
+/* ------------------------------------------------------------------ */
+/* Manual Combine entry for pupils (Stage 11)                        */
+/* Pupil version of addCombine (above): the pupil enters a Combine   */
+/* test by hand instead of importing it from a Trackman link or      */
+/* CSV. Same fields and validation as the coach manual form — test   */
+/* date, total score, per-yardage distances from pin, drive numbers  */
+/* and SG-style figures — scoped to the signed-in pupil and their    */
+/* linked coach, exactly like saveImportedCombine / saveCsvCombine.  */
+/* Returns a result object, never throws for validation. No tier     */
+/* check on the save itself, same as the import actions; display     */
+/* limits are handled by CombinePanel's `limited` prop.              */
+/* ------------------------------------------------------------------ */
+
+export type ManualCombineSave = {
+  ok: boolean;
+  error?: string;
+  savedDate?: string;
+};
+
+export async function saveManualCombineAsPupil(
+  _prev: ManualCombineSave,
+  fd: FormData,
+): Promise<ManualCombineSave> {
+  // 10 s for all database work in this save — see withDbTimeout.
+  const deadline = Date.now() + 10_000;
+  let session: Awaited<ReturnType<typeof getSessionProfile>>;
+  let pupil: Awaited<ReturnType<typeof getScopedPupil>>;
+  try {
+    session = await withDbTimeout(getSessionProfile(), deadline, "checking your sign-in");
+    if (!session) return { ok: false, error: "Sign in first." };
+    if (session.profile.role !== "pupil") {
+      return { ok: false, error: "Only pupils can add a Combine test by hand. Sign in as a pupil first." };
+    }
+    pupil = await withDbTimeout(
+      getScopedPupil(session.userId, session),
+      deadline,
+      "finding your pupil record",
+    );
+    if (!pupil) return { ok: false, error: "That pupil record was not found. Sign in again." };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
+  }
+  // Validation mirrors addCombine (coach manual form): the test
+  // date and the total score are required, the date must be ISO
+  // (YYYY-MM-DD) and the total score in 0–100 (same range as the
+  // link/CSV imports). Note addCombine itself rejects a total of
+  // 0 via `!totalScore`; this action follows the stated 0–100
+  // range instead, so a 0 passes here where the coach form would
+  // refuse it — a 0 total is not a realistic Combine score, but
+  // the range check is the documented rule.
+  const testDate = str(fd, "test_date");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(testDate)) {
+    return { ok: false, error: "Enter the test date." };
+  }
+  const totalScoreRaw = str(fd, "total_score");
+  const totalScore = totalScoreRaw === "" ? NaN : Number(totalScoreRaw);
+  if (!Number.isFinite(totalScore)) {
+    return { ok: false, error: "Enter the total Combine score." };
+  }
+  if (totalScore < 0 || totalScore > 100) {
+    return { ok: false, error: "The total Combine score should be between 0 and 100." };
+  }
+  // Per-yardage scores, drive numbers and SG-style figures: same
+  // fields as addCombine — a blank or non-numeric yardage is left
+  // out, the rest default to 0 (putting stays null when blank).
+  const scores: Record<string, number> = {};
+  for (const y of YARDAGES) {
+    const v = numOrNull(fd, `yard_${y}`);
+    if (v != null) scores[y] = v;
+  }
+  const coachId = pupil.coach_id;
+  if (!coachId) {
+    return { ok: false, error: "Join your coach first (you need an invite code) before saving a Combine test." };
+  }
+  try {
+    // Inside the try so a missing service-role key (or any other
+    // setup failure) comes back as a plain error, never a throw.
+    const admin = createAdminClient();
+    const insertResult = await withDbTimeout(
+      // Promise.resolve turns the Supabase query builder (a
+      // thenable, not a Promise) into a real Promise so the
+      // result type is inferred instead of unknown.
+      Promise.resolve(admin.from("combines").insert({
+        pupil_id: pupil.id,
+        coach_id: coachId,
+        test_date: testDate,
+        total_score: totalScore,
+        scores_json: scores,
+        drive_distance: num(fd, "drive_distance"),
+        drive_offline: num(fd, "drive_offline"),
+        sg_driving: num(fd, "sg_driving"),
+        sg_approach_long: num(fd, "sg_approach_long"),
+        sg_approach_short: num(fd, "sg_approach_short"),
+        sg_short_game: num(fd, "sg_short_game"),
+        sg_putting: numOrNull(fd, "sg_putting"),
+      })),
+      deadline,
+      "saving the Combine test",
+    );
+    if (insertResult.error) return { ok: false, error: insertResult.error.message };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
+  }
+  revalidatePath("/coach/combine");
+  revalidatePath("/pupil/combine");
+  return { ok: true, savedDate: testDate };
 }

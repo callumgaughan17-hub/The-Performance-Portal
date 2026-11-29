@@ -103,13 +103,18 @@ export default async function CoachSwingsPage() {
         </p>
       </div>
 
-      <form action={cleanupOldVideos} className="card flex items-center justify-between gap-3">
+      {/* Stacked (not a row): the text used to sit beside the button
+          in a flex row and overlapped it — the button's full-width
+          .btn-secondary style fights the row's shrink-0. Stacked,
+          the text wraps above a full-width button and can never
+          collide with it. */}
+      <form action={cleanupOldVideos} className="card space-y-3">
         <p className="text-sm text-slate-600">
           Tidy up videos older than 6 months. The latest swing, any swing
           with feedback and any annotated swing are always kept — only the
           video file goes, the swing and feedback stay.
         </p>
-        <SubmitButton className="btn-secondary w-auto shrink-0 px-4 py-2" pendingLabel="Tidying…">
+        <SubmitButton className="btn-secondary px-4 py-2" pendingLabel="Tidying…">
           Tidy old videos
         </SubmitButton>
       </form>

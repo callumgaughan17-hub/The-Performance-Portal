@@ -77,6 +77,15 @@ export async function createNotification(input: {
     return { id: null, emailStatus: "failed" };
   }
 
+  // Stage 11 — log every created notification so the Vercel logs
+  // prove delivery (id + kind + recipient). This is how a
+  // feedback_ready / drill_assigned row is confirmed to have
+  // reached the pupil's Inbox, which the coach's Inbox can never
+  // show (those kinds are addressed to the pupil by design).
+  console.log(
+    `notification created: id=${row.id} kind=${input.kind} recipient=${input.recipientRole}`,
+  );
+
   if (input.skipEmail || !emailTo) {
     const status = input.skipEmail ? "not_configured" : "failed";
     await admin

@@ -54,7 +54,7 @@ export default async function PupilDashboard() {
             </h1>
             <p className="mt-1 text-sm text-slate-500">{profile.email}</p>
           </div>
-          <span className={`badge ${isPaid ? "badge-paid" : "badge-free"}`}>
+          <span className={`badge shrink-0 whitespace-nowrap ${isPaid ? "badge-paid" : "badge-free"}`}>
             {isPaid ? "Paid — £12/month" : "Free"}
           </span>
         </div>

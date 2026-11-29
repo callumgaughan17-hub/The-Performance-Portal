@@ -41,6 +41,9 @@ export default function SignInPage() {
           <label className="label" htmlFor="password">Password</label>
           <input id="password" type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
         </div>
+        <div className="text-right">
+          <Link href="/forgot-password" className="text-sm font-semibold text-masters-700 underline">Forgot password?</Link>
+        </div>
         {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <button type="submit" disabled={busy} className="btn-primary">
           {busy ? (

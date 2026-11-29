@@ -164,10 +164,11 @@ player who joins), approved by the coach, with referral codes.
   notification), low credits (≤1 left — flagged to coach and pupil).
   Without Resend keys the email is recorded as `not_configured` and
   the in-app notification still works. A lesson-tomorrow reminder
-  route (`GET /api/reminders?secret=...`, guarded by
-  `REMINDER_SECRET`) finds tomorrow's booked lessons and reminds
-  pupil + coach once each — run it from a free Vercel Cron (daily)
-  or open the URL by hand; no cron is set up in the app.
+  route (`GET /api/reminders`, guarded by `REMINDER_SECRET` or
+  Vercel's automatic `CRON_SECRET`) finds tomorrow's booked lessons
+  and reminds pupil + coach once each — run daily by the cron in
+  `vercel.json` (07:00 UTC), or open the URL by hand with
+  `?secret=...`.
 
 ## What Stage 4 builds (new in this folder)
 
@@ -815,11 +816,22 @@ only inserts when no shared package with that name exists yet.
   booking/payment emails are recorded as `not_configured` and only
   the in-app notification is created.
 - **Lesson-tomorrow reminders:** pick any long random string as
-  `REMINDER_SECRET` and add it in Vercel. Then in
-  **Vercel → Project → Settings → Cron Jobs** add a daily cron
-  (Hobby plan allows daily): schedule `0 18 * * *` (18:00 UTC),
-  URL `/api/reminders?secret=YOUR_SECRET`. Or open that URL by hand
-  each evening — no cron is set up by the app.
+  `REMINDER_SECRET` and add it in Vercel (Production). The daily
+  cron is already in the app — `vercel.json` calls
+  `GET /api/reminders` every day at 07:00 UTC (`0 7 * * *`;
+  Vercel crons run on UTC, and the Hobby plan allows daily crons,
+  so this one daily cron is within the limit). Vercel sends its
+  own `Authorization: Bearer $CRON_SECRET` header with each cron
+  call, and the route accepts that — `CRON_SECRET` is
+  auto-provisioned by Vercel when a cron exists, so there is
+  nothing to set for it and no secret in the URL or in any file.
+  `REMINDER_SECRET` is still used when you call the URL by hand
+  (`/api/reminders?secret=YOUR_SECRET`), which is also how to
+  verify it: open that URL once, check the JSON
+  (`lessonsFound` / `remindersSent` / `alreadySent`), and check
+  the pupil's and coach's Inbox — and email, if Resend is set
+  up. One reminder per booking: re-running the URL skips any
+  booking that already has a lesson-reminder notification.
 
 ### 4. Push to GitHub — auto-deploy does the rest
 

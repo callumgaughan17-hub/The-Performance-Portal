@@ -11,10 +11,11 @@ import {
   saveAvailability,
   blockSlot,
   unblockSlot,
-  bookLesson,
   recordManualPayment,
 } from "@/app/actions-stage3";
 import { DayPicker, BookingLists, type BookingRow } from "@/app/booking-ui";
+import { BookLessonForm } from "@/app/book-lesson-form";
+import { ActionForm } from "@/app/action-form";
 import { SubmitButton } from "@/app/submit-button";
 import {
   SLOT_TIMES,
@@ -142,6 +143,24 @@ export default async function CoachBookingsPage(props: {
       .filter((b) => b.status === "booked" && b.lesson_date === selected)
       .map((b) => b.start_time),
   );
+  // Slot states for the booking form, precomputed here so the client
+  // form needs no booking helpers of its own.
+  const slotOptions = SLOT_TIMES.map((t) => {
+    const isBooked = bookedToday.has(t);
+    const isOff = availOff.has(`${weekday}:${t}`);
+    const isBlocked = blockedToday.has(t);
+    return {
+      time: t,
+      disabled: isBooked || isOff || isBlocked,
+      label: isBooked
+        ? "Booked"
+        : isBlocked
+          ? "Blocked"
+          : isOff
+            ? "Not offered"
+            : fmtTime(t),
+    };
+  });
   // Low credits: pupils with 1 or fewer usable credits left in total.
   const lowCreditPupils = pupils
     .map((p) => {
@@ -180,73 +199,14 @@ export default async function CoachBookingsPage(props: {
       ) : null}
 
       {pupils.length > 0 ? (
-        <form action={bookLesson} className="card space-y-4">
-          <h2 className="font-display text-xl text-masters-800">Book a lesson</h2>
-          <div>
-            <label className="label" htmlFor="book-pupil">Pupil</label>
-            <select id="book-pupil" name="pupil_id" className="input" required>
-              {pupils.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.full_name ?? p.email}
-                </option>
-              ))}
-            </select>
-          </div>
+        <BookLessonForm
+          pupils={pupils}
+          selected={selected}
+          selectedLabel={fmtDay(selected)}
+          slots={slotOptions}
+        >
           <DayPicker hrefBase="/coach/bookings" days={days} selected={selected} />
-          <input type="hidden" name="lesson_date" value={selected} />
-          <fieldset>
-            <legend className="label">
-              Slots on {fmtDay(selected)} · 60 minutes
-            </legend>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {SLOT_TIMES.map((t) => {
-                const isBooked = bookedToday.has(t);
-                const isOff = availOff.has(`${weekday}:${t}`);
-                const isBlocked = blockedToday.has(t);
-                const disabled = isBooked || isOff || isBlocked;
-                const label = isBooked
-                  ? "Booked"
-                  : isBlocked
-                    ? "Blocked"
-                    : isOff
-                      ? "Not offered"
-                      : fmtTime(t);
-                return (
-                  <label key={t} className="cursor-pointer">
-                    <input
-                      type="radio"
-                      name="start_time"
-                      value={t}
-                      disabled={disabled}
-                      required
-                      className="peer sr-only"
-                    />
-                    <span
-                      className={`flex items-center justify-center rounded-xl border px-3 py-3 text-sm font-semibold ${
-                        disabled
-                          ? "border-slate-200 bg-slate-50 text-slate-400"
-                          : "border-masters-200 bg-white text-masters-700 hover:bg-masters-50 peer-checked:border-masters-600 peer-checked:bg-masters-600 peer-checked:text-white"
-                      }`}
-                    >
-                      {label}
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
-          <div>
-            <label className="label" htmlFor="book-note">Lesson focus (optional)</label>
-            <input id="book-note" name="note" className="input" placeholder="e.g. Work on wedge distance control" />
-          </div>
-          <p className="text-xs text-slate-500">
-            Booking uses 1 of the pupil&apos;s package credits. Cancelling
-            returns the credit.
-          </p>
-          <SubmitButton className="btn-primary" pendingLabel="Booking…">
-            Book lesson — uses 1 credit
-          </SubmitButton>
-        </form>
+        </BookLessonForm>
       ) : (
         <p className="card text-sm text-slate-500">
           No pupils yet — share your invite code from the dashboard and
@@ -270,7 +230,7 @@ export default async function CoachBookingsPage(props: {
           day.
         </p>
         {WEEKDAYS.map((wd) => (
-          <form key={wd.n} action={saveAvailability} className="rounded-xl border border-slate-200 p-3">
+          <ActionForm key={wd.n} action={saveAvailability} className="rounded-xl border border-slate-200 p-3" savedMessage="Availability saved.">
             <input type="hidden" name="weekday" value={wd.n} />
             <p className="mb-2 text-sm font-semibold text-slate-900">{wd.label}</p>
             <div className="flex flex-wrap gap-2">
@@ -293,12 +253,12 @@ export default async function CoachBookingsPage(props: {
             >
               Save {wd.label}
             </SubmitButton>
-          </form>
+          </ActionForm>
         ))}
 
         <div className="rounded-xl border border-slate-200 p-3">
           <p className="mb-2 text-sm font-semibold text-slate-900">Block a one-off slot</p>
-          <form action={blockSlot} className="space-y-2">
+          <ActionForm action={blockSlot} className="space-y-2" savedMessage="Slot blocked.">
             <div className="grid grid-cols-2 gap-2">
               <select name="lesson_date" className="input" required>
                 {days.map((d) => (
@@ -315,7 +275,7 @@ export default async function CoachBookingsPage(props: {
             <SubmitButton className="btn-secondary" pendingLabel="Blocking…">
               Block this slot
             </SubmitButton>
-          </form>
+          </ActionForm>
           {blockedSlots.length > 0 ? (
             <ul className="mt-3 space-y-1">
               {blockedSlots.map((b) => (
@@ -324,7 +284,7 @@ export default async function CoachBookingsPage(props: {
                     {fmtDay(b.lesson_date)} at {fmtTime(b.start_time)}
                     {b.reason ? ` — ${b.reason}` : ""}
                   </span>
-                  <form action={unblockSlot}>
+                  <ActionForm action={unblockSlot}>
                     <input type="hidden" name="lesson_date" value={b.lesson_date} />
                     <input type="hidden" name="start_time" value={b.start_time} />
                     <SubmitButton
@@ -333,7 +293,7 @@ export default async function CoachBookingsPage(props: {
                     >
                       Unblock
                     </SubmitButton>
-                  </form>
+                  </ActionForm>
                 </li>
               ))}
             </ul>
@@ -343,7 +303,7 @@ export default async function CoachBookingsPage(props: {
 
       <section className="card space-y-4">
         <h2 className="font-display text-xl text-masters-800">Pricing &amp; packages</h2>
-        <form action={saveLessonPrice} className="space-y-2">
+        <ActionForm action={saveLessonPrice} className="space-y-2" savedMessage="Price saved.">
           <label className="label" htmlFor="single-price">Single lesson price — in pence (4500 = £45)</label>
           <div className="flex gap-2">
             <input
@@ -364,7 +324,7 @@ export default async function CoachBookingsPage(props: {
             Stored in pence (e.g. 4500 = £45). This is the price shown for
             the Single Lesson package.
           </p>
-        </form>
+        </ActionForm>
 
         <div>
           <h3 className="mb-2 text-sm font-semibold text-slate-900">Packages pupils can buy</h3>
@@ -394,7 +354,7 @@ export default async function CoachBookingsPage(props: {
                     {p.blurb ? <p className="mt-1 text-sm text-slate-600">{p.blurb}</p> : null}
                   </div>
                   {p.coach_id !== null ? (
-                    <form action={togglePackage} className="shrink-0">
+                    <ActionForm action={togglePackage} className="shrink-0">
                       <input type="hidden" name="package_id" value={p.id} />
                       <input type="hidden" name="active" value={p.active ? "" : "on"} />
                       <SubmitButton
@@ -403,7 +363,7 @@ export default async function CoachBookingsPage(props: {
                       >
                         {p.active ? "Hide" : "Show"}
                       </SubmitButton>
-                    </form>
+                    </ActionForm>
                   ) : null}
                 </li>
               ))}
@@ -411,7 +371,7 @@ export default async function CoachBookingsPage(props: {
           )}
         </div>
 
-        <form action={savePackage} className="space-y-3 rounded-xl border border-slate-200 p-3">
+        <ActionForm action={savePackage} className="space-y-3 rounded-xl border border-slate-200 p-3" savedMessage="Package added.">
           <h3 className="text-sm font-semibold text-slate-900">Add your own package</h3>
           <div>
             <label className="label" htmlFor="pkg-name">Name</label>
@@ -438,11 +398,11 @@ export default async function CoachBookingsPage(props: {
           <SubmitButton className="btn-primary" pendingLabel="Adding package…">
             Add package
           </SubmitButton>
-        </form>
+        </ActionForm>
       </section>
 
       {pupils.length > 0 && packages.length > 0 ? (
-        <form action={recordManualPayment} className="card space-y-3">
+        <ActionForm action={recordManualPayment} className="card space-y-3" savedMessage="Payment recorded — credits added.">
           <h2 className="font-display text-xl text-masters-800">Record a manual payment</h2>
           <p className="text-sm text-slate-600">
             Cash or bank transfer — recorded by you, clearly labelled
@@ -474,7 +434,7 @@ export default async function CoachBookingsPage(props: {
           <SubmitButton className="btn-primary" pendingLabel="Recording…">
             Record payment &amp; add credits
           </SubmitButton>
-        </form>
+        </ActionForm>
       ) : null}
 
       <section className="card space-y-2">

@@ -15,6 +15,8 @@ function str(fd: FormData, key: string): string {
 
 const MAX_BODY = 2000;
 
+export type SendMessageResult = { ok: boolean; error?: string };
+
 /**
  * Send a chat message in a coach–pupil thread. There is one thread
  * per coach–pupil pair: the coach picks the pupil, a pupil always
@@ -22,14 +24,23 @@ const MAX_BODY = 2000;
  * the recipient sees the unread badge on Messages; email is reserved
  * for the event reminders (lesson tomorrow, feedback ready, drill
  * due), so a chatty thread never spams anyone's inbox.
+ *
+ * Stage 11 — returns a result object instead of throwing for
+ * validation failures, so the thread can clear the composer on ok
+ * and show the error inline on failure (the Stage 6 pattern).
+ * Only missing auth / not-your-pupil still throw. Takes the
+ * useFormState (_prev, fd) shape.
  */
-export async function sendMessage(fd: FormData) {
+export async function sendMessage(
+  _prev: SendMessageResult,
+  fd: FormData,
+): Promise<SendMessageResult> {
   const session = await getSessionProfile();
   if (!session) throw new Error("Sign in first.");
   const body = str(fd, "body");
-  if (!body) throw new Error("Write a message first.");
+  if (!body) return { ok: false, error: "Write a message first." };
   if (body.length > MAX_BODY) {
-    throw new Error(`Keep messages under ${MAX_BODY} characters.`);
+    return { ok: false, error: `Keep messages under ${MAX_BODY} characters.` };
   }
   const admin = createAdminClient();
   let coachId: string;
@@ -41,15 +52,20 @@ export async function sendMessage(fd: FormData) {
     pupilId = pupil.id;
   } else {
     if (!session.profile.coach_id) {
-      throw new Error("Join your coach first (you need an invite code) before messaging.");
+      return {
+        ok: false,
+        error: "Join your coach first (you need an invite code) before messaging.",
+      };
     }
     // Stage 9 — messaging is Paid for pupils: Free pupils are
     // read-only (they can read the coach's messages, not send their
     // own). Coaches can always message a Free pupil.
     if (!canSendMessage(session.profile, "pupil")) {
-      throw new Error(
-        "Messaging is a Paid feature — on the Free plan you can read your coach's messages but not send your own. Upgrade to Paid (£12/month) to message your coach.",
-      );
+      return {
+        ok: false,
+        error:
+          "Messaging is a Paid feature — on the Free plan you can read your coach's messages but not send your own. Upgrade to Paid (£12/month) to message your coach.",
+      };
     }
     coachId = session.profile.coach_id;
     pupilId = session.userId;
@@ -66,6 +82,7 @@ export async function sendMessage(fd: FormData) {
   revalidatePath("/pupil/messages");
   revalidatePath("/coach");
   revalidatePath("/pupil");
+  return { ok: true };
 }
 
 /**

@@ -48,8 +48,9 @@ buy, manual payment); `/coach/bookings` and `/pupil/bookings`
 to buy, receipts, availability + pricing settings, low-credit flags);
 `src/app/api/stripe/webhook/route.ts` (signature-verified, idempotent
 on checkout.session.completed) and `src/app/api/reminders/route.ts`
-(lesson-tomorrow reminders, guarded by REMINDER_SECRET — no cron set
-up, Vercel Cron or manual call). `npm run typecheck` and
+(lesson-tomorrow reminders, guarded by REMINDER_SECRET — daily cron
+in vercel.json since Stage 11, 07:00 UTC, authenticated by Vercel's
+automatic CRON_SECRET; manual calls still use ?secret=). `npm run typecheck` and
 `npm run build` pass; production smoke test: `/` → 200,
 `/coach/bookings` and `/pupil/bookings` unauthenticated → 307 to
 /sign-in, webhook without keys → 503 (refuses cleanly), reminders
@@ -374,6 +375,23 @@ subscription — see `subscriptionPeriodEndUnix` in src/lib/tiers.ts.
 Real logins, pupil invite flow, video uploads, mobile check, fixing
 what breaks, go-live checklist, domain (when the user buys it).
 - Time: a day, spread across the build · Tokens: ~300,000–600,000
+
+## Stage 11 — fixes batch (items 7–8)
+
+- Item 7 (cosmetics): coach Swings storage card — "Tidy up" text
+  and button stacked so they can never overlap; "Beta · free" /
+  "Founder · free forever" pills (coach) and the plan pill (pupil)
+  now `shrink-0 whitespace-nowrap` so they stay on one line;
+  invite-code creation now returns the code via useFormState and
+  shows it immediately, no reload.
+- Item 8 (lesson-tomorrow reminder cron): `vercel.json` runs
+  `GET /api/reminders` daily at 07:00 UTC; the route accepts
+  Vercel's automatic `Authorization: Bearer $CRON_SECRET` as well
+  as the existing `?secret=` / `x-reminder-secret` checks, and
+  stays idempotent (one reminder per booking). Still user-side:
+  Resend account + `RESEND_API_KEY` / `EMAIL_FROM` /
+  `REMINDER_SECRET` in Vercel env vars (Production) — see README
+  Stage 3.
 
 ## Totals (Stage 1 + all later stages)
 

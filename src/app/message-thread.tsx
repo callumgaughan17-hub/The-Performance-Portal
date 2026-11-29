@@ -1,4 +1,8 @@
-import { sendMessage } from "@/app/actions-stage4";
+"use client";
+
+import { useEffect, useRef } from "react";
+import { useFormState } from "react-dom";
+import { sendMessage, type SendMessageResult } from "@/app/actions-stage4";
 import { SubmitButton } from "@/app/submit-button";
 import type { MessageRow } from "@/lib/messages";
 import MarkThreadRead from "@/app/mark-thread-read";
@@ -9,6 +13,10 @@ import MarkThreadRead from "@/app/mark-thread-read";
  * /pupil/messages (one thread, with their coach).
  * Stage 9 — `canSend` is false for a Free pupil: messaging is Paid,
  * so they read the thread but cannot send (the server refuses too).
+ * Stage 11 — the composer clears after a successful send, and a
+ * failed send shows the error inline (same red box as the other
+ * forms) instead of the generic "Application error" page. A failed
+ * send keeps the typed text so it can be retried.
  */
 export default function MessageThread({
   pupilId,
@@ -23,6 +31,23 @@ export default function MessageThread({
   currentRole: "coach" | "pupil";
   canSend?: boolean;
 }) {
+  const [state, formAction] = useFormState<SendMessageResult, FormData>(
+    sendMessage,
+    { ok: true },
+  );
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const lastStateRef = useRef(state);
+  useEffect(() => {
+    // A new state object means a send finished: clear the composer
+    // only on success, so a failed send keeps the text to retry.
+    if (state !== lastStateRef.current) {
+      lastStateRef.current = state;
+      if (state.ok && textareaRef.current) {
+        textareaRef.current.value = "";
+      }
+    }
+  }, [state]);
+
   return (
     <div className="space-y-4">
       <MarkThreadRead pupilId={pupilId} />
@@ -70,12 +95,13 @@ export default function MessageThread({
         </ul>
       )}
       {canSend ? (
-        <form action={sendMessage} className="card space-y-3">
+        <form action={formAction} className="card space-y-3">
           <input type="hidden" name="pupil_id" value={pupilId} />
           <label className="label" htmlFor="message-body">
             Message {otherName}
           </label>
           <textarea
+            ref={textareaRef}
             id="message-body"
             name="body"
             rows={3}
@@ -84,6 +110,11 @@ export default function MessageThread({
             className="input"
             placeholder="Type your message…"
           />
+          {!state.ok && state.error ? (
+            <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
+              {state.error}
+            </p>
+          ) : null}
           <SubmitButton className="btn-primary" pendingLabel="Sending…">
             Send message
           </SubmitButton>

@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { issueReward } from "@/lib/rewards";
 import type { ProfileRow } from "@/lib/stage2";
@@ -12,17 +13,40 @@ export async function signOut() {
   redirect("/");
 }
 
+export type InviteCodeResult = {
+  ok: boolean;
+  /** The coach's invite code when the action succeeded. */
+  code?: string;
+  /** Plain-English failure reason, shown inline on the form. */
+  error?: string;
+};
+
 /**
  * Coach creates (or re-uses) their invite code.
  * Code format: TPP-XXXXXX (6 random letters/digits).
  * Stage 1 only — no email is sent; the coach shares the code themselves.
+ *
+ * useFormState shape (prevState, formData) returning a result
+ * object, like the Stage 6/7 actions: the old version returned the
+ * code string directly and never revalidated, so a plain
+ * <form action={createInviteCode}> in the server dashboard showed
+ * the pending label, then reverted to the button with no code
+ * until a manual page reload. Now the form reads the returned
+ * code from state and shows it immediately, and the page is
+ * revalidated so the stored code shows on the next render too.
+ * Failures return { ok: false, error } instead of throwing, so a
+ * bad save shows as a plain message — never the generic
+ * "Application error" page.
  */
-export async function createInviteCode() {
+export async function createInviteCode(
+  _prevState: InviteCodeResult,
+  _formData: FormData,
+): Promise<InviteCodeResult> {
   const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) throw new Error("Sign in first.");
+  if (!user) return { ok: false, error: "Sign in first." };
 
   const { data: profile } = await supabase
     .from("profiles")
@@ -30,9 +54,11 @@ export async function createInviteCode() {
     .eq("id", user.id)
     .single();
   if (!profile || profile.role !== "coach") {
-    throw new Error("Only coaches can create an invite code.");
+    return { ok: false, error: "Only coaches can create an invite code." };
   }
-  if (profile.invite_code) return profile.invite_code;
+  if (profile.invite_code) {
+    return { ok: true, code: profile.invite_code };
+  }
 
   const code = `TPP-${Array.from({ length: 6 }, () =>
     "ABCDEFGHJKMNPQRSTUVWXYZ23456789".charAt(
@@ -46,14 +72,15 @@ export async function createInviteCode() {
     coach_id: profile.id,
     coach_name: profile.full_name ?? "",
   });
-  if (inviteError) throw new Error(inviteError.message);
+  if (inviteError) return { ok: false, error: inviteError.message };
 
   const { error: profileError } = await admin
     .from("profiles")
     .update({ invite_code: code })
     .eq("id", profile.id);
-  if (profileError) throw new Error(profileError.message);
-  return code;
+  if (profileError) return { ok: false, error: profileError.message };
+  revalidatePath("/coach");
+  return { ok: true, code };
 }
 
 /**

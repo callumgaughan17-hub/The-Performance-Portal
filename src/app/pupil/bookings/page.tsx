@@ -4,8 +4,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
-import { visiblePackages, buyPackage, bookLesson } from "@/app/actions-stage3";
+import { visiblePackages, buyPackage } from "@/app/actions-stage3";
 import { DayPicker, BookingLists, type BookingRow } from "@/app/booking-ui";
+import { BookLessonForm } from "@/app/book-lesson-form";
+import { ActionForm } from "@/app/action-form";
 import { SubmitButton } from "@/app/submit-button";
 import {
   SLOT_TIMES,
@@ -101,6 +103,24 @@ export default async function PupilBookingsPage(props: {
       .filter((b) => b.status === "booked" && b.lesson_date === selected)
       .map((b) => b.start_time),
   );
+  // Slot states for the booking form, precomputed here so the client
+  // form needs no booking helpers of its own.
+  const slotOptions = SLOT_TIMES.map((t) => {
+    const isBooked = booked.has(t);
+    const isOff = availOff.has(t);
+    const isBlocked = blocked.has(t);
+    return {
+      time: t,
+      disabled: isBooked || isOff || isBlocked,
+      label: isBooked
+        ? "Booked"
+        : isBlocked
+          ? "Blocked"
+          : isOff
+            ? "Not offered"
+            : fmtTime(t),
+    };
+  });
   // Same hardening as the queries above: a failed fetch must show
   // "No packages yet", not crash the page.
   const packages = coachId ? await visiblePackages(coachId).catch(() => []) : [];
@@ -196,78 +216,14 @@ export default async function PupilBookingsPage(props: {
             ) : null}
           </section>
 
-          <form action={bookLesson} className="card space-y-4">
-            <h2 className="font-display text-xl text-masters-800">Book a lesson</h2>
+          <BookLessonForm
+            selected={selected}
+            selectedLabel={fmtDay(selected)}
+            slots={slotOptions}
+            totalLeft={totalLeft}
+          >
             <DayPicker hrefBase="/pupil/bookings" days={days} selected={selected} />
-            <input type="hidden" name="lesson_date" value={selected} />
-            <fieldset>
-              <legend className="label">
-                Slots on {fmtDay(selected)} · 60 minutes
-              </legend>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {SLOT_TIMES.map((t) => {
-                  const isBooked = booked.has(t);
-                  const isOff = availOff.has(t);
-                  const isBlocked = blocked.has(t);
-                  const disabled = isBooked || isOff || isBlocked;
-                  const label = isBooked
-                    ? "Booked"
-                    : isBlocked
-                      ? "Blocked"
-                      : isOff
-                        ? "Not offered"
-                        : fmtTime(t);
-                  return (
-                    <label
-                      key={t}
-                      className="cursor-pointer"
-                    >
-                      <input
-                        type="radio"
-                        name="start_time"
-                        value={t}
-                        disabled={disabled}
-                        required
-                        className="peer sr-only"
-                      />
-                      <span
-                        className={`flex items-center justify-center rounded-xl border px-3 py-3 text-sm font-semibold ${
-                          disabled
-                            ? "border-slate-200 bg-slate-50 text-slate-400"
-                            : "border-masters-200 bg-white text-masters-700 hover:bg-masters-50 peer-checked:border-masters-600 peer-checked:bg-masters-600 peer-checked:text-white"
-                        }`}
-                      >
-                        {label}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-              <p className="mt-2 text-xs text-slate-500">
-                Tap a free slot to select it, then book below. Greyed-out
-                slots are already booked, blocked, or not offered that day.
-              </p>
-            </fieldset>
-            <div>
-              <label className="label" htmlFor="book-note">
-                Lesson focus (optional)
-              </label>
-              <input
-                id="book-note"
-                name="note"
-                className="input"
-                placeholder="e.g. Work on wedge distance control"
-              />
-            </div>
-            {totalLeft <= 0 ? (
-              <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                You have no lesson credits — buy a package below first.
-              </p>
-            ) : null}
-            <SubmitButton className="btn-primary" disabled={totalLeft <= 0} pendingLabel="Booking…">
-              Book lesson — uses 1 credit
-            </SubmitButton>
-          </form>
+          </BookLessonForm>
 
           <section className="card space-y-3">
             <h2 className="font-display text-xl text-masters-800">Buy a package</h2>
@@ -298,7 +254,7 @@ export default async function PupilBookingsPage(props: {
                         <p className="mt-1 text-sm text-slate-600">{p.blurb}</p>
                       ) : null}
                     </div>
-                    <form action={buyPackage} className="shrink-0">
+                    <ActionForm action={buyPackage} className="shrink-0">
                       <input type="hidden" name="package_id" value={p.id} />
                       <SubmitButton
                         className="rounded-full bg-masters-600 px-4 py-2 text-xs font-semibold text-white hover:bg-masters-700"
@@ -306,7 +262,7 @@ export default async function PupilBookingsPage(props: {
                       >
                         Buy
                       </SubmitButton>
-                    </form>
+                    </ActionForm>
                   </li>
                 ))}
               </ul>

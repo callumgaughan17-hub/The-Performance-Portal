@@ -8,7 +8,8 @@ import { YARDAGES, type CombineRow } from "@/lib/combine";
 import { CombinePanel } from "@/app/combine-panel";
 import CombineImportForm from "@/app/combine-import-form";
 import CombineCsvForm from "@/app/combine-csv-form";
-import { addCombine, saveTargetsGoals } from "@/app/actions-stage2";
+import { addCombine } from "@/app/actions-stage2";
+import { TargetsGoalsForm } from "@/app/targets-goals-form";
 import { SubmitButton } from "@/app/submit-button";
 
 /** Coach Combine — pick a pupil, see their tests, add a test, edit goals. */
@@ -168,72 +169,11 @@ export default async function CoachCombinePage({
                 </SubmitButton>
               </form>
 
-              <form action={saveTargetsGoals} className="card space-y-3">
-                <h2 className="font-display text-xl text-masters-800">
-                  Targets &amp; Goals — {pupil.full_name ?? pupil.email}
-                </h2>
-                <input type="hidden" name="pupil_id" value={pupil.id} />
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="label" htmlFor="current-hcp">Current handicap</label>
-                    <input
-                      id="current-hcp"
-                      name="current_handicap"
-                      type="number"
-                      step="0.1"
-                      className="input"
-                      defaultValue={goals?.current_handicap ?? ""}
-                      placeholder="e.g. 18"
-                    />
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="goal-hcp">Goal handicap</label>
-                    <input
-                      id="goal-hcp"
-                      name="goal_handicap"
-                      type="number"
-                      step="0.1"
-                      className="input"
-                      defaultValue={goals?.goal_handicap ?? ""}
-                      placeholder="e.g. 12"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="label" htmlFor="target-date">Target date</label>
-                  <input
-                    id="target-date"
-                    name="target_date"
-                    type="date"
-                    className="input"
-                    defaultValue={goals?.target_date ?? ""}
-                  />
-                </div>
-                <div>
-                  <label className="label" htmlFor="focus">Current focus</label>
-                  <input
-                    id="focus"
-                    name="focus"
-                    className="input"
-                    defaultValue={goals?.focus ?? ""}
-                    placeholder="e.g. Approach 60–100y — biggest leak"
-                  />
-                </div>
-                <div>
-                  <label className="label" htmlFor="potential">Potential — coach&apos;s note</label>
-                  <textarea
-                    id="potential"
-                    name="potential_note"
-                    rows={2}
-                    className="input"
-                    defaultValue={goals?.potential_note ?? ""}
-                    placeholder="What you think this pupil can reach, and why."
-                  />
-                </div>
-                <SubmitButton className="btn-primary" pendingLabel="Saving…">
-                  Save Targets &amp; Goals
-                </SubmitButton>
-              </form>
+              <TargetsGoalsForm
+                pupilId={pupil.id}
+                pupilLabel={pupil.full_name ?? pupil.email}
+                goals={goals}
+              />
             </>
           ) : null}
         </>
