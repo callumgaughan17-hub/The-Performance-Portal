@@ -100,6 +100,11 @@ export async function createNotification(input: {
     subject: `The Performance Portal — ${input.title}`,
     text: `${input.title}\n\n${input.body}\n\n— The Performance Portal`,
   });
+  if (!sent.ok) {
+    // Log the Resend error so a failed send is diagnosable from the
+    // Vercel logs (the notification row only stores the status).
+    console.error("email send failed:", sent.error ?? sent.status);
+  }
   const emailStatus = sent.ok
     ? "sent"
     : sent.status === "not_configured"
