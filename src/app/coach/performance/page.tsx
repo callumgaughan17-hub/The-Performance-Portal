@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import type { CombineRow } from "@/lib/combine";
 import type { PracticeLogRow, RoundRow } from "@/lib/practice";
+import { fetchRoundShots } from "@/lib/practice";
 import PerformanceView from "@/app/performance-view";
 import { buildPerformanceData } from "@/app/performance-data";
 import EmptyState from "@/app/empty-state";
@@ -45,6 +46,14 @@ export default async function CoachPerformancePage({
         .order("round_date", { ascending: false })
         .order("id", { ascending: false })
     : { data: [] as RoundRow[] };
+  // Round shots: [] when the round_shots table does not exist yet
+  // (schema-round-shots.sql not run) — the page still renders.
+  const shots = pupil
+    ? await fetchRoundShots(
+        supabase,
+        (rounds ?? []).map((r) => (r as RoundRow).id),
+      )
+    : [];
   const { data: logs } = pupil
     ? await supabase
         .from("practice_logs")
@@ -87,12 +96,14 @@ export default async function CoachPerformancePage({
     dashboardHref: "/coach",
     combineHref: `/coach/combine?pupil=${pupil.id}`,
     practiceHref: `/coach/practice?pupil=${pupil.id}`,
+    shotsBase: "/coach/practice/shots",
     planHref: "/coach/settings",
     handicap: goals?.current_handicap ?? null,
     goalHandicap: goals?.goal_handicap ?? null,
     limited: false,
     tests: (tests ?? []) as CombineRow[],
     rounds: (rounds ?? []) as RoundRow[],
+    shots,
     logs: (logs ?? []) as PracticeLogRow[],
   });
 

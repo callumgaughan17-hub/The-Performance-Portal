@@ -1,3 +1,6 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ShotLie } from "@/lib/strokes-gained";
+
 /**
  * Stage 6 — practice + rounds helpers (pure functions, no Supabase).
  *
@@ -26,6 +29,8 @@ export type PracticeLogRow = {
 
 export type RoundRow = {
   id: number;
+  pupil_id: string;
+  coach_id: string | null;
   round_date: string;
   course: string;
   holes: number;
@@ -144,3 +149,86 @@ export function roundAverages(rounds: RoundRow[]): RoundAverages | null {
 
 export const PRACTICE_FEELS = ["Great", "Good", "OK", "Tough"] as const;
 export type PracticeFeel = (typeof PRACTICE_FEELS)[number];
+
+/* ------------------------------------------------------------------ */
+/* Phase 2 — shot-by-shot rounds (round_shots table)                   */
+/* ------------------------------------------------------------------ */
+
+/** One row of the round_shots table, as the app reads it. */
+export type RoundShotRow = {
+  id: number;
+  round_id: number;
+  hole_number: number;
+  shot_number: number;
+  club: string;
+  start_distance_yards: number;
+  start_lie: ShotLie;
+  finish_distance_yards: number;
+  hole_par: number;
+  hole_length_yards: number | null;
+};
+
+/** Clubs offered in the shot form, in bag order. */
+export const SHOT_CLUBS = [
+  "Driver",
+  "3 Wood",
+  "Hybrid",
+  "4 Iron",
+  "5 Iron",
+  "6 Iron",
+  "7 Iron",
+  "8 Iron",
+  "9 Iron",
+  "PW",
+  "GW",
+  "SW",
+  "LW",
+  "Putter",
+] as const;
+
+/**
+ * Fetch a pupil's round shots for the given round ids, oldest hole
+ * first. Returns [] when the table does not exist yet
+ * (supabase/schema-round-shots.sql not run) or the query fails —
+ * the pages render empty states, never crash. The code push and
+ * the SQL run can happen in either order.
+ */
+export async function fetchRoundShots(
+  supabase: SupabaseClient,
+  roundIds: number[],
+): Promise<RoundShotRow[]> {
+  if (roundIds.length === 0) return [];
+  try {
+    const { data, error } = await supabase
+      .from("round_shots")
+      .select("*")
+      .in("round_id", roundIds)
+      .order("hole_number", { ascending: true })
+      .order("shot_number", { ascending: true });
+    if (error || !data) return [];
+    return data as RoundShotRow[];
+  } catch {
+    return [];
+  }
+}
+
+/** Shots of one round, grouped by hole (hole order, then shot order). */
+export function shotsByHole(shots: RoundShotRow[]): Map<number, RoundShotRow[]> {
+  const map = new Map<number, RoundShotRow[]>();
+  for (const s of shots) {
+    const list = map.get(s.hole_number) ?? [];
+    list.push(s);
+    map.set(s.hole_number, list);
+  }
+  for (const list of map.values()) {
+    list.sort((a, b) => a.shot_number - b.shot_number);
+  }
+  return new Map([...map.entries()].sort((a, b) => a[0] - b[0]));
+}
+
+/** How many shots a round has, keyed by round id (for the "Shots (n)" links). */
+export function shotCountsByRound(shots: RoundShotRow[]): Record<number, number> {
+  const counts: Record<number, number> = {};
+  for (const s of shots) counts[s.round_id] = (counts[s.round_id] ?? 0) + 1;
+  return counts;
+}

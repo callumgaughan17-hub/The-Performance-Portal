@@ -9,6 +9,7 @@ import PracticeHistory, { type PracticeLogView } from "@/app/practice-history";
 import RoundForm from "@/app/round-form";
 import RoundsPanel from "@/app/rounds-panel";
 import type { RoundRow } from "@/lib/practice";
+import { fetchRoundShots, shotCountsByRound } from "@/lib/practice";
 
 /** Pupil practice — log sessions and rounds, see streaks and averages. */
 export default async function PupilPracticePage() {
@@ -37,6 +38,12 @@ export default async function PupilPracticePage() {
     .eq("pupil_id", session.userId)
     .order("round_date", { ascending: false })
     .order("id", { ascending: false });
+  // Round shots: [] when the round_shots table does not exist yet
+  // (schema-round-shots.sql not run) — the page still renders.
+  const shots = await fetchRoundShots(
+    supabase,
+    (rounds ?? []).map((r) => (r as RoundRow).id),
+  );
 
   const uncompletedDrillIds = (assignments ?? [])
     .filter((a) => !a.completed)
@@ -93,7 +100,12 @@ export default async function PupilPracticePage() {
 
       {isPaid ? (
         <>
-          <RoundsPanel rounds={(rounds ?? []) as RoundRow[]} canDelete />
+          <RoundsPanel
+            rounds={(rounds ?? []) as RoundRow[]}
+            canDelete
+            shotCounts={shotCountsByRound(shots)}
+            shotsBase="/pupil/practice/shots"
+          />
           <RoundForm pupilId={session.userId} pupilLabel={pupilLabel} />
         </>
       ) : (

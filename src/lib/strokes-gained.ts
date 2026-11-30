@@ -38,7 +38,9 @@
  * 400-yard par 4, which is stated wherever it appears.
  *
  * Shot-by-shot rounds (off the tee / around the green) are Phase 2
- * and are NOT in this file.
+ * and live at the bottom of this file. Tee strokes gained is
+ * estimated from a par-based default hole length (par 3 = 160,
+ * par 4 = 400, par 5 = 530 yards) unless a length was typed in.
  */
 
 export type Benchmark = "scratch" | "tour";
@@ -329,4 +331,236 @@ export function averageCombineSGPerShot(history: CombineTestSG[]): number | null
 export function expectedScore(par: number, holes: number, handicap: number | null): number | null {
   if (handicap == null || !Number.isFinite(handicap)) return null;
   return holes === 9 ? par + handicap / 2 : par + handicap;
+}
+
+/* ------------------------------------------------------------------ */
+/* Phase 2 — shot-by-shot rounds                                       */
+/*                                                                     */
+/* Every shot is priced the same way as a Combine shot, with one     */
+/* difference that matters: the finish of one shot is the start of  */
+/* the next, so SG chains through a hole — shot n is priced from    */
+/* its own start to the NEXT shot's start (which carries the real   */
+/* lie), and only the hole's last shot is priced from its recorded  */
+/* finish distance (fairway assumption, like the Combine). A       */
+/* holed shot finishes at 0. Distances are in yards; putts are    */
+/* priced from yards × 3 feet, the same convention as the Combine. */
+/* ------------------------------------------------------------------ */
+
+/** A shot can also start on the green (a putt). */
+export type ShotLie = Lie | "green";
+
+/** One logged shot of a round (round_shots row, as the app reads it). */
+export type RoundShotInput = {
+  hole_number: number;
+  shot_number: number;
+  club: string;
+  start_distance_yards: number;
+  start_lie: ShotLie;
+  finish_distance_yards: number;
+  hole_par: number;
+  hole_length_yards: number | null;
+};
+
+export type SgCategory = "tee" | "approach" | "around" | "putting";
+
+/** Default hole length (yards) when none was typed in — tee SG
+ *  computed from this is an estimate, and is labelled so. */
+export function defaultHoleLength(par: number): number {
+  if (par <= 3) return 160;
+  if (par >= 5) return 530;
+  return 400;
+}
+
+/**
+ * Which SG category a shot belongs to, from where it started:
+ * on the green → putting; tee on a par 3 → approach, tee on a
+ * par 4/5 → off the tee; within 30 yards but not on the green →
+ * around the green; everything else → approach.
+ */
+export function shotCategory(shot: RoundShotInput): SgCategory {
+  if (shot.start_lie === "green") return "putting";
+  if (shot.start_lie === "tee") return shot.hole_par === 3 ? "approach" : "tee";
+  if (shot.start_distance_yards <= 30) return "around";
+  return "approach";
+}
+
+/** Expected strokes to hole out from where this shot starts. */
+export function shotStartExpected(shot: RoundShotInput, benchmark: Benchmark): number {
+  if (shot.start_lie === "green") {
+    return expectedPutts(shot.start_distance_yards * 3, benchmark);
+  }
+  return expectedStrokes(shot.start_distance_yards, shot.start_lie, benchmark);
+}
+
+/** Expected strokes to hole out from where this shot finished —
+ *  only used for a hole's last shot (earlier shots chain into the
+ *  next shot's start). Holed = 0; finish within 20 yards is on
+ *  the green; anything further is a fairway assumption. */
+function shotFinishExpected(shot: RoundShotInput, benchmark: Benchmark): number {
+  if (shot.finish_distance_yards <= 0) return 0;
+  if (shot.finish_distance_yards <= GREEN_FINISH_YARDS) {
+    return expectedPutts(shot.finish_distance_yards * 3, benchmark);
+  }
+  return expectedStrokes(shot.finish_distance_yards, "fairway", benchmark);
+}
+
+/**
+ * SG on one shot. `nextShot` is the following shot of the same
+ * hole, or null for the hole's last shot — its start is the true
+ * finish of this shot (real lie included), so chaining is exact.
+ */
+export function roundShotSG(
+  shot: RoundShotInput,
+  nextShot: RoundShotInput | null,
+  benchmark: Benchmark,
+): number {
+  const start = shotStartExpected(shot, benchmark);
+  const finish = nextShot != null ? shotStartExpected(nextShot, benchmark) : shotFinishExpected(shot, benchmark);
+  return start - finish - 1;
+}
+
+export type HoleSG = {
+  hole: number;
+  par: number;
+  /** SG for the hole (sum of its shots). */
+  sg: number;
+  shots: number;
+  /** True when the hole's last shot was holed out. */
+  holed: boolean;
+  byCategory: Record<SgCategory, number>;
+};
+
+export type RoundSG = {
+  /** Total SG for the round as played. */
+  total: number;
+  byCategory: Record<SgCategory, number>;
+  holes: HoleSG[];
+  totalShots: number;
+  holesWithShots: number;
+  holesHoled: number;
+};
+
+const EMPTY_CATEGORIES: Record<SgCategory, number> = {
+  tee: 0,
+  approach: 0,
+  around: 0,
+  putting: 0,
+};
+
+/**
+ * SG for a whole round, from its shots. Shots are grouped by hole
+ * and chained within each hole (see roundShotSG). A hole whose
+ * last shot was not holed out still counts — its SG runs to the
+ * recorded finish — but it is not "holed". Returns null when the
+ * round has no shots at all.
+ */
+export function roundSG(shots: RoundShotInput[], benchmark: Benchmark): RoundSG | null {
+  if (shots.length === 0) return null;
+  const byHole = new Map<number, RoundShotInput[]>();
+  for (const s of shots) {
+    const list = byHole.get(s.hole_number) ?? [];
+    list.push(s);
+    byHole.set(s.hole_number, list);
+  }
+  const holes: HoleSG[] = [];
+  const total: Record<SgCategory, number> = { ...EMPTY_CATEGORIES };
+  let totalShots = 0;
+  let holesHoled = 0;
+  for (const [hole, list] of [...byHole.entries()].sort((a, b) => a[0] - b[0])) {
+    const ordered = [...list].sort((a, b) => a.shot_number - b.shot_number);
+    const byCategory: Record<SgCategory, number> = { ...EMPTY_CATEGORIES };
+    let sg = 0;
+    for (let i = 0; i < ordered.length; i++) {
+      const s = ordered[i];
+      const value = roundShotSG(s, ordered[i + 1] ?? null, benchmark);
+      sg += value;
+      const cat = shotCategory(s);
+      byCategory[cat] += value;
+      total[cat] += value;
+    }
+    const holed = ordered[ordered.length - 1]?.finish_distance_yards <= 0;
+    if (holed) holesHoled += 1;
+    totalShots += ordered.length;
+    holes.push({
+      hole,
+      par: ordered[0]?.hole_par ?? 4,
+      sg,
+      shots: ordered.length,
+      holed,
+      byCategory,
+    });
+  }
+  return {
+    total: holes.reduce((s, h) => s + h.sg, 0),
+    byCategory: total,
+    holes,
+    totalShots,
+    holesWithShots: holes.length,
+    holesHoled,
+  };
+}
+
+/** Scale one round's SG to 18 holes (a 9-hole round counts half). */
+export function scaleRoundSGPer18(sg: RoundSG, holes: number): Record<SgCategory, number> & { total: number } {
+  const f = 18 / holes;
+  return {
+    total: sg.total * f,
+    tee: sg.byCategory.tee * f,
+    approach: sg.byCategory.approach * f,
+    around: sg.byCategory.around * f,
+    putting: sg.byCategory.putting * f,
+  };
+}
+
+/**
+ * Rolling per-18 SG by category across rounds with shots (newest
+ * first, up to `take` rounds — the Performance page uses the last
+ * 5). Null when no round has shots.
+ */
+export function averageRoundSGPer18(
+  rounds: Array<{ sg: RoundSG | null; holes: number }>,
+  take = 5,
+): (Record<SgCategory, number> & { total: number; rounds: number }) | null {
+  const withShots = rounds.filter(
+    (r): r is { sg: RoundSG; holes: number } => r.sg != null,
+  ).slice(0, take);
+  if (withShots.length === 0) return null;
+  const sum: Record<SgCategory, number> & { total: number } = {
+    total: 0,
+    tee: 0,
+    approach: 0,
+    around: 0,
+    putting: 0,
+  };
+  for (const r of withShots) {
+    const scaled = scaleRoundSGPer18(r.sg, r.holes);
+    sum.total += scaled.total;
+    sum.tee += scaled.tee;
+    sum.approach += scaled.approach;
+    sum.around += scaled.around;
+    sum.putting += scaled.putting;
+  }
+  const n = withShots.length;
+  return {
+    total: sum.total / n,
+    tee: sum.tee / n,
+    approach: sum.approach / n,
+    around: sum.around / n,
+    putting: sum.putting / n,
+    rounds: n,
+  };
+}
+
+/**
+ * Where the Approach number on the Performance page comes from:
+ * shot-by-shot rounds when they exist, otherwise the Combine
+ * estimate (labelled "estimated from Combine" in the UI).
+ */
+export function resolveApproachSg(
+  roundApproach: number | null,
+  combineApproach: number | null,
+): { value: number | null; source: "rounds" | "combine" | null } {
+  if (roundApproach != null) return { value: roundApproach, source: "rounds" };
+  if (combineApproach != null) return { value: combineApproach, source: "combine" };
+  return { value: null, source: null };
 }

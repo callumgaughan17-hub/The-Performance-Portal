@@ -1,7 +1,10 @@
 import {
   averageCombineSGPerShot,
+  averageRoundSGPer18,
   combineHistorySG,
   expectedScore,
+  roundSG,
+  type SgCategory,
 } from "@/lib/strokes-gained";
 import type { CombineRow } from "@/lib/combine";
 import {
@@ -11,6 +14,7 @@ import {
   sessionsThisWeek,
   type PracticeLogRow,
   type RoundRow,
+  type RoundShotRow,
 } from "@/lib/practice";
 import type { PerformanceData, PerformanceTest } from "@/app/performance-view";
 
@@ -25,12 +29,14 @@ export function buildPerformanceData(args: {
   dashboardHref: string;
   combineHref: string;
   practiceHref: string;
+  shotsBase: string;
   planHref: string;
   handicap: number | null;
   goalHandicap: number | null;
   limited: boolean;
   tests: CombineRow[];
   rounds: RoundRow[];
+  shots: RoundShotRow[];
   logs: PracticeLogRow[];
 }): PerformanceData {
   const historyScratch = combineHistorySG(args.tests, "scratch");
@@ -63,11 +69,36 @@ export function buildPerformanceData(args: {
     (a, b) => b.round_date.localeCompare(a.round_date) || b.id - a.id,
   );
 
+  // Shot-by-shot SG, per round, under both benchmarks. A round
+  // with no shots gets nulls — it still shows, just without SG.
+  const shotsByRound = new Map<number, RoundShotRow[]>();
+  for (const s of args.shots) {
+    const list = shotsByRound.get(s.round_id) ?? [];
+    list.push(s);
+    shotsByRound.set(s.round_id, list);
+  }
+  const roundSgScratch = new Map<number, ReturnType<typeof roundSG>>();
+  const roundSgTour = new Map<number, ReturnType<typeof roundSG>>();
+  for (const r of sortedRounds) {
+    const list = shotsByRound.get(r.id) ?? [];
+    roundSgScratch.set(r.id, roundSG(list, "scratch"));
+    roundSgTour.set(r.id, roundSG(list, "tour"));
+  }
+  // Rolling per-18 SG by category over the last 5 rounds with
+  // shots (newest first) — what "Where you lose shots" reads.
+  const rollingScratch = averageRoundSGPer18(
+    sortedRounds.map((r) => ({ sg: roundSgScratch.get(r.id) ?? null, holes: r.holes })),
+  );
+  const rollingTour = averageRoundSGPer18(
+    sortedRounds.map((r) => ({ sg: roundSgTour.get(r.id) ?? null, holes: r.holes })),
+  );
+
   return {
     pupilName: args.pupilName,
     dashboardHref: args.dashboardHref,
     combineHref: args.combineHref,
     practiceHref: args.practiceHref,
+    shotsBase: args.shotsBase,
     planHref: args.planHref,
     handicap: args.handicap,
     goalHandicap: args.goalHandicap,
@@ -77,9 +108,15 @@ export function buildPerformanceData(args: {
       tour: averageCombineSGPerShot(historyTour),
     },
     puttingSgPer18: roundAverages(args.rounds)?.sgPuttingPer18 ?? null,
+    roundSg: {
+      scratch: rollingScratch,
+      tour: rollingTour,
+    },
     tests,
     rounds: sortedRounds.map((r) => {
       const expected = expectedScore(r.par, r.holes, args.handicap);
+      const sgS = roundSgScratch.get(r.id) ?? null;
+      const sgT = roundSgTour.get(r.id) ?? null;
       return {
         id: r.id,
         roundDate: r.round_date,
@@ -92,6 +129,16 @@ export function buildPerformanceData(args: {
         sgPutting: r.sg_putting,
         sgPuttingPer18: r.sg_putting != null ? r.sg_putting * (18 / r.holes) : null,
         vsExpected: expected != null ? r.gross_score - expected : null,
+        shotSg: {
+          scratch: sgS?.total ?? null,
+          tour: sgT?.total ?? null,
+        },
+        shotSgByCategory: {
+          scratch: (sgS?.byCategory ?? null) as Record<SgCategory, number> | null,
+          tour: (sgT?.byCategory ?? null) as Record<SgCategory, number> | null,
+        },
+        shots: sgS?.totalShots ?? 0,
+        holesWithShots: sgS?.holesWithShots ?? 0,
       };
     }),
     practice: {

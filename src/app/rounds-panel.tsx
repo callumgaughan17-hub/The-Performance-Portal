@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { deleteRound } from "@/app/actions-stage6";
 import { SubmitButton } from "@/app/submit-button";
 import {
@@ -17,9 +18,15 @@ import {
 export default function RoundsPanel({
   rounds,
   canDelete,
+  shotCounts,
+  shotsBase,
 }: {
   rounds: RoundRow[];
   canDelete: boolean;
+  /** Shots logged per round id — drives the "Shots (n)" links. */
+  shotCounts?: Record<number, number>;
+  /** Base path of the shot-entry page, e.g. "/coach/practice/shots". */
+  shotsBase?: string;
 }) {
   const sorted = rounds
     .slice()
@@ -109,6 +116,18 @@ export default function RoundsPanel({
                     : ""}
                 </p>
                 {r.note ? <p className="mt-0.5 text-sm text-slate-700">{r.note}</p> : null}
+                {shotsBase ? (
+                  <p className="mt-1">
+                    <Link
+                      href={`${shotsBase}?round=${r.id}`}
+                      className="text-sm font-semibold text-masters-700 underline"
+                    >
+                      {(shotCounts?.[r.id] ?? 0) > 0
+                        ? `Shots (${shotCounts?.[r.id]}) — strokes gained`
+                        : "Add shots — strokes gained"}
+                    </Link>
+                  </p>
+                ) : null}
                 {canDelete ? (
                   <form
                     action={async (fd: FormData) => {

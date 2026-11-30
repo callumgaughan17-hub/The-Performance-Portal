@@ -1,0 +1,74 @@
+export const dynamic = "force-dynamic";
+
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { getSessionProfile } from "@/lib/stage2";
+import ShotEntry from "@/app/shot-entry";
+import EmptyState from "@/app/empty-state";
+import { fetchRoundShots, type RoundRow, type RoundShotRow } from "@/lib/practice";
+
+/** Pupil shot entry — add shots to one of your own rounds, hole by hole. */
+export default async function PupilRoundShotsPage({
+  searchParams,
+}: {
+  searchParams: { round?: string };
+}) {
+  const session = await getSessionProfile();
+  if (!session) redirect("/sign-in");
+  if (session.profile.role !== "pupil") redirect("/coach/practice/shots");
+
+  const roundId = Number(searchParams.round ?? "");
+  const supabase = createClient();
+
+  const { data: round } =
+    Number.isFinite(roundId) && roundId > 0
+      ? await supabase.from("rounds").select("*").eq("id", roundId).single()
+      : { data: null as RoundRow | null };
+  const r = round as RoundRow | null;
+
+  // A pupil only ever sees their own rounds (RLS enforces it too).
+  if (!r || r.pupil_id !== session.userId) {
+    return (
+      <div className="space-y-5">
+        <h1 className="font-display text-2xl font-bold text-masters-800">Round shots</h1>
+        <EmptyState title="Round not found" ctaHref="/pupil/practice" ctaLabel="Back to practice & rounds">
+          That round is not one of yours.
+        </EmptyState>
+      </div>
+    );
+  }
+
+  const isPaid = session.profile.pupil_tier === "paid";
+  const shots: RoundShotRow[] = await fetchRoundShots(supabase, [r.id]);
+
+  if (!isPaid) {
+    return (
+      <div className="space-y-5">
+        <h1 className="font-display text-2xl font-bold text-masters-800">Round shots</h1>
+        <section className="card space-y-3">
+          <p className="font-display text-xl text-masters-800">
+            Shot-by-shot rounds are a Paid feature
+          </p>
+          <p className="text-sm leading-6 text-slate-600">
+            Logging rounds — score vs par, greens, fairways, putts and
+            strokes gained — is Paid (£12/month). Your Combine score still
+            updates on Free.
+          </p>
+          <Link href="/pupil/plan" className="btn-primary">
+            See your plan — upgrade to Paid (£12/month)
+          </Link>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <ShotEntry
+      round={r}
+      shots={shots}
+      pupilId={session.userId}
+      backHref="/pupil/practice"
+    />
+  );
+}

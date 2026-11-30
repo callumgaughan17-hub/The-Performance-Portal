@@ -6,7 +6,11 @@ import SectionHeading from "@/app/section-heading";
 import EmptyState from "@/app/empty-state";
 import { fmtHcp } from "@/lib/combine";
 import { formatSg } from "@/lib/practice";
-import type { Benchmark } from "@/lib/strokes-gained";
+import {
+  resolveApproachSg,
+  type Benchmark,
+  type SgCategory,
+} from "@/lib/strokes-gained";
 
 /** One yardage band of a Combine test, SG pre-computed under both benchmarks. */
 export type PerformanceBand = {
@@ -42,6 +46,17 @@ export type PerformanceRound = {
   sgPuttingPer18: number | null;
   /** Gross score minus expected score vs handicap, or null. */
   vsExpected: number | null;
+  /** Total shot-by-shot SG for the round, or null when no shots. */
+  shotSg: { scratch: number | null; tour: number | null };
+  /** Shot-by-shot SG by category, or null when no shots. */
+  shotSgByCategory: {
+    scratch: Record<SgCategory, number> | null;
+    tour: Record<SgCategory, number> | null;
+  };
+  /** Shots logged on the round. */
+  shots: number;
+  /** Holes with at least one shot logged. */
+  holesWithShots: number;
 };
 
 export type PerformanceData = {
@@ -49,6 +64,8 @@ export type PerformanceData = {
   dashboardHref: string;
   combineHref: string;
   practiceHref: string;
+  /** Base path of the shot-entry page, e.g. "/coach/practice/shots". */
+  shotsBase: string;
   planHref: string;
   handicap: number | null;
   goalHandicap: number | null;
@@ -58,6 +75,12 @@ export type PerformanceData = {
   approachSgPerShot: { scratch: number | null; tour: number | null };
   /** Rolling SG putting per 18 holes over recent rounds. */
   puttingSgPer18: number | null;
+  /** Rolling per-18 SG by category over the last 5 rounds with
+   *  shots, or null when no round has shots yet. */
+  roundSg: {
+    scratch: (Record<SgCategory, number> & { total: number; rounds: number }) | null;
+    tour: (Record<SgCategory, number> & { total: number; rounds: number }) | null;
+  };
   /** Oldest first. */
   tests: PerformanceTest[];
   /** Newest first. */
@@ -115,27 +138,58 @@ function PaidNotice({ planHref, what }: { planHref: string; what: string }) {
  */
 export default function PerformanceView({ data }: { data: PerformanceData }) {
   const [benchmark, setBenchmark] = useState<Benchmark>("scratch");
-  const approach = data.approachSgPerShot[benchmark];
+  const roundSg = data.roundSg[benchmark];
+  // Approach comes from shot-by-shot rounds when they exist, and
+  // falls back to the Combine estimate (labelled) until they do.
+  const approach = resolveApproachSg(
+    roundSg?.approach ?? null,
+    data.approachSgPerShot[benchmark],
+  );
+  // Putting: proper shot-by-shot SG when rounds have shots, else
+  // the 32-putt benchmark comparison the rounds page already used.
+  const putting = roundSg?.putting ?? null;
+  const puttingFallback = putting == null ? data.puttingSgPer18 : null;
   const latest = data.tests[data.tests.length - 1] ?? null;
   const recentRounds = data.rounds.slice(0, 5);
 
-  // Plain-English read on the two categories we can measure — no
-  // single "biggest leak" number, because approach is per shot and
-  // putting is per round, so they are not the same unit.
+  // Plain-English read. With shot-by-shot rounds, name the single
+  // worst category; without them, fall back to the Combine and
+  // putting-benchmark read. Categories are different units only
+  // when they come from different sources — shot-by-shot rows are
+  // all per 18 holes, so they compare directly.
   const leakBits: string[] = [];
-  if (approach != null) {
-    leakBits.push(
-      approach < 0
-        ? "Approach is costing strokes in the Combine"
-        : "Approach is holding its own in the Combine",
-    );
-  }
-  if (data.puttingSgPer18 != null) {
-    leakBits.push(
-      data.puttingSgPer18 < 0
-        ? "putting is costing strokes on the course"
-        : "putting is holding its own on the course",
-    );
+  if (roundSg) {
+    const cats: Array<[string, number]> = [
+      ["Off the tee", roundSg.tee],
+      ["Approach", roundSg.approach],
+      ["Around the green", roundSg.around],
+      ["Putting", roundSg.putting],
+    ];
+    const worst = cats.reduce((a, b) => (b[1] < a[1] ? b : a));
+    const best = cats.reduce((a, b) => (b[1] > a[1] ? b : a));
+    if (worst[1] < 0) {
+      leakBits.push(`${worst[0]} is costing the most strokes on the course`);
+    } else {
+      leakBits.push("Every category is holding its own on the course");
+    }
+    if (best[1] > 0 && best[0] !== worst[0]) {
+      leakBits.push(`${best[0].toLowerCase()} is gaining the most`);
+    }
+  } else {
+    if (approach.value != null) {
+      leakBits.push(
+        approach.value < 0
+          ? "Approach is costing strokes in the Combine"
+          : "Approach is holding its own in the Combine",
+      );
+    }
+    if (puttingFallback != null) {
+      leakBits.push(
+        puttingFallback < 0
+          ? "putting is costing strokes on the course"
+          : "putting is holding its own on the course",
+      );
+    }
   }
 
   const avgVsExpected =
@@ -196,44 +250,73 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
             <ul className="space-y-2.5">
               <li className="flex items-center gap-3 text-sm">
                 <span className="w-36 shrink-0 font-medium text-slate-700">
-                  Approach <span className="font-normal text-slate-500">(Combine, per shot)</span>
+                  Off the tee{" "}
+                  <span className="font-normal text-slate-500">(rounds, per 18)</span>
                 </span>
-                {approach != null ? (
-                  <SgBar value={approach} scale={50} />
+                {roundSg?.tee != null ? (
+                  <SgBar value={roundSg.tee} scale={25} />
+                ) : (
+                  <span className="text-sm text-slate-400">Needs shot-by-shot rounds</span>
+                )}
+              </li>
+              <li className="flex items-center gap-3 text-sm">
+                <span className="w-36 shrink-0 font-medium text-slate-700">
+                  Approach{" "}
+                  <span className="font-normal text-slate-500">
+                    {approach.source === "rounds"
+                      ? "(rounds, per 18)"
+                      : "(Combine, per shot)"}
+                  </span>
+                </span>
+                {approach.value != null ? (
+                  <SgBar value={approach.value} scale={approach.source === "rounds" ? 25 : 50} />
                 ) : (
                   <span className="text-sm text-slate-400">No Combine test yet</span>
                 )}
               </li>
               <li className="flex items-center gap-3 text-sm">
                 <span className="w-36 shrink-0 font-medium text-slate-700">
-                  Putting <span className="font-normal text-slate-500">(rounds, per round)</span>
+                  Around the green{" "}
+                  <span className="font-normal text-slate-500">(rounds, per 18)</span>
                 </span>
-                {data.puttingSgPer18 != null ? (
-                  <SgBar value={data.puttingSgPer18} scale={22} />
+                {roundSg?.around != null ? (
+                  <SgBar value={roundSg.around} scale={25} />
+                ) : (
+                  <span className="text-sm text-slate-400">Needs shot-by-shot rounds</span>
+                )}
+              </li>
+              <li className="flex items-center gap-3 text-sm">
+                <span className="w-36 shrink-0 font-medium text-slate-700">
+                  Putting{" "}
+                  <span className="font-normal text-slate-500">
+                    {putting != null ? "(rounds, per 18)" : "(rounds, per round)"}
+                  </span>
+                </span>
+                {putting != null ? (
+                  <SgBar value={putting} scale={25} />
+                ) : puttingFallback != null ? (
+                  <SgBar value={puttingFallback} scale={22} />
                 ) : (
                   <span className="text-sm text-slate-400">No rounds logged yet</span>
                 )}
-              </li>
-              <li className="flex items-center gap-3 text-sm text-slate-400">
-                <span className="w-36 shrink-0 font-medium">Off the tee</span>
-                <span>Needs shot-by-shot rounds — coming next</span>
-              </li>
-              <li className="flex items-center gap-3 text-sm text-slate-400">
-                <span className="w-36 shrink-0 font-medium">Around the green</span>
-                <span>Needs shot-by-shot rounds — coming next</span>
               </li>
             </ul>
             <p className="text-sm text-slate-600">
               {leakBits.length > 0
                 ? `${leakBits.join("; ")}.`
                 : "Add a Combine test or log a round and this card fills in."}
+              {roundSg ? ` (${roundSg.rounds} round${roundSg.rounds === 1 ? "" : "s"} with shots)` : ""}
+              {approach.source === "combine" && approach.value != null
+                ? " Approach is estimated from the Combine until shot-by-shot rounds exist."
+                : ""}
             </p>
             <p className="text-xs leading-5 text-slate-500">
               Against {benchmark === "scratch" ? "a scratch golfer" : "a PGA Tour player"}.
-              Approach is the Combine average across all tests; putting is the
-              rolling average over recent rounds, scaled to 18 holes. Approach
-              is per shot and putting is per round — they are different units,
-              so read each on its own.
+              Shot-by-shot categories are the rolling average over the last
+              5 rounds with shots, scaled to 18 holes, so they compare
+              directly. Approach falls back to the Combine average (per
+              shot, estimated) until shot-by-shot rounds exist; putting
+              falls back to the 32-putt benchmark comparison.
             </p>
           </>
         )}
@@ -390,6 +473,29 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
                       ? ` · ${r.vsExpected > 0 ? "+" : ""}${r.vsExpected.toFixed(1)} vs handicap expectation`
                       : ""}
                   </p>
+                  {r.shotSg[benchmark] != null && r.shotSgByCategory[benchmark] ? (
+                    <p className="text-sm text-slate-600">
+                      Shot-by-shot SG{" "}
+                      <span className="font-semibold">
+                        {formatSg(r.shotSg[benchmark])}
+                      </span>
+                      {" · "}Tee {formatSg(r.shotSgByCategory[benchmark]!.tee)}
+                      {" · "}Approach {formatSg(r.shotSgByCategory[benchmark]!.approach)}
+                      {" · "}Around {formatSg(r.shotSgByCategory[benchmark]!.around)}
+                      {" · "}Putting {formatSg(r.shotSgByCategory[benchmark]!.putting)}
+                      {` (${r.shots} shots, ${r.holesWithShots} holes)`}
+                    </p>
+                  ) : null}
+                  <p className="mt-0.5">
+                    <Link
+                      href={`${data.shotsBase}?round=${r.id}`}
+                      className="text-sm font-semibold text-masters-700 underline"
+                    >
+                      {r.shots > 0
+                        ? `Shots (${r.shots}) — add or edit`
+                        : "Add shots — strokes gained"}
+                    </Link>
+                  </p>
                 </li>
               ))}
             </ul>
@@ -431,9 +537,11 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
         Benchmarks are Mark Broadie&apos;s expected-strokes tables — Scratch
         is the default, PGA Tour is the tougher comparison. Combine strokes
         gained is estimated from average finish distances (see the note
-        above); putting uses the 32-putt benchmark (16 for 9 holes), the
-        same as the rounds page. Off the tee and around the green need
-        shot-by-shot rounds, which is the next step.
+        above). Shot-by-shot rounds use the same tables: tee strokes gained
+        is estimated from the hole length (the par default — 160/400/530
+        yards — unless a length was typed in), and a finish within 20 yards
+        counts as on the green. Putting without shot data uses the 32-putt
+        benchmark (16 for 9 holes), the same as the rounds page.
       </p>
     </div>
   );
