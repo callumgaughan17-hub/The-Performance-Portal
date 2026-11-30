@@ -106,6 +106,15 @@ export default async function CoachPracticePage({
 
           {pupil ? (
             <>
+              <p>
+                <Link
+                  href={`/coach/performance?pupil=${pupil.id}`}
+                  className="text-sm font-semibold text-masters-700 underline"
+                >
+                  See the Performance page — strokes gained, rounds and practice in one place →
+                </Link>
+              </p>
+
               <PracticeLogForm
                 pupilId={pupil.id}
                 pupilLabel={pupil.full_name ?? pupil.email}

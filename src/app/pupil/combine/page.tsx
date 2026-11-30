@@ -51,6 +51,12 @@ export default async function PupilCombinePage() {
         </Link>
       </section>
 
+      <p>
+        <Link href="/pupil/performance" className="text-sm font-semibold text-masters-700 underline">
+          See the Performance page — strokes gained by yardage →
+        </Link>
+      </p>
+
       <CombinePanel tests={(tests ?? []) as CombineRow[]} limited={!isPaid} />
 
       <CombineImportForm pupilId={session.userId} pupilLabel="you" />

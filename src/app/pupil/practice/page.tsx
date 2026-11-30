@@ -70,6 +70,12 @@ export default async function PupilPracticePage() {
         </Link>
       </section>
 
+      <p>
+        <Link href="/pupil/performance" className="text-sm font-semibold text-masters-700 underline">
+          See the Performance page — strokes gained, rounds and practice in one place →
+        </Link>
+      </p>
+
       <PracticeLogForm
         pupilId={session.userId}
         pupilLabel={pupilLabel}

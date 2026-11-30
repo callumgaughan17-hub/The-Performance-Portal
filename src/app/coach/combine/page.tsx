@@ -90,6 +90,15 @@ export default async function CoachCombinePage({
 
           {pupil ? (
             <>
+              <p>
+                <Link
+                  href={`/coach/performance?pupil=${pupil.id}`}
+                  className="text-sm font-semibold text-masters-700 underline"
+                >
+                  See the Performance page — strokes gained by yardage →
+                </Link>
+              </p>
+
               <CombinePanel tests={(tests ?? []) as CombineRow[]} limited={false} />
 
               <CombineImportForm pupilId={pupil.id} pupilLabel={pupil.full_name ?? pupil.email} />

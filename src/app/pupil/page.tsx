@@ -146,6 +146,9 @@ export default async function PupilDashboard() {
         <a href="/pupil/combine" className="card border-sky-200 bg-sky-100 p-3 text-center text-sm font-semibold text-sky-800">
           Combine
         </a>
+        <a href="/pupil/performance" className="card border-violet-200 bg-violet-100 p-3 text-center text-sm font-semibold text-violet-800">
+          Performance
+        </a>
         <a href="/pupil/practice" className="card p-3 text-center text-sm font-semibold text-masters-700">
           Practice
         </a>

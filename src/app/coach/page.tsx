@@ -300,6 +300,9 @@ export default async function CoachDashboard() {
         <a href="/coach/combine" className="card border-sky-200 bg-sky-100 p-3 text-center text-sm font-semibold text-sky-800">
           Combine
         </a>
+        <a href="/coach/performance" className="card border-violet-200 bg-violet-100 p-3 text-center text-sm font-semibold text-violet-800">
+          Performance
+        </a>
         <a href="/coach/practice" className="card p-3 text-center text-sm font-semibold text-masters-700">
           Practice
         </a>
