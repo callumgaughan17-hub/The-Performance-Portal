@@ -41,8 +41,7 @@ export default async function Home() {
             className="h-28 w-28 rounded-full ring-2 ring-azalea-400"
           />
         </div>
-        <p className="font-display mt-4 text-5xl font-bold text-white drop-shadow">TPP</p>
-        <h1 className="mt-1 text-sm font-bold tracking-[0.22em] text-gold-bright">
+        <h1 className="mt-4 text-sm font-bold tracking-[0.22em] text-gold-bright">
           THE PERFORMANCE PORTAL
         </h1>
         <p className="mx-auto mt-3 max-w-xs text-sm leading-6 text-white/85">
