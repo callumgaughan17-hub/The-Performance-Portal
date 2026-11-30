@@ -121,6 +121,10 @@ export default function SignUpPage() {
             "Create account"
           )}
         </button>
+        <p className="text-center text-xs text-slate-500">
+          By signing up you agree to our{" "}
+          <Link href="/privacy" className="font-semibold text-masters-700 underline">Privacy notice</Link>.
+        </p>
       </form>
 
       <p className="text-center text-sm text-slate-500">
