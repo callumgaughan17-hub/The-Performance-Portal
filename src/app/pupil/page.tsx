@@ -8,6 +8,7 @@ import { SubmitButton } from "@/app/submit-button";
 import { getUnreadCounts } from "@/lib/messages";
 import { PRICING } from "@/lib/pricing";
 import { getPlanView } from "@/app/actions-stage9";
+import { fmtDay } from "@/lib/booking";
 
 export default async function PupilDashboard() {
   let supabase;
@@ -43,6 +44,22 @@ export default async function PupilDashboard() {
 
   const counts = await getUnreadCounts(supabase, user.id, "pupil");
   const plan = await getPlanView();
+
+  // Display-only status for the plan pills: latest Combine and this
+  // week's drill progress. Reads only, no writes.
+  const { data: latestCombine } = await supabase
+    .from("combines")
+    .select("total_score, test_date")
+    .eq("pupil_id", user.id)
+    .order("test_date", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { data: assignments } = await supabase
+    .from("drill_assignments")
+    .select("completed")
+    .eq("pupil_id", user.id);
+  const drillRows = assignments ?? [];
+  const drillsDone = drillRows.filter((a) => a.completed).length;
 
   return (
     <div className="space-y-5">
@@ -106,7 +123,7 @@ export default async function PupilDashboard() {
       </nav>
 
       <section className="card space-y-3">
-        <h2 className="font-semibold text-masters-800">Your coach</h2>
+        <h2 className="font-display text-xl text-masters-800">Your coach</h2>
         {coach ? (
           <p className="text-sm text-slate-600">
             <strong>{coach.full_name ?? coach.email}</strong>
@@ -125,7 +142,7 @@ export default async function PupilDashboard() {
       </section>
 
       <section className="card space-y-3">
-        <h2 className="font-semibold text-masters-800">Your plan</h2>
+        <h2 className="font-display text-xl text-masters-800">Your plan</h2>
         <p className="text-sm text-slate-600">
           {isPaid
             ? plan?.gifted
@@ -133,7 +150,30 @@ export default async function PupilDashboard() {
               : `Paid — ${PRICING.pupil.paid.priceMonthlyPence / 100}/month. 3 video check-ins between each lesson (${plan ? `${plan.checkinsUsed} of ${plan.checkinLimit} used since your last booked lesson` : "check-ins reset after each lesson"}), full drills, full Combine history, messaging, practice and Rewards.`
             : `Free — lesson swings only, 5 basic drills, latest Combine score only. Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month) unlocks 3 video check-ins between lessons, the full drill library, full Combine history, messaging, practice streaks and rounds, video tools and full Rewards.`}
         </p>
-        <Link href="/pupil/plan" className="btn-primary">
+        <div className="flex flex-wrap gap-2">
+          {latestCombine ? (
+            <span className="pill bg-green-100 text-green-800">
+              Combine {latestCombine.total_score} · {fmtDay(latestCombine.test_date)}
+            </span>
+          ) : (
+            <span className="pill bg-slate-100 text-slate-500">No Combine yet</span>
+          )}
+          {drillRows.length > 0 ? (
+            drillsDone === drillRows.length ? (
+              <span className="pill bg-green-100 text-green-800">✓ All drills done this week</span>
+            ) : (
+              <span className="pill bg-sky-100 text-sky-800">
+                Drills {drillsDone} of {drillRows.length} this week
+              </span>
+            )
+          ) : null}
+          {isPaid && plan ? (
+            <span className="pill bg-masters-50 text-slate-500">
+              Video check-ins {plan.checkinsUsed} of {plan.checkinLimit} used
+            </span>
+          ) : null}
+        </div>
+        <Link href="/pupil/plan" className="btn-gold w-full">
           {isPaid ? "Manage your plan" : `See your plan — upgrade to Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month)`}
         </Link>
       </section>

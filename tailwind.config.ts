@@ -28,7 +28,11 @@ const config: Config = {
           700: "#b84f70",
           800: "#8f3a56", // dark azalea — for readable text on pale pink
         },
-        gold: "#c9a227",
+        gold: {
+          DEFAULT: "#c9a227",
+          bright: "#f2c94c", // prototype gold-bright — hero caps, gold buttons
+          soft: "#fef3c7", // prototype gold-soft — Paid / waiting pills
+        },
       },
       fontFamily: {
         sans: ["ui-sans-system", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],

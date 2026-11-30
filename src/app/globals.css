@@ -39,9 +39,28 @@ body {
     @apply bg-slate-100 text-slate-700;
   }
   .badge-paid {
-    @apply bg-azalea-100 text-azalea-800;
+    @apply bg-amber-100 text-amber-800;
   }
   .badge-founder {
     @apply bg-masters-600 text-white;
+  }
+  /* Prototype look — deep green gradient hero (gold glow top-right,
+     teal glow bottom-left) and the gold call-to-action button. */
+  .hero-panel {
+    background:
+      radial-gradient(520px 240px at 95% -40px, rgba(242, 201, 76, 0.45), transparent 60%),
+      radial-gradient(420px 260px at -10% 110%, rgba(45, 212, 191, 0.35), transparent 60%),
+      linear-gradient(135deg, #0c3b2e 0%, #065f46 55%, #0d9488 130%);
+    box-shadow: 0 14px 30px rgba(6, 78, 59, 0.28);
+  }
+  .btn-gold {
+    @apply inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-bold text-[#1c1917];
+    background: linear-gradient(135deg, #f2c94c, #d97706);
+    box-shadow: 0 6px 16px rgba(217, 119, 6, 0.35);
+  }
+  /* Prototype status pills — colour is the meaning, so each status
+     keeps its own colour everywhere it appears. */
+  .pill {
+    @apply inline-flex items-center rounded-full px-2 py-1 text-xs font-bold;
   }
 }

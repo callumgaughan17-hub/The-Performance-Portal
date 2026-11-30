@@ -31,22 +31,31 @@ export default async function Home() {
 
   return (
     <div className="space-y-5">
-      <section className="card">
-        <Image
-          src="/tpp-logo.png"
-          alt="The Performance Portal logo"
-          width={96}
-          height={96}
-          className="h-24 w-24 rounded-full ring-2 ring-azalea-400"
-        />
-        <h1 className="mt-3 font-display text-3xl font-bold leading-tight text-masters-800">
-          The <em className="text-azalea-800">Performance</em> Portal
+      <section className="hero-panel overflow-hidden rounded-2xl px-5 py-8 text-center">
+        <div className="flex justify-center">
+          <Image
+            src="/tpp-logo.png"
+            alt="The Performance Portal logo"
+            width={112}
+            height={112}
+            className="h-28 w-28 rounded-full ring-2 ring-azalea-400"
+          />
+        </div>
+        <p className="font-display mt-4 text-5xl font-bold text-white drop-shadow">TPP</p>
+        <h1 className="mt-1 text-sm font-bold tracking-[0.22em] text-gold-bright">
+          THE PERFORMANCE PORTAL
         </h1>
-        <p className="mt-2 text-sm text-slate-600">
-          The coach–pupil hub: swing video, drills, Trackman Combine,
-          Targets &amp; Goals, booking, messaging and Rewards.
+        <p className="mx-auto mt-3 max-w-xs text-sm leading-6 text-white/85">
+          The hub for coach and pupil — swings, feedback, drills, Trackman
+          Combine and goals, in one place.
         </p>
-        <p className="mt-3 inline-flex rounded-full bg-azalea-100 px-3 py-1 text-xs font-semibold text-azalea-800">
+        <div className="mt-5 flex flex-wrap justify-center gap-2 text-xs font-bold">
+          <span className="rounded-full bg-white/15 px-3 py-1.5 text-white ring-1 ring-white/30">▶ Swings</span>
+          <span className="rounded-full bg-gold-bright px-3 py-1.5 text-[#1c1917]">✓ Drills</span>
+          <span className="rounded-full bg-sky-400 px-3 py-1.5 text-white">◎ Combine</span>
+          <span className="rounded-full bg-emerald-400 px-3 py-1.5 text-[#052e16]">★ Goals</span>
+        </div>
+        <p className="mt-5 inline-flex rounded-full bg-azalea-100 px-3 py-1 text-xs font-semibold text-azalea-800">
           Paid plan £12/month · Stripe test mode only — no real money moves
         </p>
       </section>
