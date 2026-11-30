@@ -30,6 +30,7 @@ import { SubmitButton } from "@/app/submit-button";
 import SectionHeading from "@/app/section-heading";
 import EmptyState from "@/app/empty-state";
 import InviteCodeForm from "@/app/coach/invite-code-form";
+import { publicAppUrl, inviteLink } from "@/lib/appUrl";
 import { PRICING } from "@/lib/pricing";
 import {
   SLOT_TIMES,
@@ -601,13 +602,13 @@ export default async function CoachSettingsPage() {
             {profile.invite_code}
           </p>
         ) : (
-          <InviteCodeForm
-            appUrl={process.env.NEXT_PUBLIC_APP_URL ?? "your-app-url"}
-          />
+          <InviteCodeForm appUrl={publicAppUrl()} />
         )}
-        <p className="text-xs text-slate-500">
-          Invite link (once deployed): {process.env.NEXT_PUBLIC_APP_URL ?? "your-app-url"}/join
-          {profile.invite_code ? `?code=${profile.invite_code}` : ""}
+        <p className="break-all text-xs text-slate-500">
+          Invite link:{" "}
+          {profile.invite_code
+            ? inviteLink(profile.invite_code)
+            : "Create your invite code to see the link."}
         </p>
       </section>
 

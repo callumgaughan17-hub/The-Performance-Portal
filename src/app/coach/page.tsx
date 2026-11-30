@@ -8,19 +8,16 @@ import { signOut } from "@/app/actions";
 import { SubmitButton } from "@/app/submit-button";
 import InviteCodeForm from "@/app/coach/invite-code-form";
 import { getUnreadCounts } from "@/lib/messages";
-import { PRICING } from "@/lib/pricing";
 import { GiftButtons } from "@/app/coach/gift-buttons";
-import { fmtDay, creditUsable, isoDay as bookingIsoDay } from "@/lib/booking";
-import { practiceStreak, isoDay as practiceIsoDay } from "@/lib/practice";
+import { fmtDay, isoDay as bookingIsoDay } from "@/lib/booking";
 import { fmtHcp } from "@/lib/combine";
+import { publicAppUrl, inviteLink } from "@/lib/appUrl";
 import SectionHeading from "@/app/section-heading";
 import EmptyState from "@/app/empty-state";
 
 /** Slim row shapes for the dashboard's batched status reads. */
-type CombineLite = { pupil_id: string; total_score: number; test_date: string };
 type AwaitingLite = { pupil_id: string };
 type BookingLite = { pupil_id: string; lesson_date: string; start_time: string; note: string };
-type LogLite = { id: number; pupil_id: string; log_date: string };
 type GoalsLite = { pupil_id: string; current_handicap: number | null; goal_handicap: number | null; focus: string };
 type CreditLite = { pupil_id: string; package_name: string; lessons_total: number; lessons_used: number; expires_at: string | null };
 
@@ -30,14 +27,6 @@ function initialsOf(p: { full_name: string | null; email: string }): string {
   const first = parts[0]?.[0] ?? "?";
   const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
   return (first + last).toUpperCase();
-}
-
-/** "2026-02-28T…" -> "28 Feb 2027" (en-GB). */
-function fmtExpiry(s: string | null | undefined): string {
-  if (!s) return "";
-  const d = new Date(s);
-  if (Number.isNaN(d.getTime())) return s;
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
 export default async function CoachDashboard() {
@@ -84,21 +73,14 @@ export default async function CoachDashboard() {
   const tomorrowDate = new Date();
   tomorrowDate.setDate(tomorrowDate.getDate() + 1);
   const tomorrowStr = bookingIsoDay(tomorrowDate);
-  const [combinesData, awaitingData, bookingsData, logsData, goalsData, creditsData, pendingRewardsCount]: [
-    CombineLite[],
+  const [awaitingData, bookingsData, goalsData, creditsData, pendingRewardsCount]: [
     AwaitingLite[],
     BookingLite[],
-    LogLite[],
     GoalsLite[],
     CreditLite[],
     number,
   ] = pupilIds.length
     ? await Promise.all([
-        supabase
-          .from("combines")
-          .select("pupil_id, total_score, test_date")
-          .in("pupil_id", pupilIds)
-          .order("test_date", { ascending: false }),
         supabase.from("swings").select("pupil_id").eq("coach_id", user.id).eq("status", "awaiting"),
         supabase
           .from("bookings")
@@ -108,11 +90,6 @@ export default async function CoachDashboard() {
           .gte("lesson_date", todayStr)
           .order("lesson_date", { ascending: true })
           .order("start_time", { ascending: true }),
-        supabase
-          .from("practice_logs")
-          .select("id, pupil_id, log_date")
-          .in("pupil_id", pupilIds)
-          .gte("log_date", practiceIsoDay(-30)),
         supabase
           .from("targets_goals")
           .select("pupil_id, current_handicap, goal_handicap, focus")
@@ -127,37 +104,27 @@ export default async function CoachDashboard() {
           .select("id", { count: "exact", head: true })
           .eq("coach_id", user.id)
           .eq("status", "pending"),
-      ]).then(([a, b, c, d, e, f, g]) => [
-        (a.data ?? []) as CombineLite[],
-        (b.data ?? []) as AwaitingLite[],
-        (c.data ?? []) as BookingLite[],
-        (d.data ?? []) as LogLite[],
-        (e.data ?? []) as GoalsLite[],
-        (f.data ?? []) as CreditLite[],
-        (g.count ?? 0) as number,
+      ]).then(([a, b, c, d, e]) => [
+        (a.data ?? []) as AwaitingLite[],
+        (b.data ?? []) as BookingLite[],
+        (c.data ?? []) as GoalsLite[],
+        (d.data ?? []) as CreditLite[],
+        (e.count ?? 0) as number,
       ])
-    : [[], [], [], [], [], [], 0];
+    : [[], [], [], [], 0];
 
-  const latestCombine = new Map<string, CombineLite>();
-  for (const c of combinesData) if (!latestCombine.has(c.pupil_id)) latestCombine.set(c.pupil_id, c);
   const waitingByPupil = new Map<string, number>();
   for (const s of awaitingData) waitingByPupil.set(s.pupil_id, (waitingByPupil.get(s.pupil_id) ?? 0) + 1);
   const totalWaiting = awaitingData.length;
   const nextLesson = new Map<string, BookingLite>();
   for (const b of bookingsData) if (!nextLesson.has(b.pupil_id)) nextLesson.set(b.pupil_id, b);
   const tomorrowLessons = bookingsData.filter((b) => b.lesson_date === tomorrowStr);
-  const logsByPupil = new Map<string, LogLite[]>();
-  for (const l of logsData) {
-    const arr = logsByPupil.get(l.pupil_id) ?? [];
-    arr.push(l);
-    logsByPupil.set(l.pupil_id, arr);
-  }
   const goalsByPupil = new Map(goalsData.map((g) => [g.pupil_id, g]));
-  const creditByPupil = new Map<string, CreditLite>();
+  // Package name only — Combine, practice and credit detail moved to
+  // the pupil detail page (/coach/pupil/[id]).
   const packageByPupil = new Map<string, string>();
   for (const cr of creditsData) {
     if (!packageByPupil.has(cr.pupil_id)) packageByPupil.set(cr.pupil_id, cr.package_name);
-    if (!creditByPupil.has(cr.pupil_id) && creditUsable(cr)) creditByPupil.set(cr.pupil_id, cr);
   }
   const needsAttention =
     tomorrowLessons.length > 0 || pendingRewardsCount > 0 || counts.unreadNotifications > 0;
@@ -167,11 +134,11 @@ export default async function CoachDashboard() {
   weekEndDate.setDate(weekEndDate.getDate() + 7);
   const weekEndStr = bookingIsoDay(weekEndDate);
   const lessonsThisWeek = bookingsData.filter((b) => b.lesson_date <= weekEndStr).length;
+  // "Swings waiting" lives in the inbox hero above — no need to repeat it.
   const glanceStats = [
     { label: "Pupils", value: pupils?.length ?? 0 },
-    { label: "Swings waiting", value: totalWaiting },
-    { label: "Lessons this week", value: lessonsThisWeek },
-    { label: "Lessons tomorrow", value: tomorrowLessons.length },
+    { label: "Lessons", value: lessonsThisWeek },
+    { label: "Tomorrow", value: tomorrowLessons.length },
   ];
 
   return (
@@ -190,8 +157,11 @@ export default async function CoachDashboard() {
             <span className="badge badge-free shrink-0 whitespace-nowrap">Beta · free</span>
           )}
         </div>
-        <form action={signOut} className="mt-4">
-          <SubmitButton className="btn-secondary" pendingLabel="Signing out…">
+        <form action={signOut} className="mt-3">
+          <SubmitButton
+            className="text-sm font-semibold text-slate-500 underline underline-offset-2 hover:text-masters-700"
+            pendingLabel="Signing out…"
+          >
             Sign out
           </SubmitButton>
         </form>
@@ -201,14 +171,20 @@ export default async function CoachDashboard() {
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-sm font-bold tracking-wide text-gold-bright">COACH INBOX</p>
-            <p className="font-display mt-1 text-6xl leading-none text-white drop-shadow">{totalWaiting}</p>
-            <p className="mt-2 text-sm leading-6 text-white/85">
-              {totalWaiting === 0
-                ? "No swings waiting for your feedback."
-                : totalWaiting === 1
-                  ? "swing is waiting for your feedback."
-                  : "swings are waiting for your feedback."}
-            </p>
+            {totalWaiting === 0 ? (
+              <p className="mt-2 text-sm font-semibold leading-6 text-white">
+                You&apos;re all caught up — no swings waiting.
+              </p>
+            ) : (
+              <>
+                <p className="font-display mt-1 text-6xl leading-none text-white drop-shadow">{totalWaiting}</p>
+                <p className="mt-2 text-sm leading-6 text-white/85">
+                  {totalWaiting === 1
+                    ? "swing is waiting for your feedback."
+                    : "swings are waiting for your feedback."}
+                </p>
+              </>
+            )}
           </div>
           <Image
             src="/tpp-logo.png"
@@ -225,7 +201,7 @@ export default async function CoachDashboard() {
         ) : null}
       </section>
 
-      <section aria-label="This week at a glance" className="grid grid-cols-4 gap-2">
+      <section aria-label="This week at a glance" className="grid grid-cols-3 gap-2">
         {glanceStats.map((s) => (
           <div key={s.label} className="card p-3 text-center">
             <p className="font-display text-2xl font-bold leading-8 text-masters-800">{s.value}</p>
@@ -252,7 +228,7 @@ export default async function CoachDashboard() {
             ))}
             {counts.unreadNotifications > 0 ? (
               <Link href="/coach/inbox" className="block rounded-2xl border border-gold bg-white p-3.5 text-sm leading-6 text-slate-800">
-                ✉ <span className="font-semibold">{counts.unreadNotifications} unread</span> in your inbox — bookings, payments and pupil messages →
+                ✉ <span className="font-semibold">{counts.unreadNotifications} unread in your inbox</span> →
               </Link>
             ) : null}
           </div>
@@ -313,13 +289,13 @@ export default async function CoachDashboard() {
             {profile.invite_code}
           </p>
         ) : (
-          <InviteCodeForm
-            appUrl={process.env.NEXT_PUBLIC_APP_URL ?? "your-app-url"}
-          />
+          <InviteCodeForm appUrl={publicAppUrl()} />
         )}
-        <p className="text-xs text-slate-500">
-          Invite link (once deployed): {process.env.NEXT_PUBLIC_APP_URL ?? "your-app-url"}/join
-          {profile.invite_code ? `?code=${profile.invite_code}` : ""}
+        <p className="break-all text-xs text-slate-500">
+          Invite link:{" "}
+          {profile.invite_code
+            ? inviteLink(profile.invite_code)
+            : "Create your invite code to see the link."}
         </p>
       </section>
 
@@ -338,15 +314,20 @@ export default async function CoachDashboard() {
             {pupils.map((p) => {
               const gifted = (p as { paid_gifted?: boolean | null }).paid_gifted === true;
               const paid = p.pupil_tier === "paid";
-              const combine = latestCombine.get(p.id);
               const waiting = waitingByPupil.get(p.id) ?? 0;
               const next = nextLesson.get(p.id);
-              const pLogs = logsByPupil.get(p.id) ?? [];
-              const streak = practiceStreak(pLogs);
-              const practisedThisWeek = pLogs.some((l) => l.log_date >= practiceIsoDay(-6));
               const goals = goalsByPupil.get(p.id);
-              const credit = creditByPupil.get(p.id);
               const packageName = packageByPupil.get(p.id);
+              // Sub-line: handicap range when set, then the package —
+              // no stray "—" separator when there is no handicap.
+              const subLine = [
+                goals && goals.current_handicap != null && goals.goal_handicap != null
+                  ? `${fmtHcp(goals.current_handicap)} → ${fmtHcp(goals.goal_handicap)}`
+                  : null,
+                packageName ?? "No package",
+              ]
+                .filter((s): s is string => s !== null)
+                .join(" · ");
               return (
                 <div key={p.id} className="card">
                   <div className="flex items-center gap-3">
@@ -355,26 +336,19 @@ export default async function CoachDashboard() {
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-slate-900">{p.full_name ?? p.email}</p>
-                      <p className="text-xs text-slate-500">
-                        {goals && goals.current_handicap != null && goals.goal_handicap != null
-                          ? `${fmtHcp(goals.current_handicap)} → ${fmtHcp(goals.goal_handicap)}`
-                          : "—"}{" "}
-                        · {packageName ?? "No package"}
-                      </p>
+                      <p className="text-xs text-slate-500">{subLine}</p>
                     </div>
                   </div>
                   {goals?.focus ? (
                     <p className="mt-3 text-sm leading-6 text-slate-600">{goals.focus}</p>
                   ) : null}
+                  {/* At most three pills — tier, swings waiting, next
+                      lesson. Combine, practice and credits live on the
+                      pupil detail page (/coach/pupil/[id]). */}
                   <div className="mt-2 flex flex-wrap gap-2">
                     <span className={`pill ${paid ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
                       ★ {paid ? (gifted ? "Paid · gifted" : "Paid") : "Free"}
                     </span>
-                    {combine ? (
-                      <span className="pill bg-green-100 text-green-800">Combine {combine.total_score}</span>
-                    ) : (
-                      <span className="pill bg-slate-100 text-slate-500">No Combine yet</span>
-                    )}
                     {waiting > 0 ? (
                       <span className="pill bg-amber-100 text-amber-800">
                         {waiting} swing{waiting > 1 ? "s" : ""} waiting
@@ -385,19 +359,10 @@ export default async function CoachDashboard() {
                         Next: {fmtDay(next.lesson_date)}, {next.start_time}
                       </span>
                     ) : null}
-                    {streak > 1 ? (
-                      <span className="pill bg-amber-100 text-amber-800">🔥 {streak}-day practice streak</span>
-                    ) : practisedThisWeek ? (
-                      <span className="pill bg-green-100 text-green-800">Practised this week</span>
-                    ) : (
-                      <span className="pill bg-red-100 text-red-800">No practice this week</span>
-                    )}
-                    {credit?.expires_at ? (
-                      <span className="pill bg-masters-50 text-slate-500">
-                        Credits run out {fmtExpiry(credit.expires_at)}
-                      </span>
-                    ) : null}
                   </div>
+                  <Link href={`/coach/pupil/${p.id}`} className="mt-3 inline-block text-sm font-semibold text-masters-700 underline">
+                    View profile →
+                  </Link>
                   <div className="mt-3">
                     <GiftButtons
                       pupilId={p.id}
@@ -413,50 +378,6 @@ export default async function CoachDashboard() {
         )}
       </div>
 
-      <section className="card">
-        <SectionHeading>Stage 9 — what&apos;s here, what&apos;s next</SectionHeading>
-        <p className="mt-1 text-sm text-slate-600">
-          Stage 9 is live: pupil tiers go live — Paid is £12/month,
-          paid by the pupil through Stripe (test mode only, so no real
-          money moves), with 3 video check-ins between lessons, the
-          full drill library, full Combine history, messaging,
-          practice streaks and rounds, video tools and full Rewards.
-          You can also gift Paid free to a pupil from the list above
-          (take it back any time). Stage 8 stays: the Most Improved
-          leaderboard — one board per coach, ranked only by how much
-          each pupil improved their Combine score in a calendar month,
-          never by the highest score. At the end of a month you confirm
-          the winner — the most improved pupil on the Paid plan — and
-          they get a 10% off next-package voucher in Rewards (pending
-          for you to approve). Free pupils can top the board but the
-          voucher goes to the most improved Paid pupil. Stage 7 stays:
-          Rewards — goal discounts (15% off when a pupil reaches
-          their goal handicap), a free coffee when a pupil ticks
-          off every drill set for the week, and referral rewards (10%
-          off when a referred player joins). Vouchers land as pending
-          for you to approve in Rewards, then you mark them used when
-          the pupil redeems the code. Stage 6 stays: practice logging
-          with streaks, and on-course rounds — score vs par, greens,
-          fairways, putts and Strokes Gained-style putting, per pupil.
-          Stage 5 stays: video tools on swings — draw on a video,
-          slow motion, side-by-side comparison, and uploads
-          compressed in the browser with a 25 MB server-side check.
-          Stage 4 stays: coach–pupil messaging (one private thread
-          per pupil), an Inbox for booking, payment, lesson, feedback
-          and drill notifications, and email reminders — lesson
-          tomorrow, feedback ready, drill due — sent by email when
-          Resend is set up, in-app if not. Stage 3 stays: lesson
-          booking, package credits, Stripe payments in test mode only,
-          and receipts. Still to come: testing, fixes and polish
-          (Stage 10).
-        </p>
-        <p className="mt-2 text-sm text-slate-600">
-          Pricing: Paid is £{PRICING.pupil.paid.priceMonthlyPence / 100}/month, paid by the pupil
-          through Stripe test mode — no real money moves yet. Gift
-          Paid free to beta pupils from the list above.
-          Lesson packages are paid by Stripe test mode only.
-        </p>
-      </section>
     </div>
   );
 }

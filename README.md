@@ -40,7 +40,12 @@ player who joins), approved by the coach, with referral codes.
 - **Roles** — `coach` or `pupil`, stored in `public.profiles`
   (`id = auth.users.id`, created automatically on sign-up).
 - **Coach dashboard** (`/coach`) — founder badge, invite-code creation,
-  pupil list with Free/Paid tier chips, sign-out.
+  pupil list with Free/Paid tier chips, sign-out. Tidied 30 Nov 2026:
+  no Stage 9 info card, compact inbox hero when nothing is waiting,
+  3-stat glance row, pupil cards show at most tier / swings waiting /
+  next lesson, with Combine, practice and credits on the pupil detail
+  page (`/coach/pupil/[id]`); invite links use the canonical domain
+  (`src/lib/appUrl.ts`).
 - **Pupil dashboard** (`/pupil`) — coach, plan (Free vs Paid £12/mo),
   join-coach prompt if unlinked, sign-out.
 - **Invite flow** (`/join?code=TPP-XXXXXX`) — pupil enters a coach's

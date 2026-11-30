@@ -521,6 +521,41 @@ One settings page per coach, plus hourly availability 08:00–19:00.
   Pages are error-tolerant (`select("*")` + safeQuery), so they
   render with empty fields before that SQL is run.
 
+## Coach dashboard tidy (30 Nov 2026, design pass)
+
+- Stage 9 info card removed from `/coach` entirely (body + Pricing
+  line); the footer test-mode line stays. `PRICING` import dropped
+  from the dashboard.
+- Inbox hero is compact when 0 swings wait ("You're all caught up —
+  no swings waiting."); the big count + gold "Review swings →" button
+  stay when > 0.
+- "This week at a glance" is 3 cards (Pupils / Lessons / Tomorrow) —
+  "Swings waiting" dropped (the hero already shows it) and the labels
+  shortened so none wraps.
+- "Needs your attention" inbox banner shortened to "N unread in your
+  inbox →" (count dynamic).
+- Pupil cards show at most 3 pills (tier, swings waiting only when
+  > 0, next lesson only when booked); Combine, practice and credits
+  moved to the pupil detail page (`/coach/pupil/[id]`), which now
+  shows latest Combine score + test date, practice streak / sessions
+  this week / last practised, and each credit package with lessons
+  left + expiry. Cards link to it ("View profile →"). The name
+  sub-line no longer shows a stray "—" when no handicap is set, and
+  the credits text is built as one string so the "run out 28 Dec"
+  spacing bug can't recur.
+- Invite link fixed at the source: new `src/lib/appUrl.ts`
+  (`publicAppUrl()`, `inviteLink()`) strips any trailing slash from
+  `NEXT_PUBLIC_APP_URL` and maps the `.vercel.app` host to the
+  canonical `https://www.theperformanceportal.co.uk`, so links are
+  `https://www.theperformanceportal.co.uk/join?code=TPP-XXXXXX` with
+  no double slash. Used on the coach dashboard, the settings Invite
+  code section, and via the `appUrl` prop in `InviteCodeForm`. The
+  stale "(once deployed)" wording is gone.
+- Sign out is a small subtle text link, not a full-width button
+  (`.btn-secondary` is `w-full`).
+- Nav tiles, colours, logo, fonts, inbox/attention logic, footer and
+  the pupil dashboard are unchanged. No SQL, no env changes.
+
 ## Totals (Stage 1 + all later stages)
 
 - Time: roughly 4–6 focused working days, spread over 1–2 weeks

@@ -6,6 +6,14 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
 import { profileDetails, handednessLabel } from "@/lib/profile";
 import { fmtHcp } from "@/lib/combine";
+import { creditUsable } from "@/lib/booking";
+import {
+  practiceStreak,
+  sessionsThisWeek,
+  lastPracticedLabel,
+  isoDay as practiceIsoDay,
+  type PracticeLogRow,
+} from "@/lib/practice";
 import SectionHeading from "@/app/section-heading";
 
 /**
@@ -27,6 +35,23 @@ type TargetsGoalsRow = {
   target_date: string | null;
   focus: string;
 };
+
+type CombineRow = { total_score: number; test_date: string };
+
+type CreditRow = {
+  package_name: string;
+  lessons_total: number;
+  lessons_used: number;
+  expires_at: string | null;
+};
+
+/** "2026-02-28T…" -> "28 Feb 2027" (en-GB). */
+function fmtDate(s: string | null | undefined): string {
+  if (!s) return "";
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return s;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
 
 /** Coach read-only view of one of their own pupils' profile. */
 export default async function CoachPupilProfilePage(props: {
@@ -54,6 +79,39 @@ export default async function CoachPupilProfilePage(props: {
   );
   const goals = goalsRes.data as TargetsGoalsRow | null;
   const isPaid = pupil.pupil_tier === "paid";
+
+  // Combine, practice and credits — the detail the dashboard cards
+  // no longer carry (dashboard tidy, 30 Nov 2026). Same error-tolerant
+  // reads as the goals query above: a failed fetch just shows the
+  // "nothing yet" line instead of crashing the page.
+  const combineRes = await safeQuery(
+    admin
+      .from("combines")
+      .select("total_score, test_date")
+      .eq("pupil_id", pupil.id)
+      .order("test_date", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  );
+  const latestCombine = combineRes.data as CombineRow | null;
+  const logsRes = await safeQuery(
+    admin
+      .from("practice_logs")
+      .select("id, log_date")
+      .eq("pupil_id", pupil.id)
+      .gte("log_date", practiceIsoDay(-30)),
+  );
+  const logs = (logsRes.data ?? []) as PracticeLogRow[];
+  const streak = practiceStreak(logs);
+  const weekSessions = sessionsThisWeek(logs);
+  const creditsRes = await safeQuery(
+    admin
+      .from("package_credits")
+      .select("package_name, lessons_total, lessons_used, expires_at")
+      .eq("pupil_id", pupil.id)
+      .order("created_at", { ascending: false }),
+  );
+  const credits = (creditsRes.data ?? []) as CreditRow[];
 
   const rows: { label: string; value: string }[] = [
     { label: "Home club", value: details.home_club ?? "Not set" },
@@ -114,6 +172,68 @@ export default async function CoachPupilProfilePage(props: {
               Set them in Targets &amp; Goals →
             </Link>
           </div>
+        )}
+      </section>
+
+      <section className="card space-y-3">
+        <SectionHeading>Combine</SectionHeading>
+        {latestCombine ? (
+          <div className="space-y-2 text-sm text-slate-600">
+            <p>
+              Latest score:{" "}
+              <span className="font-semibold text-slate-900">{latestCombine.total_score}</span>
+              {" — "}tested {fmtDate(latestCombine.test_date)}
+            </p>
+            <Link href="/coach/combine" className="inline-block text-sm font-semibold text-masters-700 underline">
+              See the full Combine history →
+            </Link>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-600">No Combine test yet.</p>
+        )}
+      </section>
+
+      <section className="card space-y-3">
+        <SectionHeading>Practice</SectionHeading>
+        {logs.length > 0 ? (
+          <div className="space-y-2 text-sm text-slate-600">
+            <p>
+              {streak > 1 ? (
+                <>
+                  🔥 <span className="font-semibold text-slate-900">{streak}-day streak</span> ·{" "}
+                </>
+              ) : null}
+              {weekSessions} session{weekSessions === 1 ? "" : "s"} this week
+            </p>
+            <p>{lastPracticedLabel(logs)}</p>
+            <Link href="/coach/practice" className="inline-block text-sm font-semibold text-masters-700 underline">
+              See practice and rounds →
+            </Link>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-600">No practice logged yet.</p>
+        )}
+      </section>
+
+      <section className="card space-y-3">
+        <SectionHeading>Credits</SectionHeading>
+        {credits.length > 0 ? (
+          <dl className="space-y-2 text-sm">
+            {credits.map((c, i) => {
+              const left = c.lessons_total - c.lessons_used;
+              const usable = creditUsable(c);
+              return (
+                <div key={`${c.package_name}-${i}`} className="flex items-baseline justify-between gap-3">
+                  <dt className="text-slate-500">{c.package_name}</dt>
+                  <dd className="text-right font-semibold text-slate-900">
+                    {`${left} of ${c.lessons_total} left${c.expires_at ? ` · runs out ${fmtDate(c.expires_at)}` : ""}${usable ? "" : " · used up"}`}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        ) : (
+          <p className="text-sm text-slate-600">No lesson credits.</p>
         )}
       </section>
 
