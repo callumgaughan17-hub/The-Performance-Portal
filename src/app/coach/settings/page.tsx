@@ -17,6 +17,14 @@ import {
   saveNotificationPrefs,
   removePupil,
 } from "@/app/actions-settings";
+import { saveRewardSettings } from "@/app/actions-rewards-settings";
+import {
+  getCoachRewardSettings,
+  rewardDisplayText,
+  DEFAULT_REWARD_SETTINGS,
+  type CoachRewardSetting,
+  type RewardKind,
+} from "@/lib/rewards";
 import { ActionForm } from "@/app/action-form";
 import { SubmitButton } from "@/app/submit-button";
 import SectionHeading from "@/app/section-heading";
@@ -71,7 +79,17 @@ type CoachProfileExtras = {
   email_notify_reminders?: boolean | null;
 };
 
-/** Coach settings — diary hours, blocks, prices, pupils, invite code, notifications, public profile. */
+/** The four reward triggers, in the order they appear in Settings
+ * and on the pupil Rewards page. The label placeholder is the
+ * example wording shown in each trigger's label input. */
+const REWARD_TRIGGERS: { key: RewardKind; title: string; labelPlaceholder: string }[] = [
+  { key: "goal", title: "Goal reached", labelPlaceholder: "e.g. 20% off your next package" },
+  { key: "coffee", title: "Weekly drills", labelPlaceholder: "e.g. Free coffee" },
+  { key: "referral", title: "Refer a player", labelPlaceholder: "e.g. 10% off your next package" },
+  { key: "leaderboard", title: "Most Improved winner", labelPlaceholder: "e.g. 10% off your next package" },
+];
+
+/** Coach settings — diary hours, blocks, prices, rewards, pupils, invite code, notifications, public profile. */
 export default async function CoachSettingsPage() {
   const session = await getSessionProfile();
   if (!session) redirect("/sign-in");
@@ -127,6 +145,23 @@ export default async function CoachSettingsPage() {
     expires_at: string | null;
   }[];
 
+  // Per-coach rewards — getCoachRewardSettings falls back to the
+  // hardcoded defaults when the coach_reward_settings table does
+  // not exist yet (SQL not run) or a trigger has no saved row, so
+  // this is safe before the SQL is run. Belt-and-braces catch:
+  // a reader failure must never crash the whole Settings page.
+  let rewardSettings: Record<RewardKind, CoachRewardSetting>;
+  try {
+    rewardSettings = await getCoachRewardSettings(supabase, coachId);
+  } catch {
+    rewardSettings = {
+      goal: { coach_id: coachId, ...DEFAULT_REWARD_SETTINGS.goal },
+      coffee: { coach_id: coachId, ...DEFAULT_REWARD_SETTINGS.coffee },
+      referral: { coach_id: coachId, ...DEFAULT_REWARD_SETTINGS.referral },
+      leaderboard: { coach_id: coachId, ...DEFAULT_REWARD_SETTINGS.leaderboard },
+    };
+  }
+
   const availByKey = new Map(
     availRows.map((a) => [`${a.weekday}:${a.slot_time}`, a.is_on]),
   );
@@ -142,8 +177,8 @@ export default async function CoachSettingsPage() {
         <div>
           <h1 className="font-display text-2xl font-bold text-masters-800">Settings</h1>
           <p className="text-sm text-slate-500">
-            Diary hours, prices, pupils, invite code, notifications and
-            your public profile — all in one place.
+            Diary hours, prices, rewards, pupils, invite code,
+            notifications and your public profile — all in one place.
           </p>
         </div>
         <Link href="/coach" className="text-sm font-semibold text-masters-700 underline">
@@ -376,6 +411,129 @@ export default async function CoachSettingsPage() {
           </div>
           <SubmitButton className="btn-primary" pendingLabel="Adding package…">
             Add package
+          </SubmitButton>
+        </ActionForm>
+      </section>
+
+      {/* (c2) Rewards — what pupils earn, per trigger. One form for
+        all four triggers; the preview line under each block is
+        server-rendered from the saved settings, so it updates
+        after saving. The percent / fixed-£ fields sit side by
+        side with a note saying which type each applies to — there
+        is no client-side show/hide, so every field is always
+        editable in a single save. */}
+      <section className="card space-y-4">
+        <SectionHeading>Rewards</SectionHeading>
+        <p className="text-sm text-slate-600">
+          Choose what your pupils earn for reaching their goal,
+          finishing the week&apos;s drills, referring a player and
+          topping the Most Improved board — or switch a reward off.
+          Pupils see this wording on their Rewards page.
+        </p>
+        <ActionForm action={saveRewardSettings} className="space-y-4" savedMessage="Reward settings saved.">
+          {REWARD_TRIGGERS.map((t) => {
+            const s = rewardSettings[t.key];
+            return (
+              <div key={t.key} className="space-y-2 rounded-xl border border-slate-200 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-slate-900">{t.title}</p>
+                  <label className="flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      name={`${t.key}_enabled`}
+                      defaultChecked={s.enabled}
+                    />
+                    On
+                  </label>
+                </div>
+                <div>
+                  <label className="label" htmlFor={`reward-${t.key}-type`}>Reward type</label>
+                  <select
+                    id={`reward-${t.key}-type`}
+                    name={`${t.key}_type`}
+                    className="input"
+                    defaultValue={s.reward_type}
+                  >
+                    <option value="percent_off">Percentage off next package</option>
+                    <option value="fixed_off">Fixed £ off next package</option>
+                    <option value="coffee">Free coffee</option>
+                    <option value="custom">Custom reward</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="label" htmlFor={`reward-${t.key}-percent`}>
+                      Percentage off — when type is Percentage off
+                    </label>
+                    <input
+                      id={`reward-${t.key}-percent`}
+                      name={`${t.key}_percent`}
+                      type="number"
+                      min={1}
+                      max={100}
+                      className="input"
+                      defaultValue={s.percent_off ?? DEFAULT_REWARD_SETTINGS[t.key].percent_off ?? 10}
+                    />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor={`reward-${t.key}-amount`}>
+                      Fixed amount (£) — when type is Fixed £ off
+                    </label>
+                    <input
+                      id={`reward-${t.key}-amount`}
+                      name={`${t.key}_amount`}
+                      type="number"
+                      min={0.01}
+                      step={0.01}
+                      className="input"
+                      placeholder="e.g. 10"
+                      defaultValue={s.amount_off_pence != null ? s.amount_off_pence / 100 : undefined}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="label" htmlFor={`reward-${t.key}-label`}>
+                    Label — wording pupils see
+                  </label>
+                  <input
+                    id={`reward-${t.key}-label`}
+                    name={`${t.key}_label`}
+                    className="input"
+                    maxLength={120}
+                    defaultValue={s.label ?? ""}
+                    placeholder={t.labelPlaceholder}
+                  />
+                  <p className="text-xs text-slate-500">
+                    For a custom reward the label is required — e.g.
+                    &ldquo;Free sleeve of Pro V1s&rdquo; — and is the exact
+                    wording pupils see. For other types a label overrides
+                    the default wording; leave it blank to use the default.
+                  </p>
+                </div>
+                <div>
+                  <label className="label" htmlFor={`reward-${t.key}-expiry`}>
+                    Valid for (days)
+                  </label>
+                  <input
+                    id={`reward-${t.key}-expiry`}
+                    name={`${t.key}_expiry`}
+                    type="number"
+                    min={1}
+                    max={365}
+                    className="input"
+                    required
+                    defaultValue={s.expiry_days}
+                  />
+                </div>
+                <p className="text-sm text-slate-600">
+                  Pupils will earn: {rewardDisplayText(s)} · valid{" "}
+                  {s.expiry_days} days · {s.enabled ? "On" : "Off"}
+                </p>
+              </div>
+            );
+          })}
+          <SubmitButton className="btn-primary" pendingLabel="Saving rewards…">
+            Save rewards
           </SubmitButton>
         </ActionForm>
       </section>

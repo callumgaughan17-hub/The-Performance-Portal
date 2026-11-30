@@ -243,6 +243,40 @@ checkout). NOT verified without live Supabase keys: real
 earn/approve/use flows against a live database, referral-code
 join round-trip, or email delivery of reward notifications.
 
+**Per-coach editable rewards — DONE 2026-11-30 (data + wiring half,
+built + verified locally, NOT pushed, NOT live; the Settings page UI
+is built separately against the same contract).** Built:
+`supabase/schema-rewards-settings.sql` (coach_reward_settings —
+coach_id, trigger, enabled, reward_type, percent_off,
+amount_off_pence, label, expiry_days; unique (coach_id, trigger);
+seeded with the defaults for every existing coach, on conflict do
+nothing; RLS coach-reads-own + pupil-reads-own-coach's; grants to
+anon / authenticated / service_role; validated with pglast, 10
+statements); `src/lib/rewards.ts` (CoachRewardType,
+CoachRewardSetting, DEFAULT_REWARD_SETTINGS — goal 15% / 90d,
+coffee free / 30d, referral 10% / 90d, leaderboard 10% / 90d;
+rewardDisplayText, rewardTitle, rewardSentence,
+getCoachRewardSettings with defaults fallback when the table is
+missing, getCoachRewardSetting; issueReward reworked to read the
+coach's setting, return { ok: false, reason: "disabled" } for a
+switched-off trigger, and append the claim sentence — all five
+call sites now pass trigger facts only, no hardcoded percentages);
+`src/app/actions-rewards-settings.ts` (saveRewardSettings —
+coach-only, validates all four triggers then upserts, revalidates
+/coach/settings + both Rewards pages); `src/app/reward-card.tsx`
+(available-voucher hint now the neutral "Show this code to your
+coach to claim it."); `confirmLeaderboardWinner` records the win
+with reward_id null when the leaderboard reward is disabled
+(reward_id is nullable in schema-stage8.sql). NOT built: the
+Settings page UI itself, or a "free lesson" reward type (a free
+lesson is a custom reward). To go live: run
+schema-rewards-settings.sql AFTER schema-stage7.sql, push, then
+smoke-test (coach changes a reward in Settings → the next earned
+voucher of that kind carries the new value / expiry; switch one
+off → no voucher is issued for it). `npm run typecheck` and
+`npm run build` pass; helper checks pass (default titles preserved
+exactly, £10 / £10.50 formatting, label wins, settings fallback).
+
 ## Stage 8 — Most Improved leaderboard
 
 Per-coach leaderboard, ranked only by Combine improvement over a

@@ -128,8 +128,7 @@ export default function RewardCard({
       ) : null}
       {reward.status === "available" && role === "pupil" ? (
         <p className="text-sm text-slate-500">
-          Show this code to your coach when you buy your next package (discounts) or at the
-          clubhouse counter (free coffee).
+          Show this code to your coach to claim it.
         </p>
       ) : null}
     </article>

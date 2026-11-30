@@ -426,6 +426,27 @@ Production).
   Improved winner's voucher is NOT issued yet — the
   `leaderboard` kind is already in the `rewards` table so Stage 8
   only has to issue it.
+- **Per-coach reward settings** (`supabase/schema-rewards-settings.sql`,
+  `src/lib/rewards.ts`, `src/app/actions-rewards-settings.ts`) — each
+  coach sets their own reward per trigger (goal / coffee / referral /
+  leaderboard): type (% off, fixed £ off, free coffee, or a custom
+  reward of their own wording), value, label, expiry (1–365 days),
+  or switches a trigger off. Defaults are the prototype's values
+  (goal 15% / 90 days, coffee free / 30 days, referral 10% / 90
+  days, leaderboard 10% / 90 days), seeded for every existing coach;
+  until the SQL is run the app falls back to those defaults, so
+  nothing changes for a coach who never touches Settings. All
+  issuing goes through `issueReward`, which reads the coach's
+  setting, refuses a disabled trigger (`reason: "disabled"`), and
+  appends the claim sentence to the voucher description — call
+  sites pass only the trigger facts, never a percentage. A disabled
+  leaderboard trigger still records the win (no voucher). There is
+  no "free lesson" reward type — a free lesson is a custom reward.
+  The Settings page UI for this is built separately; this is the
+  table + save action (`saveRewardSettings`, coach-only).
+  Run order: `schema-stage7.sql` first, then
+  `supabase/schema-rewards-settings.sql` (safe to re-run; the seed
+  never overwrites a coach's saved settings).
 
 ## Stage 7 — what you need to do to go live (~5 min, £0)
 

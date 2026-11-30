@@ -121,7 +121,10 @@ export async function confirmLeaderboardWinner(fd: FormData): Promise<Stage8Resu
     };
   }
 
-  // Issue the 10% voucher through Stage 7 (starts 'pending').
+  // Issue the winner's voucher through Stage 7 (starts 'pending').
+  // When the coach has switched the leaderboard reward off,
+  // issueReward returns reason "disabled" and the win is still
+  // recorded below with reward_id null — no voucher, no error.
   // issueReward takes a full ProfileRow, so re-read the winner
   // scoped to this coach (getScopedPupil re-checks coach_id).
   const winnerProfile = await getScopedPupil(winner.pupil.id, session);
@@ -132,11 +135,17 @@ export async function confirmLeaderboardWinner(fd: FormData): Promise<Stage8Resu
   const issued = await issueReward(admin, {
     pupil: winnerProfile,
     kind: "leaderboard",
-    description: `Biggest Combine improvement in your coach's group in ${monthLabelOf(month)}: ${winner.base.total_score} → ${winner.latest.total_score} (${winner.improvement > 0 ? "+" : ""}${winner.improvement}). Show this code when you buy your next package and 10% comes off.`,
+    description: `Biggest Combine improvement in your coach's group in ${monthLabelOf(month)}: ${winner.base.total_score} → ${winner.latest.total_score} (${winner.improvement > 0 ? "+" : ""}${winner.improvement}).`,
     triggerKey,
   });
   let rewardId: number | null = issued.rewardId ?? null;
-  if (!issued.ok && issued.reason === "already-issued") {
+  if (!issued.ok && issued.reason === "disabled") {
+    // The coach switched the leaderboard reward off: the win
+    // still stands and is recorded, just with no voucher.
+    // leaderboard_awards.reward_id is nullable (schema-stage8.sql),
+    // so rewardId stays null through the insert below.
+    rewardId = null;
+  } else if (!issued.ok && issued.reason === "already-issued") {
     const { data: prior } = await admin
       .from("rewards")
       .select("id")
@@ -149,7 +158,7 @@ export async function confirmLeaderboardWinner(fd: FormData): Promise<Stage8Resu
       .maybeSingle();
     rewardId = (prior as { id: number } | null)?.id ?? null;
   }
-  if (!issued.ok && issued.reason !== "already-issued") {
+  if (!issued.ok && issued.reason !== "already-issued" && issued.reason !== "disabled") {
     return {
       ok: false,
       error:

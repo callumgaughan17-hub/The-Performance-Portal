@@ -233,7 +233,7 @@ export async function confirmReferral(fd: FormData): Promise<Stage7Result> {
     await issueReward(admin, {
       pupil: referrer,
       kind: "referral" as RewardKind,
-      description: `${referral.referred_name} joined after your referral. Show this code when you buy your next package and 10% comes off.`,
+      description: `${referral.referred_name} joined after your referral.`,
       triggerKey: `referral:${referralId}`,
     });
   }

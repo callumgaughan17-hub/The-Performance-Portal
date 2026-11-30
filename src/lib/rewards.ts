@@ -90,6 +90,206 @@ export const REWARD_DISCOUNTS: Record<RewardKind, number | null> = {
   leaderboard: 10,
 };
 
+/* ------------------------------------------------------------------ */
+/* Per-coach reward settings (supabase/schema-rewards-settings.sql).  */
+/*                                                                     */
+/* Each coach can set their own reward for each trigger — the type    */
+/* (% off, fixed £ off, free coffee, or a custom reward of their      */
+/* own wording), the value, and how long the voucher lasts — or       */
+/* switch a trigger off entirely. Until the SQL is run (or a coach    */
+/* has saved nothing) the defaults below apply, which are the         */
+/* prototype's values exactly, so nothing changes for a coach who     */
+/* never touches Settings. A "free lesson" is NOT a reward type: a    */
+/* coach who wants one writes it as a custom reward (see the          */
+/* `custom` type) — there are no credit mechanics in this pass.       */
+/* ------------------------------------------------------------------ */
+
+export type CoachRewardType = "percent_off" | "fixed_off" | "coffee" | "custom";
+
+export type CoachRewardSetting = {
+  coach_id: string;
+  trigger: RewardKind;
+  enabled: boolean;
+  reward_type: CoachRewardType;
+  percent_off: number | null;
+  amount_off_pence: number | null;
+  label: string | null;
+  expiry_days: number;
+};
+
+/** The prototype's values, per trigger — the fallback everywhere. */
+export const DEFAULT_REWARD_SETTINGS: Record<
+  RewardKind,
+  Omit<CoachRewardSetting, "coach_id">
+> = {
+  goal: {
+    trigger: "goal",
+    enabled: true,
+    reward_type: "percent_off",
+    percent_off: 15,
+    amount_off_pence: null,
+    label: null,
+    expiry_days: 90,
+  },
+  coffee: {
+    trigger: "coffee",
+    enabled: true,
+    reward_type: "coffee",
+    percent_off: null,
+    amount_off_pence: null,
+    label: null,
+    expiry_days: 30,
+  },
+  referral: {
+    trigger: "referral",
+    enabled: true,
+    reward_type: "percent_off",
+    percent_off: 10,
+    amount_off_pence: null,
+    label: null,
+    expiry_days: 90,
+  },
+  leaderboard: {
+    trigger: "leaderboard",
+    enabled: true,
+    reward_type: "percent_off",
+    percent_off: 10,
+    amount_off_pence: null,
+    label: null,
+    expiry_days: 90,
+  },
+};
+
+const REWARD_KINDS: RewardKind[] = ["goal", "coffee", "referral", "leaderboard"];
+
+function defaultSettingsFor(coachId: string): Record<RewardKind, CoachRewardSetting> {
+  return {
+    goal: { coach_id: coachId, ...DEFAULT_REWARD_SETTINGS.goal },
+    coffee: { coach_id: coachId, ...DEFAULT_REWARD_SETTINGS.coffee },
+    referral: { coach_id: coachId, ...DEFAULT_REWARD_SETTINGS.referral },
+    leaderboard: { coach_id: coachId, ...DEFAULT_REWARD_SETTINGS.leaderboard },
+  };
+}
+
+/** Format pence as pounds: whole pounds without decimals (£10),
+ * decimals only when needed (£10.50). */
+export function formatPounds(pence: number): string {
+  if (pence % 100 === 0) return `£${pence / 100}`;
+  return `£${(pence / 100).toFixed(2)}`;
+}
+
+/**
+ * What the reward is, in words — a custom label wins, otherwise the
+ * value in plain English. Used in titles and in the claim sentence.
+ */
+export function rewardDisplayText(s: CoachRewardSetting): string {
+  const label = s.label?.trim();
+  if (label) return label;
+  switch (s.reward_type) {
+    case "percent_off":
+      return s.percent_off != null
+        ? `${s.percent_off}% off your next package`
+        : "Custom reward";
+    case "fixed_off":
+      return s.amount_off_pence != null
+        ? `${formatPounds(s.amount_off_pence)} off your next package`
+        : "Custom reward";
+    case "coffee":
+      return "Free coffee";
+    case "custom":
+      return "Custom reward";
+  }
+}
+
+/**
+ * The voucher title. A custom label wins; a setting that still
+ * matches the default for its trigger (same type and same value)
+ * keeps the exact title vouchers have always had; anything else
+ * gets "<Kind> — <what it is>".
+ */
+export function rewardTitle(kind: RewardKind, s: CoachRewardSetting): string {
+  const label = s.label?.trim();
+  if (label) return label;
+  const d = DEFAULT_REWARD_SETTINGS[kind];
+  if (
+    s.reward_type === d.reward_type &&
+    s.percent_off === d.percent_off &&
+    s.amount_off_pence === d.amount_off_pence
+  ) {
+    return REWARD_TITLES[kind];
+  }
+  return `${rewardKindLabel(kind)} — ${rewardDisplayText(s)}`;
+}
+
+/**
+ * The claim instruction appended to every issued voucher's
+ * description (after the trigger-specific facts the call site
+ * passed in). Percent / fixed-£ rewards are claimed against the
+ * next package, coffee at the clubhouse counter, a custom reward
+ * from the coach — the old hardcoded "15% / 10% comes off"
+ * wording lives nowhere now.
+ */
+export function rewardSentence(s: CoachRewardSetting): string {
+  switch (s.reward_type) {
+    case "percent_off":
+    case "fixed_off":
+      return `Show this code when you buy your next package — ${rewardDisplayText(s)}.`;
+    case "coffee":
+      return "Show this code at the clubhouse counter for a free coffee.";
+    case "custom":
+      return "Show this code to your coach to claim it.";
+  }
+}
+
+/**
+ * One coach's settings for all four triggers. Error-tolerant by
+ * design: on ANY error, a missing table (the rewards-settings SQL
+ * has not been run yet), or rows missing for some triggers, the
+ * defaults fill in — issuing a reward never breaks because the
+ * settings table is absent.
+ */
+export async function getCoachRewardSettings(
+  client: SupabaseClient,
+  coachId: string,
+): Promise<Record<RewardKind, CoachRewardSetting>> {
+  const fallback = defaultSettingsFor(coachId);
+  try {
+    const { data, error } = await client
+      .from("coach_reward_settings")
+      .select("*")
+      .eq("coach_id", coachId);
+    if (error || !data) return fallback;
+    for (const row of data as CoachRewardSetting[]) {
+      if (!REWARD_KINDS.includes(row.trigger)) continue;
+      fallback[row.trigger] = {
+        coach_id: coachId,
+        trigger: row.trigger,
+        enabled: row.enabled !== false,
+        reward_type: row.reward_type,
+        percent_off: row.percent_off ?? null,
+        amount_off_pence: row.amount_off_pence ?? null,
+        label: row.label ?? null,
+        expiry_days:
+          typeof row.expiry_days === "number" && row.expiry_days >= 1
+            ? row.expiry_days
+            : DEFAULT_REWARD_SETTINGS[row.trigger].expiry_days,
+      };
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Single-trigger convenience over getCoachRewardSettings. */
+export async function getCoachRewardSetting(
+  client: SupabaseClient,
+  coachId: string,
+  kind: RewardKind,
+): Promise<CoachRewardSetting> {
+  return (await getCoachRewardSettings(client, coachId))[kind];
+}
+
 export function rewardKindLabel(kind: RewardKind): string {
   switch (kind) {
     case "goal":
@@ -171,6 +371,15 @@ export function kindAllowedForTier(
  * never breaks because a reward could not be issued. When the
  * Stage 7 SQL has not been run yet the rewards table does not
  * exist; the insert errors and the caller carries on.
+ *
+ * The voucher itself comes from the pupil's coach's reward
+ * setting for this trigger (getCoachRewardSettings — defaults
+ * when the settings table has not been run yet): a disabled
+ * trigger issues nothing ({ ok: false, reason: "disabled" }); the
+ * title, discount and expiry all follow the setting, and the
+ * description is the call site's trigger facts plus the setting's
+ * claim sentence. Call sites must NOT hardcode a percentage or a
+ * claim instruction in the description — issueReward appends it.
  */
 export async function issueReward(
   admin: SupabaseClient,
@@ -184,9 +393,15 @@ export async function issueReward(
 ): Promise<{ ok: boolean; rewardId?: number; reason?: string }> {
   const { pupil, kind, triggerKey } = input;
   if (!pupil.coach_id) return { ok: false, reason: "no-coach" };
+  const setting = await getCoachRewardSetting(admin, pupil.coach_id, kind);
+  if (!setting.enabled) return { ok: false, reason: "disabled" };
   if (!kindAllowedForTier(kind, pupil.pupil_tier)) {
     return { ok: false, reason: "free-tier" };
   }
+  const title = input.title ?? rewardTitle(kind, setting);
+  const description = input.description
+    ? `${input.description} ${rewardSentence(setting)}`
+    : rewardSentence(setting);
   try {
     const { data: existing } = await admin
       .from("rewards")
@@ -205,13 +420,14 @@ export async function issueReward(
         pupil_id: pupil.id,
         coach_id: pupil.coach_id,
         kind,
-        title: input.title ?? REWARD_TITLES[kind],
-        description: input.description ?? "",
-        discount_percent: REWARD_DISCOUNTS[kind],
+        title,
+        description,
+        discount_percent:
+          setting.reward_type === "percent_off" ? setting.percent_off : null,
         code,
         status: "pending",
         trigger_key: triggerKey,
-        expires_at: plusDaysIso(REWARD_EXPIRY_DAYS[kind]),
+        expires_at: plusDaysIso(setting.expiry_days),
       })
       .select("id")
       .single();
@@ -231,7 +447,7 @@ export async function issueReward(
         recipientRole: "pupil",
         kind: "reward_earned",
         title: "Reward earned",
-        body: `You earned "${input.title ?? REWARD_TITLES[kind]}" — code ${code}. Your coach just needs to approve it in Rewards.`,
+        body: `You earned "${title}" — code ${code}. Your coach just needs to approve it in Rewards.`,
       });
       await createNotification({
         coachId: pupil.coach_id,
@@ -239,7 +455,7 @@ export async function issueReward(
         recipientRole: "coach",
         kind: "reward_earned",
         title: "Reward to approve",
-        body: `${who} earned "${input.title ?? REWARD_TITLES[kind]}". Approve it in Rewards.`,
+        body: `${who} earned "${title}". Approve it in Rewards.`,
       });
     } catch (e) {
       console.error(
@@ -284,7 +500,7 @@ export async function maybeIssueGoalReward(
     return issueReward(admin, {
       pupil,
       kind: "goal",
-      description: `You reached your goal handicap of ${fmtHcp(Number(row.goal_handicap))}. Show this code when you buy your next package and 15% comes off.`,
+      description: `You reached your goal handicap of ${fmtHcp(Number(row.goal_handicap))}.`,
       triggerKey: `goal:${Number(row.goal_handicap)}`,
     });
   } catch (e) {
@@ -316,8 +532,7 @@ export async function maybeIssueCoffeeReward(
     return issueReward(admin, {
       pupil,
       kind: "coffee",
-      description:
-        "You ticked off every drill set for this week. Show this code at the clubhouse counter for a free coffee.",
+      description: "You ticked off every drill set for this week.",
       triggerKey: `coffee:${weekMondayIso()}`,
     });
   } catch (e) {

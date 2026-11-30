@@ -192,7 +192,7 @@ export async function joinCoachWithCode(code: string, referralCode?: string) {
         await issueReward(admin, {
           pupil: referrer,
           kind: "referral",
-          description: `${joinerName} joined with your referral code. Show this code when you buy your next package and 10% comes off.`,
+          description: `${joinerName} joined with your referral code.`,
           triggerKey: `referral:${(refRow as { id: number }).id}`,
         });
       }

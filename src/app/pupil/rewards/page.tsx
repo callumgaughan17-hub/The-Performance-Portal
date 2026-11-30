@@ -12,9 +12,35 @@ import {
   fmtHcp,
   getPupilReferralsSafe,
   getPupilRewardsSafe,
+  getCoachRewardSettings,
+  rewardDisplayText,
+  DEFAULT_REWARD_SETTINGS,
   isRewardExpired,
+  type CoachRewardSetting,
+  type RewardKind,
 } from "@/lib/rewards";
 import { PRICING } from "@/lib/pricing";
+
+/** Lowercase the first letter so a display text reads naturally
+ * mid-sentence ("and get 15% off…" / "and get free coffee…").
+ * Digits and £ are unaffected. */
+function lcFirst(s: string): string {
+  return s.length > 0 ? s.charAt(0).toLowerCase() + s.slice(1) : s;
+}
+
+/** Defaults shaped as full settings (DEFAULT_REWARD_SETTINGS has
+ * no coach_id) — used when the pupil has no coach yet, or the
+ * reader fails. */
+function defaultRewardSettings(
+  coachId: string,
+): Record<RewardKind, CoachRewardSetting> {
+  return {
+    goal: { coach_id: coachId, ...DEFAULT_REWARD_SETTINGS.goal },
+    coffee: { coach_id: coachId, ...DEFAULT_REWARD_SETTINGS.coffee },
+    referral: { coach_id: coachId, ...DEFAULT_REWARD_SETTINGS.referral },
+    leaderboard: { coach_id: coachId, ...DEFAULT_REWARD_SETTINGS.leaderboard },
+  };
+}
 
 /** Pupil Rewards — their vouchers, referral code, and progress
  * towards the next reward. Ported from the Muse prototype's
@@ -36,6 +62,43 @@ export default async function PupilRewardsPage() {
   const supabase = createClient();
   const rewards = await getPupilRewardsSafe(supabase, pupil.id);
   const referrals = await getPupilReferralsSafe(supabase, pupil.id);
+
+  // The coach's reward settings — what each trigger actually
+  // earns. getCoachRewardSettings falls back to the prototype
+  // defaults when the coach has saved nothing (or the settings
+  // SQL has not been run); a pupil with no coach yet sees the
+  // defaults too. Belt-and-braces catch: a reader failure must
+  // never break the Rewards page.
+  let rewardSettings: Record<RewardKind, CoachRewardSetting>;
+  if (pupil.coach_id) {
+    try {
+      rewardSettings = await getCoachRewardSettings(supabase, pupil.coach_id);
+    } catch {
+      rewardSettings = defaultRewardSettings(pupil.coach_id);
+    }
+  } else {
+    rewardSettings = defaultRewardSettings("");
+  }
+  const goalRewardText = rewardDisplayText(rewardSettings.goal);
+  const coffeeRewardText = rewardDisplayText(rewardSettings.coffee);
+  const referralRewardText = rewardDisplayText(rewardSettings.referral);
+  const leaderboardRewardText = rewardDisplayText(rewardSettings.leaderboard);
+  // Plain names for the Paid-only triggers, used in the Free-plan
+  // banner — only the ones the coach has switched on are listed.
+  const PAID_REWARD_NAMES: Record<"goal" | "coffee" | "leaderboard", string> = {
+    goal: "goal reward",
+    coffee: "weekly-drills reward",
+    leaderboard: "Most Improved reward",
+  };
+  const paidRewardNames = (["goal", "coffee", "leaderboard"] as const)
+    .filter((k) => rewardSettings[k].enabled)
+    .map((k) => PAID_REWARD_NAMES[k]);
+  const paidRewardList =
+    paidRewardNames.length === 0
+      ? ""
+      : paidRewardNames.length === 1
+        ? paidRewardNames[0]
+        : `${paidRewardNames.slice(0, -1).join(", ")} and ${paidRewardNames[paidRewardNames.length - 1]}`;
   const { data: assignments } = await supabase
     .from("drill_assignments")
     .select("completed")
@@ -99,10 +162,18 @@ export default async function PupilRewardsPage() {
         <h2 className="font-semibold text-masters-800">How you earn</h2>
         {!isPaid ? (
           <p className="rounded-xl border border-yellow-500 bg-white px-3.5 py-3 text-sm leading-6 text-slate-700">
-            You&apos;re on the <span className="font-semibold">Free plan</span> — referrals
-            still earn you 10% off. The goal discount, the weekly free coffee and the Most
-            Improved voucher are Paid rewards (£{PRICING.pupil.paid.priceMonthlyPence / 100}
-            /month) — see your plan on your dashboard to upgrade.
+            You&apos;re on the <span className="font-semibold">Free plan</span> —{" "}
+            {rewardSettings.referral.enabled ? (
+              <>referrals still earn you {lcFirst(referralRewardText)}.</>
+            ) : (
+              <>referrals don&apos;t earn a reward at the moment.</>
+            )}{" "}
+            {paidRewardNames.length > 0 ? (
+              <>The {paidRewardList} {paidRewardNames.length === 1 ? "is a Paid reward" : "are Paid rewards"} (£{PRICING.pupil.paid.priceMonthlyPence / 100}
+              /month) — see your plan on your dashboard to upgrade.</>
+            ) : (
+              <>There are no Paid rewards switched on at the moment.</>
+            )}
           </p>
         ) : null}
         <div className="grid gap-2 sm:grid-cols-2">
@@ -115,7 +186,11 @@ export default async function PupilRewardsPage() {
               ) : null}
             </p>
             <p className="mt-0.5 text-sm leading-6 text-slate-500">
-              Reach your goal handicap in Targets &amp; Goals and get 15% off your next package.
+              {rewardSettings.goal.enabled ? (
+                <>Reach your goal handicap in Targets &amp; Goals and get {lcFirst(goalRewardText)}.</>
+              ) : (
+                "Your coach has switched this reward off for now."
+              )}
             </p>
           </div>
           <div className="card">
@@ -127,15 +202,23 @@ export default async function PupilRewardsPage() {
               ) : null}
             </p>
             <p className="mt-0.5 text-sm leading-6 text-slate-500">
-              Tick off every drill set for the week and a free coffee voucher is yours.
+              {rewardSettings.coffee.enabled ? (
+                <>Tick off every drill set for the week and {lcFirst(coffeeRewardText)} is yours.</>
+              ) : (
+                "Your coach has switched this reward off for now."
+              )}
             </p>
           </div>
           <div className="card">
             <p className="text-lg" aria-hidden>⚑</p>
             <p className="mt-1 text-sm font-semibold text-slate-800">Refer a player</p>
             <p className="mt-0.5 text-sm leading-6 text-slate-500">
-              When someone you refer joins, you get 10% off your next package — on Free and
-              Paid alike.
+              {rewardSettings.referral.enabled ? (
+                <>When someone you refer joins, you get {lcFirst(referralRewardText)} — on Free and
+                Paid alike.</>
+              ) : (
+                "Your coach has switched this reward off for now."
+              )}
             </p>
           </div>
           <div className="card">
@@ -147,9 +230,13 @@ export default async function PupilRewardsPage() {
               ) : null}
             </p>
             <p className="mt-0.5 text-sm leading-6 text-slate-500">
-              Post the biggest Combine improvement in your coach&apos;s group in a calendar
-              month and win 10% off your next package. Free pupils can view the board but
-              can&apos;t win the voucher.
+              {rewardSettings.leaderboard.enabled ? (
+                <>Post the biggest Combine improvement in your coach&apos;s group in a calendar
+                month and win {lcFirst(leaderboardRewardText)}. Free pupils can view the board but
+                can&apos;t win the voucher.</>
+              ) : (
+                "Your coach has switched this reward off for now."
+              )}
             </p>
           </div>
         </div>
@@ -180,15 +267,17 @@ export default async function PupilRewardsPage() {
             />
           </div>
           <p className="mt-2 text-sm leading-6 text-slate-500">
-            {!isPaid
-              ? weekAssignments.length === 0
-                ? "Your coach hasn't set drills for this week yet — they'll appear in Drills."
-                : "Ticking off the week's drills still counts on Free — the free coffee at the end of it is a Paid reward."
-              : weekAssignments.length === 0
-                ? "Your coach hasn't set drills for this week yet — they'll appear in Drills."
-                : weekDone === weekAssignments.length
-                  ? "All done — your free coffee has been earned. It lands below once your coach approves it."
-                  : `${weekAssignments.length - weekDone} to go for a free coffee.`}
+            {!rewardSettings.coffee.enabled
+              ? "Your coach has switched the weekly-drills reward off for now."
+              : !isPaid
+                ? weekAssignments.length === 0
+                  ? "Your coach hasn't set drills for this week yet — they'll appear in Drills."
+                  : `Ticking off the week's drills still counts on Free — the ${lcFirst(coffeeRewardText)} at the end of it is a Paid reward.`
+                : weekAssignments.length === 0
+                  ? "Your coach hasn't set drills for this week yet — they'll appear in Drills."
+                  : weekDone === weekAssignments.length
+                    ? `All done — your ${lcFirst(coffeeRewardText)} has been earned. It lands below once your coach approves it.`
+                    : `${weekAssignments.length - weekDone} to go for ${lcFirst(coffeeRewardText)}.`}
           </p>
           <Link href="/pupil/drills" className="mt-2 inline-block text-sm font-semibold text-masters-700 underline">
             Go to this week&apos;s drills →
@@ -205,13 +294,15 @@ export default async function PupilRewardsPage() {
             </p>
           </div>
           <p className="mt-2 text-sm leading-6 text-slate-500">
-            {shotsToFind == null
-              ? "Set your current and goal handicap in Targets & Goals (on the Combine page) to start chasing a 15% discount."
-              : !isPaid
-                ? `${shotsToFind > 0 ? `${shotsToFind} shot${shotsToFind === 1 ? "" : "s"} to find to reach ${fmtHcp(goalHcp!)}.` : "Goal handicap reached."} The 15% package discount for hitting it is a Paid reward — it unlocks when you're on Paid.`
-                : shotsToFind > 0
-                  ? `${shotsToFind} shot${shotsToFind === 1 ? "" : "s"} to find. When your handicap reaches ${fmtHcp(goalHcp!)}, the 15% package discount is earned automatically.`
-                  : "Goal reached — your 15% package discount has been earned. It lands below once your coach approves it."}
+            {!rewardSettings.goal.enabled
+              ? "Your coach has switched the goal reward off for now."
+              : shotsToFind == null
+                ? `Set your current and goal handicap in Targets & Goals (on the Combine page) to start chasing ${lcFirst(goalRewardText)}.`
+                : !isPaid
+                  ? `${shotsToFind > 0 ? `${shotsToFind} shot${shotsToFind === 1 ? "" : "s"} to find to reach ${fmtHcp(goalHcp!)}.` : "Goal handicap reached."} The ${lcFirst(goalRewardText)} for hitting it is a Paid reward — it unlocks when you're on Paid.`
+                  : shotsToFind > 0
+                    ? `${shotsToFind} shot${shotsToFind === 1 ? "" : "s"} to find. When your handicap reaches ${fmtHcp(goalHcp!)}, the ${lcFirst(goalRewardText)} is earned automatically.`
+                    : `Goal reached — your ${lcFirst(goalRewardText)} has been earned. It lands below once your coach approves it.`}
             {goals?.target_date ? ` Target: ${goals.target_date}.` : ""}
           </p>
         </div>
@@ -220,12 +311,15 @@ export default async function PupilRewardsPage() {
           <div className="flex items-baseline justify-between gap-2">
             <p className="font-semibold text-slate-800">Referrals</p>
             <p className="text-sm font-medium text-slate-500">
-              {joinedCount} joined · 10% off per referral
+              {joinedCount} joined
+              {rewardSettings.referral.enabled ? ` · ${referralRewardText} per referral` : ""}
             </p>
           </div>
           <p className="mt-2 text-sm leading-6 text-slate-500">
-            Share your code — when a new player quotes it and joins, your
-            10% code appears below.
+            {!rewardSettings.referral.enabled
+              ? "Your coach has switched the referral reward off for now — you can still share your code, but no voucher is earned for referrals."
+              : (<>Share your code — when a new player quotes it and joins, your{" "}
+            {lcFirst(referralRewardText)} voucher appears below.</>)}
           </p>
           {referralCode ? (
             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -235,7 +329,7 @@ export default async function PupilRewardsPage() {
               <ReferralCodeCopy code={referralCode} />
             </div>
           ) : null}
-          <RecordReferralForm />
+          {rewardSettings.referral.enabled ? <RecordReferralForm /> : null}
           {referrals.length > 0 ? (
             <ul className="mt-3 space-y-2">
               {referrals.map((r) => (
