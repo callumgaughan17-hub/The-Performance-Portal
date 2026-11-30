@@ -9,6 +9,7 @@ import PracticeHistory, { type PracticeLogView } from "@/app/practice-history";
 import RoundForm from "@/app/round-form";
 import RoundsPanel from "@/app/rounds-panel";
 import type { RoundRow } from "@/lib/practice";
+import EmptyState from "@/app/empty-state";
 
 /** Coach practice — pick a pupil, see their logs and rounds, log for them. */
 export default async function CoachPracticePage({
@@ -79,13 +80,14 @@ export default async function CoachPracticePage({
       </section>
 
       {!list.length ? (
-        <div className="card text-center">
-          <p className="font-display text-xl text-masters-800">No pupils yet</p>
-          <p className="mt-2 text-sm text-slate-500">
-            Share your invite code — once a pupil joins, their practice
-            logs and rounds live here.
-          </p>
-        </div>
+        <EmptyState
+          title="No pupils yet"
+          ctaHref="/coach#invite"
+          ctaLabel="Share your invite code"
+        >
+          Share your invite code — once a pupil joins, their practice
+          logs and rounds live here.
+        </EmptyState>
       ) : (
         <>
           <form className="card flex items-center gap-3">

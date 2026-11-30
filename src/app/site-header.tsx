@@ -11,7 +11,7 @@ export default function SiteHeader() {
   const isHome = pathname === "/";
 
   return (
-    <header className="flex items-center gap-3 py-5">
+    <header className="sticky top-0 z-40 flex items-center gap-3 bg-masters-50 py-5">
       <Image
         src="/tpp-logo.png"
         alt="The Performance Portal logo"

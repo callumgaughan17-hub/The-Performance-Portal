@@ -13,7 +13,8 @@ import { GiftButtons } from "@/app/coach/gift-buttons";
 import { fmtDay, creditUsable, isoDay as bookingIsoDay } from "@/lib/booking";
 import { practiceStreak, isoDay as practiceIsoDay } from "@/lib/practice";
 import { fmtHcp } from "@/lib/combine";
-import type { ReactNode } from "react";
+import SectionHeading from "@/app/section-heading";
+import EmptyState from "@/app/empty-state";
 
 /** Slim row shapes for the dashboard's batched status reads. */
 type CombineLite = { pupil_id: string; total_score: number; test_date: string };
@@ -37,16 +38,6 @@ function fmtExpiry(s: string | null | undefined): string {
   const d = new Date(s);
   if (Number.isNaN(d.getTime())) return s;
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-}
-
-/** Prototype section heading — serif title with the emerald-to-gold bar. */
-function SectionHeading({ children }: { children: ReactNode }) {
-  return (
-    <h2 className="font-display flex items-center gap-2.5 text-[22px] leading-7 text-masters-800">
-      <span aria-hidden className="h-6 w-1.5 shrink-0 rounded-full bg-[linear-gradient(180deg,#059669,#f2c94c)]" />
-      {children}
-    </h2>
-  );
 }
 
 export default async function CoachDashboard() {
@@ -171,6 +162,18 @@ export default async function CoachDashboard() {
   const needsAttention =
     tomorrowLessons.length > 0 || pendingRewardsCount > 0 || counts.unreadNotifications > 0;
 
+  // "This week at a glance" — all from the reads above, no new queries.
+  const weekEndDate = new Date();
+  weekEndDate.setDate(weekEndDate.getDate() + 7);
+  const weekEndStr = bookingIsoDay(weekEndDate);
+  const lessonsThisWeek = bookingsData.filter((b) => b.lesson_date <= weekEndStr).length;
+  const glanceStats = [
+    { label: "Pupils", value: pupils?.length ?? 0 },
+    { label: "Swings waiting", value: totalWaiting },
+    { label: "Lessons this week", value: lessonsThisWeek },
+    { label: "Lessons tomorrow", value: tomorrowLessons.length },
+  ];
+
   return (
     <div className="space-y-5">
       <section className="card">
@@ -220,6 +223,15 @@ export default async function CoachDashboard() {
             Review swings →
           </Link>
         ) : null}
+      </section>
+
+      <section aria-label="This week at a glance" className="grid grid-cols-4 gap-2">
+        {glanceStats.map((s) => (
+          <div key={s.label} className="card p-3 text-center">
+            <p className="font-display text-2xl font-bold leading-8 text-masters-800">{s.value}</p>
+            <p className="text-[11px] font-semibold leading-4 text-slate-500">{s.label}</p>
+          </div>
+        ))}
       </section>
 
       {needsAttention ? (
@@ -287,8 +299,8 @@ export default async function CoachDashboard() {
         </a>
       </nav>
 
-      <section className="card space-y-3">
-        <h2 className="font-display text-xl text-masters-800">Invite pupils</h2>
+      <section className="card space-y-3" id="invite">
+        <SectionHeading>Invite pupils</SectionHeading>
         <p className="text-sm text-slate-600">
           Share your invite code with a pupil. They sign up, enter the code,
           and join your group — they only ever see you as their coach.
@@ -311,9 +323,13 @@ export default async function CoachDashboard() {
       <div className="space-y-3">
         <SectionHeading>Your pupils ({pupils?.length ?? 0})</SectionHeading>
         {!pupils?.length ? (
-          <p className="card text-sm text-slate-500">
-            No pupils yet. Share your invite code above — they&apos;ll appear here once they join.
-          </p>
+          <EmptyState
+            title="No pupils yet"
+            ctaHref="/coach#invite"
+            ctaLabel="Share your invite code"
+          >
+            Share your invite code above — they&apos;ll appear here once they join.
+          </EmptyState>
         ) : (
           <div className="space-y-3">
             {pupils.map((p) => {
@@ -395,7 +411,7 @@ export default async function CoachDashboard() {
       </div>
 
       <section className="card">
-        <h2 className="font-semibold text-masters-800">Stage 9 — what&apos;s here, what&apos;s next</h2>
+        <SectionHeading>Stage 9 — what&apos;s here, what&apos;s next</SectionHeading>
         <p className="mt-1 text-sm text-slate-600">
           Stage 9 is live: pupil tiers go live — Paid is £12/month,
           paid by the pupil through Stripe (test mode only, so no real

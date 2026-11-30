@@ -232,7 +232,7 @@ export default async function PupilBookingsPage(props: {
             <DayPicker hrefBase="/pupil/bookings" days={days} selected={selected} />
           </BookLessonForm>
 
-          <section className="card space-y-3">
+          <section className="card space-y-3" id="buy-package">
             <h2 className="font-display text-xl text-masters-800">Buy a package</h2>
             <p className="text-sm text-slate-600">
               Payments go through Stripe in test mode — no real card is

@@ -8,7 +8,8 @@ import { SubmitButton } from "@/app/submit-button";
 import { getUnreadCounts } from "@/lib/messages";
 import { PRICING } from "@/lib/pricing";
 import { getPlanView } from "@/app/actions-stage9";
-import { fmtDay } from "@/lib/booking";
+import { fmtDay, isoDay } from "@/lib/booking";
+import SectionHeading from "@/app/section-heading";
 
 export default async function PupilDashboard() {
   let supabase;
@@ -61,6 +62,29 @@ export default async function PupilDashboard() {
   const drillRows = assignments ?? [];
   const drillsDone = drillRows.filter((a) => a.completed).length;
 
+  // "This week at a glance" — next lesson (error-tolerant: a failed
+  // read just shows "no lesson booked") and this week's drills.
+  const todayStr = isoDay(new Date());
+  const { data: nextLessonRows } = await supabase
+    .from("bookings")
+    .select("lesson_date, start_time")
+    .eq("pupil_id", user.id)
+    .eq("status", "booked")
+    .gte("lesson_date", todayStr)
+    .order("lesson_date", { ascending: true })
+    .order("start_time", { ascending: true })
+    .limit(1);
+  const nextLesson = (nextLessonRows ?? [])[0] as
+    | { lesson_date: string; start_time: string }
+    | undefined;
+  const daysUntilLesson = nextLesson
+    ? Math.round(
+        (new Date(`${nextLesson.lesson_date}T00:00:00`).getTime() -
+          new Date(`${todayStr}T00:00:00`).getTime()) /
+          86400000,
+      )
+    : null;
+
   return (
     <div className="space-y-5">
       <section className="card">
@@ -80,6 +104,36 @@ export default async function PupilDashboard() {
             Sign out
           </SubmitButton>
         </form>
+      </section>
+
+      <section aria-label="This week at a glance" className="grid grid-cols-2 gap-2">
+        <div className="card p-3 text-center">
+          <p className="font-display text-lg font-bold leading-7 text-masters-800">
+            {nextLesson
+              ? `${fmtDay(nextLesson.lesson_date)}, ${nextLesson.start_time}`
+              : "No lesson booked"}
+          </p>
+          {nextLesson && daysUntilLesson !== null ? (
+            <p className="text-[11px] font-semibold leading-4 text-slate-500">
+              Next lesson ·{" "}
+              {daysUntilLesson <= 0
+                ? "today"
+                : daysUntilLesson === 1
+                  ? "tomorrow"
+                  : `in ${daysUntilLesson} days`}
+            </p>
+          ) : (
+            <Link href="/pupil/bookings" className="text-[11px] font-semibold leading-4 text-masters-700 underline">
+              Book a lesson →
+            </Link>
+          )}
+        </div>
+        <div className="card p-3 text-center">
+          <p className="font-display text-lg font-bold leading-7 text-masters-800">
+            {drillRows.length > 0 ? `${drillsDone} of ${drillRows.length}` : "No drills set"}
+          </p>
+          <p className="text-[11px] font-semibold leading-4 text-slate-500">Drills done this week</p>
+        </div>
       </section>
 
       <nav className="grid grid-cols-2 gap-2" aria-label="Pupil sections">
@@ -123,7 +177,7 @@ export default async function PupilDashboard() {
       </nav>
 
       <section className="card space-y-3">
-        <h2 className="font-display text-xl text-masters-800">Your coach</h2>
+        <SectionHeading>Your coach</SectionHeading>
         {coach ? (
           <p className="text-sm text-slate-600">
             <strong>{coach.full_name ?? coach.email}</strong>
@@ -142,7 +196,7 @@ export default async function PupilDashboard() {
       </section>
 
       <section className="card space-y-3">
-        <h2 className="font-display text-xl text-masters-800">Your plan</h2>
+        <SectionHeading>Your plan</SectionHeading>
         <p className="text-sm text-slate-600">
           {isPaid
             ? plan?.gifted
@@ -179,7 +233,7 @@ export default async function PupilDashboard() {
       </section>
 
       <section className="card">
-        <h2 className="font-semibold text-masters-800">Stage 9 — what&apos;s here, what&apos;s next</h2>
+        <SectionHeading>Stage 9 — what&apos;s here, what&apos;s next</SectionHeading>
         <p className="mt-1 text-sm text-slate-600">
           Stage 9 is live: pupil tiers go live — Paid is £12/month,
           paid by you through Stripe (test mode only, so no real money

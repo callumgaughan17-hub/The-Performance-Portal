@@ -10,6 +10,7 @@ import { cancelBooking, completeBooking } from "@/app/actions-stage3";
 import { saveLessonNote } from "@/app/actions-lesson-notes";
 import { ActionForm } from "@/app/action-form";
 import { SubmitButton } from "@/app/submit-button";
+import EmptyState from "@/app/empty-state";
 
 export type BookingRow = {
   id: number;
@@ -228,9 +229,15 @@ export function BookingLists(props: {
           Upcoming lessons ({upcoming.length})
         </h2>
         {!upcoming.length ? (
-          <p className="text-sm text-slate-500">
-            Nothing booked yet — pick a day and a slot above.
-          </p>
+          <EmptyState
+            title="No lessons booked yet"
+            ctaHref={props.canComplete ? "/coach#invite" : "/pupil/bookings#buy-package"}
+            ctaLabel={props.canComplete ? "Invite a pupil" : "Buy a package"}
+          >
+            {props.canComplete
+              ? "Pick a day and a slot above to book a lesson — or invite a pupil first."
+              : "Pick a day and a slot above to book your first lesson."}
+          </EmptyState>
         ) : (
           <ul className="divide-y divide-slate-100">
             {upcoming.map((b) => (

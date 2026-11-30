@@ -1,0 +1,60 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+/* Mobile bottom tab bar — signed-in users only, hidden on md and up.
+   The role comes from the server layout, so the bar never renders
+   for signed-out visitors (landing, sign-in, sign-up). */
+const TABS = {
+  coach: [
+    { href: "/coach", label: "Dashboard", icon: "⌂" },
+    { href: "/coach/swings", label: "Swings", icon: "▶" },
+    { href: "/coach/bookings", label: "Bookings", icon: "▦" },
+    { href: "/coach/messages", label: "Messages", icon: "✉" },
+  ],
+  pupil: [
+    { href: "/pupil", label: "Dashboard", icon: "⌂" },
+    { href: "/pupil/swings", label: "Swings", icon: "▶" },
+    { href: "/pupil/bookings", label: "Bookings", icon: "▦" },
+    { href: "/pupil/messages", label: "Messages", icon: "✉" },
+  ],
+} as const;
+
+export default function BottomNav({ role }: { role: "coach" | "pupil" }) {
+  const pathname = usePathname();
+  const tabs = TABS[role];
+  const home = `/${role}`;
+
+  return (
+    <nav
+      aria-label="Sections"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+    >
+      <div className="mx-auto grid max-w-md grid-cols-4 sm:max-w-lg">
+        {tabs.map((t) => {
+          // The Dashboard tab is active only on the dashboard itself;
+          // the others stay active on their sub-pages too.
+          const active =
+            pathname === t.href ||
+            (t.href !== home && pathname.startsWith(`${t.href}/`));
+          return (
+            <Link
+              key={t.href}
+              href={t.href}
+              aria-current={active ? "page" : undefined}
+              className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold ${
+                active ? "text-masters-700" : "text-slate-500"
+              }`}
+            >
+              <span aria-hidden className="text-lg leading-none">
+                {t.icon}
+              </span>
+              {t.label}
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}

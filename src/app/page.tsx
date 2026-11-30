@@ -109,11 +109,25 @@ export default async function Home() {
 
       <section className="card">
         <h2 className="font-semibold text-masters-800">How it works</h2>
-        <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-600">
-          <li>Coaches sign up with email and password — founders are free forever.</li>
-          <li>Each coach gets an invite code to share with their pupils.</li>
-          <li>Pupils sign up, join their coach, and see only their own coach.</li>
-          <li>Pupils start on Free. Paid is £12/month, paid by the pupil — upgrade from their plan page (Stripe test mode only, no real money moves).</li>
+        {/* The page has four steps, not three — each keeps its copy
+            verbatim, styled as a visual step with a gold number. */}
+        <ol className="mt-4 space-y-4">
+          {[
+            "Coaches sign up with email and password — founders are free forever.",
+            "Each coach gets an invite code to share with their pupils.",
+            "Pupils sign up, join their coach, and see only their own coach.",
+            "Pupils start on Free. Paid is £12/month, paid by the pupil — upgrade from their plan page (Stripe test mode only, no real money moves).",
+          ].map((step, i) => (
+            <li key={i} className="flex items-start gap-3">
+              <span
+                aria-hidden
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#f2c94c,#d97706)] text-sm font-bold text-[#1c1917] shadow"
+              >
+                {i + 1}
+              </span>
+              <p className="pt-1 text-sm leading-6 text-slate-600">{step}</p>
+            </li>
+          ))}
         </ol>
       </section>
     </div>

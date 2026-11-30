@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { toggleAssignment } from "@/app/actions-stage2";
 import { SubmitButton } from "@/app/submit-button";
+import EmptyState from "@/app/empty-state";
 
 /** Pupil drills — this week's assignments, tick off, full library. */
 export default async function PupilDrillsPage() {
@@ -42,13 +43,14 @@ export default async function PupilDrillsPage() {
       </section>
 
       {!rows.length ? (
-        <div className="card text-center">
-          <p className="font-display text-xl text-masters-800">No drills assigned yet</p>
-          <p className="mt-2 text-sm text-slate-500">
-            Your coach sets drills here after a lesson — usually the ones
-            that fix whatever your last Combine said was leaking.
-          </p>
-        </div>
+        <EmptyState
+          title="No drills assigned yet"
+          ctaHref="/pupil/bookings"
+          ctaLabel="Book a lesson"
+        >
+          Your coach sets drills here after a lesson — usually the ones
+          that fix whatever your last Combine said was leaking.
+        </EmptyState>
       ) : (
         <ul className="space-y-3">
           {rows.map((a) => {

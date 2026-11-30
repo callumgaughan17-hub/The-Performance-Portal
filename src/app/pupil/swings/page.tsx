@@ -8,6 +8,7 @@ import { checkinsUsedSinceLesson, videoToolsLocked } from "@/lib/tiers";
 import { SwingCard, type SwingRow } from "@/app/swing-card";
 import type { CompareSwingOption } from "@/app/swing-player";
 import UploadForm from "@/app/pupil/swings/upload-form";
+import EmptyState from "@/app/empty-state";
 
 /** Pupil swings — upload, watch, read coach feedback. */
 export default async function PupilSwingsPage() {
@@ -69,7 +70,9 @@ export default async function PupilSwingsPage() {
       </section>
 
       {session.profile.coach_id ? (
-        <UploadForm isPaid={isPaid} checkinsUsed={checkinsUsed} />
+        <div id="upload">
+          <UploadForm isPaid={isPaid} checkinsUsed={checkinsUsed} />
+        </div>
       ) : (
         <div className="card">
           <p className="text-sm text-slate-600">
@@ -83,13 +86,14 @@ export default async function PupilSwingsPage() {
       )}
 
       {!rows.length ? (
-        <div className="card text-center">
-          <p className="font-display text-xl text-masters-800">No swings yet</p>
-          <p className="mt-2 text-sm text-slate-500">
-            Upload your first swing above — your coach will leave feedback
-            here.
-          </p>
-        </div>
+        <EmptyState
+          title="No swings yet"
+          ctaHref={session.profile.coach_id ? "#upload" : "/join"}
+          ctaLabel={session.profile.coach_id ? "Upload your first swing" : "Join my coach"}
+        >
+          Upload your first swing above — your coach will leave feedback
+          here.
+        </EmptyState>
       ) : (
         rows.map((s) => (
           <SwingCard

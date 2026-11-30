@@ -11,6 +11,7 @@ import CombineCsvForm from "@/app/combine-csv-form";
 import { addCombine } from "@/app/actions-stage2";
 import { TargetsGoalsForm } from "@/app/targets-goals-form";
 import { SubmitButton } from "@/app/submit-button";
+import EmptyState from "@/app/empty-state";
 
 /** Coach Combine — pick a pupil, see their tests, add a test, edit goals. */
 export default async function CoachCombinePage({
@@ -63,13 +64,14 @@ export default async function CoachCombinePage({
       </section>
 
       {!list.length ? (
-        <div className="card text-center">
-          <p className="font-display text-xl text-masters-800">No pupils yet</p>
-          <p className="mt-2 text-sm text-slate-500">
-            Share your invite code — once a pupil joins, their Combine tests
-            and goals live here.
-          </p>
-        </div>
+        <EmptyState
+          title="No pupils yet"
+          ctaHref="/coach#invite"
+          ctaLabel="Share your invite code"
+        >
+          Share your invite code — once a pupil joins, their Combine tests
+          and goals live here.
+        </EmptyState>
       ) : (
         <>
           <form className="card flex items-center gap-3">

@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import type { MessageRow } from "@/lib/messages";
 import MessageThread from "@/app/message-thread";
+import EmptyState from "@/app/empty-state";
 
 /**
  * Coach messages — one thread per pupil. The list shows the latest
@@ -86,13 +87,14 @@ export default async function CoachMessagesPage({
           />
         </>
       ) : (pupils ?? []).length === 0 ? (
-        <div className="card text-center">
-          <p className="font-display text-xl text-masters-800">No pupils yet</p>
-          <p className="mt-2 text-sm text-slate-500">
-            Share your invite code from the dashboard — pupils appear
-            here once they join.
-          </p>
-        </div>
+        <EmptyState
+          title="No pupils yet"
+          ctaHref="/coach#invite"
+          ctaLabel="Share your invite code"
+        >
+          Share your invite code from the dashboard — pupils appear
+          here once they join.
+        </EmptyState>
       ) : (
         <ul className="space-y-3">
           {(pupils ?? []).map((p: { id: string; full_name: string | null; email: string }) => {

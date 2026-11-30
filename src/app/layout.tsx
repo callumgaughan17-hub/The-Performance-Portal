@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Playfair_Display } from "next/font/google";
 import SiteHeader from "./site-header";
+import BottomNav from "./bottom-nav";
+import { createClient } from "@/lib/supabase/server";
 import "./globals.css";
 
 const display = Playfair_Display({
@@ -18,15 +20,43 @@ export const metadata: Metadata = {
   icons: { icon: "/tpp-logo.png" },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  // Signed-in role, for the mobile bottom nav only. Any failure
+  // (Supabase not configured, signed out) just means no nav.
+  let role: "coach" | "pupil" | null = null;
+  try {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+      if (profile?.role === "coach" || profile?.role === "pupil") {
+        role = profile.role;
+      }
+    }
+  } catch {
+    role = null;
+  }
+
   return (
     <html lang="en-GB">
       <body className={display.variable}>
-        <div className="mx-auto min-h-screen w-full max-w-md px-4 pb-16 sm:max-w-lg">
+        <div
+          className={`mx-auto min-h-screen w-full max-w-md px-4 sm:max-w-lg ${
+            // Extra bottom room on mobile while the bottom nav is shown,
+            // so it never covers the footer or content.
+            role ? "pb-24 md:pb-16" : "pb-16"
+          }`}
+        >
           <SiteHeader />
           <main>{children}</main>
           <footer className="mt-10 border-t border-slate-200 pt-4 text-center text-xs text-slate-500">
@@ -36,6 +66,7 @@ export default function RootLayout({
             </span>
           </footer>
         </div>
+        {role ? <BottomNav role={role} /> : null}
       </body>
     </html>
   );

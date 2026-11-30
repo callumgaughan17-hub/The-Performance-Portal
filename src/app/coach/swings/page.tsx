@@ -10,6 +10,7 @@ import type { CompareSwingOption } from "@/app/swing-player";
 import { cleanupOldVideos } from "@/app/actions-stage2";
 import { SubmitButton } from "@/app/submit-button";
 import { PRICING } from "@/lib/pricing";
+import EmptyState from "@/app/empty-state";
 
 /** Coach swing inbox — awaiting feedback first, then reviewed. */
 export default async function CoachSwingsPage() {
@@ -120,14 +121,15 @@ export default async function CoachSwingsPage() {
       </form>
 
       {!rows.length ? (
-        <div className="card text-center">
-          <p className="font-display text-xl text-masters-800">No swings yet</p>
-          <p className="mt-2 text-sm text-slate-500">
-            When a pupil uploads a swing it lands here, waiting for your
-            feedback. Pupils upload from their Swings page (max 30 seconds,
-            25 MB).
-          </p>
-        </div>
+        <EmptyState
+          title="No swings yet"
+          ctaHref="/coach"
+          ctaLabel="Invite a pupil"
+        >
+          When a pupil uploads a swing it lands here, waiting for your
+          feedback. Pupils upload from their Swings page (max 30 seconds,
+          25 MB).
+        </EmptyState>
       ) : (
         rows.map((s) => (
           <SwingCard

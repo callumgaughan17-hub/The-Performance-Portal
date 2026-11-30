@@ -15,6 +15,7 @@ import {
 } from "@/app/actions-stage3";
 import { DayPicker, BookingLists, type BookingRow } from "@/app/booking-ui";
 import { BookLessonForm } from "@/app/book-lesson-form";
+import EmptyState from "@/app/empty-state";
 import { ActionForm } from "@/app/action-form";
 import { SubmitButton } from "@/app/submit-button";
 import {
@@ -216,10 +217,13 @@ export default async function CoachBookingsPage(props: {
           <DayPicker hrefBase="/coach/bookings" days={days} selected={selected} />
         </BookLessonForm>
       ) : (
-        <p className="card text-sm text-slate-500">
-          No pupils yet — share your invite code from the dashboard and
-          they&apos;ll appear here.
-        </p>
+        <EmptyState
+          title="No pupils yet"
+          ctaHref="/coach#invite"
+          ctaLabel="Share your invite code"
+        >
+          Share your invite code from the dashboard and they&apos;ll appear here.
+        </EmptyState>
       )}
 
       <BookingLists
