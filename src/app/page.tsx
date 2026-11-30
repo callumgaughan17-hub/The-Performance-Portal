@@ -54,9 +54,6 @@ export default async function Home() {
           <span className="rounded-full bg-sky-400 px-3 py-1.5 text-white">◎ Combine</span>
           <span className="rounded-full bg-emerald-400 px-3 py-1.5 text-[#052e16]">★ Goals</span>
         </div>
-        <p className="mt-5 inline-flex rounded-full bg-azalea-100 px-3 py-1 text-xs font-semibold text-azalea-800">
-          Paid plan £12/month · Stripe test mode only — no real money moves
-        </p>
       </section>
 
       {!configured && (
@@ -78,11 +75,29 @@ export default async function Home() {
       )}
 
       <section className="space-y-3">
-        <Link href="/sign-up?role=coach" className="btn-primary">
-          I&apos;m a coach — sign up
+        <Link href="/sign-up?role=coach" className="card block border-masters-200 p-5">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-600 text-xl font-bold text-white">
+            C
+          </span>
+          <span className="mt-3 block font-display text-2xl font-bold text-slate-900">
+            I&apos;m a Coach
+          </span>
+          <span className="mt-1 block text-sm leading-6 text-slate-600">
+            See your pupils, clear the swings waiting for feedback, set drills,
+            Combines and goals.
+          </span>
         </Link>
-        <Link href="/sign-up?role=pupil" className="btn-secondary">
-          I&apos;m a pupil — sign up
+        <Link href="/sign-up?role=pupil" className="card block border-sky-200 p-5">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-sky-500 text-xl font-bold text-white">
+            P
+          </span>
+          <span className="mt-3 block font-display text-2xl font-bold text-slate-900">
+            I&apos;m a Pupil
+          </span>
+          <span className="mt-1 block text-sm leading-6 text-slate-600">
+            See your focus, your coach&apos;s feedback, this week&apos;s drills,
+            your Combine trend and your goal handicap.
+          </span>
         </Link>
         <Link href="/sign-in" className="btn-secondary">
           Sign in

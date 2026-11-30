@@ -248,13 +248,13 @@ export default async function CoachDashboard() {
       ) : null}
 
       <nav className="grid grid-cols-2 gap-2" aria-label="Coach sections">
-        <a href="/coach/swings" className="card p-3 text-center text-sm font-semibold text-masters-700">
+        <a href="/coach/swings" className="card border-green-200 bg-green-100 p-3 text-center text-sm font-semibold text-green-800">
           Swings
         </a>
-        <a href="/coach/drills" className="card p-3 text-center text-sm font-semibold text-masters-700">
+        <a href="/coach/drills" className="card border-amber-200 bg-amber-100 p-3 text-center text-sm font-semibold text-amber-800">
           Drills
         </a>
-        <a href="/coach/combine" className="card p-3 text-center text-sm font-semibold text-masters-700">
+        <a href="/coach/combine" className="card border-sky-200 bg-sky-100 p-3 text-center text-sm font-semibold text-sky-800">
           Combine
         </a>
         <a href="/coach/practice" className="card p-3 text-center text-sm font-semibold text-masters-700">
