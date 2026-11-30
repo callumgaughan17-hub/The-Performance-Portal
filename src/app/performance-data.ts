@@ -81,6 +81,7 @@ export function buildPerformanceData(args: {
     rounds: sortedRounds.map((r) => {
       const expected = expectedScore(r.par, r.holes, args.handicap);
       return {
+        id: r.id,
         roundDate: r.round_date,
         course: r.course,
         holes: r.holes,

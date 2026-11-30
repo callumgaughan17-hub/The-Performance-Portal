@@ -28,6 +28,7 @@ export type PerformanceTest = {
 };
 
 export type PerformanceRound = {
+  id: number;
   roundDate: string;
   course: string;
   holes: number;
@@ -369,7 +370,7 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
             </p>
             <ul className="divide-y divide-slate-100">
               {recentRounds.map((r) => (
-                <li key={`${r.roundDate}-${r.grossScore}`} className="py-2.5">
+                <li key={r.id} className="py-2.5">
                   <div className="flex items-baseline justify-between gap-2">
                     <p className="font-semibold text-slate-900">
                       {r.grossScore}{" "}
