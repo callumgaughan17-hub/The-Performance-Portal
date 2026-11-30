@@ -14,12 +14,16 @@ import { fmtHcp } from "@/lib/combine";
 import { publicAppUrl, inviteLink } from "@/lib/appUrl";
 import SectionHeading from "@/app/section-heading";
 import EmptyState from "@/app/empty-state";
+import { computeAtRisk } from "@/lib/at-risk";
 
 /** Slim row shapes for the dashboard's batched status reads. */
 type AwaitingLite = { pupil_id: string };
 type BookingLite = { pupil_id: string; lesson_date: string; start_time: string; note: string };
 type GoalsLite = { pupil_id: string; current_handicap: number | null; goal_handicap: number | null; focus: string };
 type CreditLite = { pupil_id: string; package_name: string; lessons_total: number; lessons_used: number; expires_at: string | null };
+type PracticeLite = { pupil_id: string; log_date: string };
+type SwingLite = { pupil_id: string; created_at: string };
+type CompletedLite = { pupil_id: string; lesson_date: string };
 
 function initialsOf(p: { full_name: string | null; email: string }): string {
   const name = (p.full_name ?? "").trim();
@@ -73,12 +77,15 @@ export default async function CoachDashboard() {
   const tomorrowDate = new Date();
   tomorrowDate.setDate(tomorrowDate.getDate() + 1);
   const tomorrowStr = bookingIsoDay(tomorrowDate);
-  const [awaitingData, bookingsData, goalsData, creditsData, pendingRewardsCount]: [
+  const [awaitingData, bookingsData, goalsData, creditsData, pendingRewardsCount, practiceData, swingsData, completedData]: [
     AwaitingLite[],
     BookingLite[],
     GoalsLite[],
     CreditLite[],
     number,
+    PracticeLite[],
+    SwingLite[],
+    CompletedLite[],
   ] = pupilIds.length
     ? await Promise.all([
         supabase.from("swings").select("pupil_id").eq("coach_id", user.id).eq("status", "awaiting"),
@@ -104,14 +111,38 @@ export default async function CoachDashboard() {
           .select("id", { count: "exact", head: true })
           .eq("coach_id", user.id)
           .eq("status", "pending"),
-      ]).then(([a, b, c, d, e]) => [
+        // At-risk reads — latest row per pupil wins (ordered newest
+        // first); a pupil with no rows simply has no latest date.
+        supabase
+          .from("practice_logs")
+          .select("pupil_id, log_date")
+          .in("pupil_id", pupilIds)
+          .order("log_date", { ascending: false })
+          .limit(500),
+        supabase
+          .from("swings")
+          .select("pupil_id, created_at")
+          .in("pupil_id", pupilIds)
+          .order("created_at", { ascending: false })
+          .limit(500),
+        supabase
+          .from("bookings")
+          .select("pupil_id, lesson_date")
+          .eq("coach_id", user.id)
+          .eq("status", "completed")
+          .order("lesson_date", { ascending: false })
+          .limit(500),
+      ]).then(([a, b, c, d, e, f, g, h]) => [
         (a.data ?? []) as AwaitingLite[],
         (b.data ?? []) as BookingLite[],
         (c.data ?? []) as GoalsLite[],
         (d.data ?? []) as CreditLite[],
         (e.count ?? 0) as number,
+        (f.data ?? []) as PracticeLite[],
+        (g.data ?? []) as SwingLite[],
+        (h.data ?? []) as CompletedLite[],
       ])
-    : [[], [], [], [], 0];
+    : [[], [], [], [], 0, [], [], []];
 
   const waitingByPupil = new Map<string, number>();
   for (const s of awaitingData) waitingByPupil.set(s.pupil_id, (waitingByPupil.get(s.pupil_id) ?? 0) + 1);
@@ -126,8 +157,27 @@ export default async function CoachDashboard() {
   for (const cr of creditsData) {
     if (!packageByPupil.has(cr.pupil_id)) packageByPupil.set(cr.pupil_id, cr.package_name);
   }
+  // At-risk pupils — latest date per pupil wins (the reads above
+  // are ordered newest first); no rows means "never".
+  const lastPractice = new Map<string, string>();
+  for (const r of practiceData) if (!lastPractice.has(r.pupil_id)) lastPractice.set(r.pupil_id, r.log_date);
+  const lastSwing = new Map<string, string>();
+  for (const s of swingsData) if (!lastSwing.has(s.pupil_id)) lastSwing.set(s.pupil_id, s.created_at);
+  const lastCompletedLesson = new Map<string, string>();
+  for (const b of completedData) if (!lastCompletedLesson.has(b.pupil_id)) lastCompletedLesson.set(b.pupil_id, b.lesson_date);
+  const atRisk = computeAtRisk(
+    (pupils ?? []).map((p) => ({
+      pupilId: p.id as string,
+      joinedAt: (p.created_at ?? null) as string | null,
+      lastPracticeDate: lastPractice.get(p.id as string) ?? null,
+      lastSwingAt: lastSwing.get(p.id as string) ?? null,
+      lastCompletedLessonDate: lastCompletedLesson.get(p.id as string) ?? null,
+      hasUpcomingLesson: nextLesson.has(p.id as string),
+    })),
+  );
+  const atRiskByPupil = new Map(atRisk.map((a) => [a.pupilId, a]));
   const needsAttention =
-    tomorrowLessons.length > 0 || pendingRewardsCount > 0 || counts.unreadNotifications > 0;
+    tomorrowLessons.length > 0 || pendingRewardsCount > 0 || counts.unreadNotifications > 0 || atRisk.length > 0;
 
   // "This week at a glance" — all from the reads above, no new queries.
   const weekEndDate = new Date();
@@ -214,6 +264,11 @@ export default async function CoachDashboard() {
         <div className="space-y-3">
           <SectionHeading>Needs your attention</SectionHeading>
           <div className="space-y-2">
+            {atRisk.length > 0 ? (
+              <Link href="/coach#at-risk" className="block rounded-2xl border border-gold bg-white p-3.5 text-sm leading-6 text-slate-800">
+                ⚠ <span className="font-semibold">{atRisk.length} pupil{atRisk.length === 1 ? "" : "s"} at risk</span> — no practice, lesson or swing for a while →
+              </Link>
+            ) : null}
             {pendingRewardsCount > 0 ? (
               <Link href="/coach/rewards" className="block rounded-2xl border border-gold bg-white p-3.5 text-sm leading-6 text-slate-800">
                 ★ <span className="font-semibold">{pendingRewardsCount} reward{pendingRewardsCount === 1 ? "" : "s"} waiting for approval</span> — a pupil has earned a goal, practice or referral reward →
@@ -342,19 +397,25 @@ export default async function CoachDashboard() {
                   {goals?.focus ? (
                     <p className="mt-3 text-sm leading-6 text-slate-600">{goals.focus}</p>
                   ) : null}
-                  {/* At most three pills — tier, swings waiting, next
-                      lesson. Combine, practice and credits live on the
-                      pupil detail page (/coach/pupil/[id]). */}
+                  {/* At most three pills — tier, at-risk, swings
+                      waiting, next lesson. When all four would show,
+                      the next-lesson pill drops (the at-risk flag and
+                      the swings waiting are the urgent ones). Combine,
+                      practice and credits live on the pupil detail
+                      page (/coach/pupil/[id]). */}
                   <div className="mt-2 flex flex-wrap gap-2">
                     <span className={`pill ${paid ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
                       ★ {paid ? (gifted ? "Paid · gifted" : "Paid") : "Free"}
                     </span>
+                    {atRiskByPupil.has(p.id) ? (
+                      <span className="pill bg-amber-100 text-amber-800">⚠ At risk</span>
+                    ) : null}
                     {waiting > 0 ? (
                       <span className="pill bg-amber-100 text-amber-800">
                         {waiting} swing{waiting > 1 ? "s" : ""} waiting
                       </span>
                     ) : null}
-                    {next ? (
+                    {next && !(atRiskByPupil.has(p.id) && waiting > 0) ? (
                       <span className="pill bg-sky-100 text-sky-800">
                         Next: {fmtDay(next.lesson_date)}, {next.start_time}
                       </span>
@@ -377,6 +438,40 @@ export default async function CoachDashboard() {
           </div>
         )}
       </div>
+
+      {atRisk.length > 0 ? (
+        <div className="space-y-3" id="at-risk">
+          <SectionHeading>At risk ({atRisk.length})</SectionHeading>
+          <p className="text-sm text-slate-600">
+            These pupils haven&apos;t practised, had a lesson or uploaded a swing for a while — a quick check-in can bring them back.
+          </p>
+          <div className="space-y-3">
+            {atRisk.map((a) => {
+              const pupil = (pupils ?? []).find((pp) => pp.id === a.pupilId);
+              const name = pupil ? (pupil.full_name ?? pupil.email) : "Pupil";
+              return (
+                <div key={a.pupilId} className="card">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900">{name}</p>
+                      <ul className="mt-1 space-y-0.5">
+                        {a.reasons.map((r) => (
+                          <li key={r.key} className="text-sm leading-6 text-slate-600">
+                            ⚠ {r.text}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <Link href={`/coach/messages?pupil=${a.pupilId}`} className="btn-gold shrink-0">
+                      Message
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
     </div>
   );
