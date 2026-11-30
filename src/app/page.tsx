@@ -31,7 +31,7 @@ export default async function Home() {
 
   return (
     <div className="space-y-5">
-      <section className="card bg-masters-600 text-white">
+      <section className="card">
         <Image
           src="/tpp-logo.png"
           alt="The Performance Portal logo"
@@ -39,10 +39,10 @@ export default async function Home() {
           height={96}
           className="h-24 w-24 rounded-full ring-2 ring-azalea-400"
         />
-        <h1 className="mt-3 font-display text-3xl font-bold leading-tight">
-          The <em className="text-azalea-300">Performance</em> Portal
+        <h1 className="mt-3 font-display text-3xl font-bold leading-tight text-masters-800">
+          The <em className="text-azalea-800">Performance</em> Portal
         </h1>
-        <p className="mt-2 text-sm text-white">
+        <p className="mt-2 text-sm text-slate-600">
           The coach–pupil hub: swing video, drills, Trackman Combine,
           Targets &amp; Goals, booking, messaging and Rewards.
         </p>
