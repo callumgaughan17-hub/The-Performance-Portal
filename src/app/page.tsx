@@ -41,8 +41,8 @@ export default async function Home() {
             className="h-28 w-28 rounded-full ring-2 ring-azalea-400"
           />
         </div>
-        <h1 className="mt-4 text-sm font-bold tracking-[0.22em] text-gold-bright">
-          THE PERFORMANCE PORTAL
+        <h1 className="mt-4 font-display text-3xl font-bold leading-tight text-white">
+          The <em className="text-azalea-300">Performance</em> Portal
         </h1>
         <p className="mx-auto mt-3 max-w-xs text-sm leading-6 text-white/85">
           The hub for coach and pupil — swings, feedback, drills, Trackman
