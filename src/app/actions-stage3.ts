@@ -13,6 +13,7 @@ import {
   fmtTime,
   isoDay,
   parseIsoDay,
+  slotOnByDefault,
 } from "@/lib/booking";
 import { getStripe, stripeNotConfiguredError, appUrl } from "@/lib/stripe";
 import { createNotification, maybeNotifyLowCredits } from "@/lib/notify";
@@ -127,6 +128,7 @@ export async function saveLessonPrice(_prev: Stage3Result, fd: FormData): Promis
   });
   if (error) return { ok: false, error: error.message };
   revalidatePath("/coach/bookings");
+  revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
 }
@@ -186,6 +188,7 @@ export async function savePackage(_prev: Stage3Result, fd: FormData): Promise<St
     if (error) return { ok: false, error: error.message };
   }
   revalidatePath("/coach/bookings");
+  revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
 }
@@ -212,6 +215,7 @@ export async function togglePackage(_prev: Stage3Result, fd: FormData): Promise<
     .eq("id", packageId);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/coach/bookings");
+  revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
 }
@@ -220,7 +224,7 @@ export async function togglePackage(_prev: Stage3Result, fd: FormData): Promise<
 /* Availability (coach)                                                */
 /* ------------------------------------------------------------------ */
 
-/** Coach saves one weekday's 7 slots (checkboxes slot_09:00 etc.). */
+/** Coach saves one weekday's 12 slots (checkboxes slot_08:00 etc.). */
 export async function saveAvailability(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
   if (!session) return notCoach();
@@ -244,6 +248,7 @@ export async function saveAvailability(_prev: Stage3Result, fd: FormData): Promi
     if (error) return { ok: false, error: error.message };
   }
   revalidatePath("/coach/bookings");
+  revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
 }
@@ -284,6 +289,7 @@ export async function blockSlot(_prev: Stage3Result, fd: FormData): Promise<Stag
   );
   if (error) return { ok: false, error: error.message };
   revalidatePath("/coach/bookings");
+  revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
 }
@@ -303,6 +309,7 @@ export async function unblockSlot(_prev: Stage3Result, fd: FormData): Promise<St
     .eq("start_time", time);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/coach/bookings");
+  revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
 }
@@ -363,7 +370,7 @@ export async function bookLesson(
   const day = parseIsoDay(date);
   if (!day) return { ok: false, error: "Pick a date for the lesson." };
   if (!(SLOT_TIMES as readonly string[]).includes(time)) {
-    return { ok: false, error: "Pick one of the lesson slots (09:00–18:00)." };
+    return { ok: false, error: "Pick one of the lesson slots (08:00–19:00)." };
   }
   const allowed = bookingDays().map((d) => d.iso);
   if (!allowed.includes(date)) {
@@ -373,7 +380,10 @@ export async function bookLesson(
     };
   }
   const admin = createAdminClient();
-  // Weekly availability: a row saying off means the slot is not offered.
+  // Weekly availability: a row saying off means the slot is not
+  // offered. A slot with NO row is offered only if it is on by
+  // default (09:00, 12:00, 15:00, 18:00) — the newer hours start
+  // off until the coach switches them on in Settings.
   const { data: avail } = await admin
     .from("coach_availability")
     .select("is_on")
@@ -381,7 +391,10 @@ export async function bookLesson(
     .eq("weekday", day.getDay())
     .eq("slot_time", time)
     .single();
-  if (avail && (avail as { is_on: boolean }).is_on === false) {
+  if (
+    (avail && (avail as { is_on: boolean }).is_on === false) ||
+    (!avail && !slotOnByDefault(time))
+  ) {
     return {
       ok: false,
       error: `Your coach does not offer the ${fmtTime(time)} slot on ${fmtDay(date)}s. Pick another slot.`,

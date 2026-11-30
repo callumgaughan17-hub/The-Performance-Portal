@@ -28,6 +28,7 @@ import {
   fmtTime,
   isoDay,
   parseIsoDay,
+  slotOnByDefault,
 } from "@/lib/booking";
 
 const WEEKDAYS: { n: number; label: string }[] = [
@@ -141,6 +142,9 @@ export default async function CoachBookingsPage(props: {
   const names: Record<string, string> = {};
   for (const p of pupils) names[p.id] = p.full_name ?? p.email;
 
+  const availByKey = new Map(
+    availRows.map((a) => [`${a.weekday}:${a.slot_time}`, a.is_on]),
+  );
   const availOff = new Set(
     availRows.filter((a) => !a.is_on).map((a) => `${a.weekday}:${a.slot_time}`),
   );
@@ -153,10 +157,13 @@ export default async function CoachBookingsPage(props: {
       .map((b) => b.start_time),
   );
   // Slot states for the booking form, precomputed here so the client
-  // form needs no booking helpers of its own.
+  // form needs no booking helpers of its own. A slot with no
+  // availability row is offered only if it is on by default
+  // (09:00, 12:00, 15:00, 18:00) — the newer hours start off.
   const slotOptions = SLOT_TIMES.map((t) => {
     const isBooked = bookedToday.has(t);
-    const isOff = availOff.has(`${weekday}:${t}`);
+    const availRow = availByKey.get(`${weekday}:${t}`);
+    const isOff = availRow === undefined ? !slotOnByDefault(t) : !availRow;
     const isBlocked = blockedToday.has(t);
     return {
       time: t,
@@ -240,8 +247,9 @@ export default async function CoachBookingsPage(props: {
         <h2 className="font-display text-xl text-masters-800">Weekly availability</h2>
         <p className="text-sm text-slate-600">
           Tick the slots you offer each day. Unticked slots can&apos;t be
-          booked. If you never change anything, all 7 slots are on every
-          day.
+          booked. Only 9:00am, 12:00pm, 3:00pm and 6:00pm are on by
+          default — the other hours start off until you switch them on
+          here. (Diary hours also live on the Settings page.)
         </p>
         {WEEKDAYS.map((wd) => (
           <ActionForm key={wd.n} action={saveAvailability} className="rounded-xl border border-slate-200 p-3" savedMessage="Availability saved.">
@@ -249,13 +257,14 @@ export default async function CoachBookingsPage(props: {
             <p className="mb-2 text-sm font-semibold text-slate-900">{wd.label}</p>
             <div className="flex flex-wrap gap-2">
               {SLOT_TIMES.map((t) => {
-                const off = availOff.has(`${wd.n}:${t}`);
+                const availRow = availByKey.get(`${wd.n}:${t}`);
+                const on = availRow === undefined ? slotOnByDefault(t) : availRow;
                 return (
                   <label
                     key={t}
                     className="flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700"
                   >
-                    <input type="checkbox" name={`slot_${t}`} defaultChecked={!off} />
+                    <input type="checkbox" name={`slot_${t}`} defaultChecked={on} />
                     {fmtTime(t)}
                   </label>
                 );

@@ -1,0 +1,141 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createAdminClient } from "@/lib/supabase/server";
+import { getSessionProfile } from "@/lib/stage2";
+
+/**
+ * Coach settings actions (/coach/settings).
+ *
+ * All actions return a result object instead of throwing, so a bad
+ * save shows as a plain message on the page — never the generic
+ * "Application error" page (the Stage 11 pattern). All are
+ * coach-only: they re-check the caller's role via getSessionProfile
+ * and, for removePupil, scope the update to the coach's own pupils.
+ *
+ * The profile columns these actions write (club, bio,
+ * email_notify_*) only exist once supabase/schema-settings.sql has
+ * been run; until then the update fails and returns its error
+ * instead of crashing — the Settings page itself still renders
+ * (error-tolerant reads).
+ */
+export type SettingsResult = {
+  ok: boolean;
+  error?: string;
+};
+
+function str(fd: FormData, key: string): string {
+  return String(fd.get(key) ?? "").trim();
+}
+
+/** The signed-in coach, or null when not signed in as a coach. */
+async function requireCoach() {
+  const session = await getSessionProfile();
+  if (!session || session.profile.role !== "coach") return null;
+  return session;
+}
+
+/** Shared "not a coach" result for the coach-only actions below. */
+function notCoach(): SettingsResult {
+  return {
+    ok: false,
+    error: "Only coaches can do that. Sign in as a coach first.",
+  };
+}
+
+/**
+ * Coach edits their own public profile: display name, home club
+ * and a short bio (max 500 characters). Shown to pupils.
+ */
+export async function savePublicProfile(
+  _prev: SettingsResult,
+  fd: FormData,
+): Promise<SettingsResult> {
+  const session = await requireCoach();
+  if (!session) return notCoach();
+  const fullName = str(fd, "full_name");
+  const club = str(fd, "club");
+  const bio = str(fd, "bio");
+  if (!fullName) {
+    return { ok: false, error: "Add your display name first." };
+  }
+  if (bio.length > 500) {
+    return {
+      ok: false,
+      error: "Keep your bio to 500 characters or fewer.",
+    };
+  }
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("profiles")
+    .update({ full_name: fullName, club, bio })
+    .eq("id", session.userId);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/coach/settings");
+  revalidatePath("/coach");
+  return { ok: true };
+}
+
+/**
+ * Coach switches which notification emails they receive
+ * (bookings, payments, reminders). In-app notifications always
+ * arrive — these checkboxes only control the email copy
+ * (see src/lib/notify.ts, which records a skipped email as
+ * 'muted'). Unchecked boxes send nothing, so each pref is read
+ * as "on" only when its checkbox was ticked.
+ */
+export async function saveNotificationPrefs(
+  _prev: SettingsResult,
+  fd: FormData,
+): Promise<SettingsResult> {
+  const session = await requireCoach();
+  if (!session) return notCoach();
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("profiles")
+    .update({
+      email_notify_bookings: fd.get("email_notify_bookings") === "on",
+      email_notify_payments: fd.get("email_notify_payments") === "on",
+      email_notify_reminders: fd.get("email_notify_reminders") === "on",
+    })
+    .eq("id", session.userId);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/coach/settings");
+  return { ok: true };
+}
+
+/**
+ * Coach unlinks a pupil: their profiles.coach_id is set to null,
+ * but ONLY where the pupil id matches AND coach_id is this coach.
+ * Nothing is deleted — all of the pupil's history (swings,
+ * bookings, payments, practice, Combine) stays in place, and the
+ * pupil keeps their account (they can join another coach with a
+ * new invite code). Returns an error when the pupil is not one
+ * of this coach's.
+ */
+export async function removePupil(
+  _prev: SettingsResult,
+  fd: FormData,
+): Promise<SettingsResult> {
+  const session = await requireCoach();
+  if (!session) return notCoach();
+  const pupilId = str(fd, "pupil_id");
+  if (!pupilId) {
+    return { ok: false, error: "Pick a pupil to remove first." };
+  }
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("profiles")
+    .update({ coach_id: null })
+    .eq("id", pupilId)
+    .eq("role", "pupil")
+    .eq("coach_id", session.userId)
+    .select("id");
+  if (error) return { ok: false, error: error.message };
+  if (!data?.length) {
+    return { ok: false, error: "That pupil is not one of yours." };
+  }
+  revalidatePath("/coach/settings");
+  revalidatePath("/coach");
+  return { ok: true };
+}

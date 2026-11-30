@@ -1,18 +1,42 @@
 /**
  * Stage 3 — booking shared helpers (server + pages).
- * Slot times and the 14-day picker come from the Muse prototype:
- * 60-minute lessons at 09:00, 10:30, 12:00, 13:30, 15:00, 16:30, 18:00.
+ * Slot times: 60-minute lessons on the hour, 08:00–19:00 starts
+ * (12 slots; the last lesson ends at 20:00). The old 7-slot set
+ * (09:00, 10:30, 12:00, 13:30, 15:00, 16:30, 18:00) is kept only
+ * in the database CHECK constraints (supabase/schema-settings.sql)
+ * so existing bookings on those times still validate — the app
+ * itself only ever offers the 12 hourly starts.
  */
 
 export const SLOT_TIMES = [
+  "08:00",
   "09:00",
-  "10:30",
+  "10:00",
+  "11:00",
   "12:00",
-  "13:30",
+  "13:00",
+  "14:00",
   "15:00",
-  "16:30",
+  "16:00",
+  "17:00",
   "18:00",
+  "19:00",
 ] as const;
+
+/**
+ * The hourly slots that were offered under the old 7-slot set, and
+ * so stay ON by default: a coach with no coach_availability row
+ * for one of these is treated as offering it. The other 8 hourly
+ * slots start OFF (supabase/schema-settings.sql seeds is_on=false
+ * rows for existing coaches) until the coach switches them on in
+ * Settings — see slotOnByDefault().
+ */
+export const DEFAULT_ON_SLOTS = ["09:00", "12:00", "15:00", "18:00"] as const;
+
+/** True when a slot is offered by default (no availability row). */
+export function slotOnByDefault(slot: string): boolean {
+  return (DEFAULT_ON_SLOTS as readonly string[]).includes(slot);
+}
 
 export type SlotTime = (typeof SLOT_TIMES)[number];
 

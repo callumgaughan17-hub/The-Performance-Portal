@@ -63,6 +63,10 @@ the real Checkout round-trip, webhook delivery from Stripe, actual
 email delivery, or the end-to-end book/pay/cancel flow against a live
 database — those need the go-live steps done first. Video compression
 still not built (Stage 5); tier gating beyond basic-drills is Stage 9.
+Slot times have since changed: 12 hourly starts 08:00–19:00 (last
+lesson ends 20:00), only 09:00/12:00/15:00/18:00 on by default —
+see "Coach Settings" below. The old 7 times survive only in the
+database CHECK constraints so existing bookings still validate.
 
 ## Stage 4 — messaging + notifications
 
@@ -406,6 +410,82 @@ what breaks, go-live checklist, domain (when the user buys it).
   or cancelled ones; `{ok, error}` results, 10 s DB timeout.
 - Coach form under completed/past lessons on /coach/bookings;
   pupil sees the note read-only on /pupil/bookings.
+
+## Coach Settings (design pass, 2026-11-30)
+
+One settings page per coach, plus hourly availability 08:00–19:00.
+
+- **DONE 2026-11-30 (built + verified locally, NOT pushed, NOT live).**
+  Built: `supabase/schema-settings.sql` (widens the slot-time CHECK
+  constraints on coach_availability / blocked_slots / bookings to
+  the union of the 12 hourly times and the old 7 — 15 values, so
+  existing bookings at 10:30 etc. still validate; seeds is_on=false
+  rows for the 8 new slots × 7 weekdays for every existing coach;
+  adds club, bio, email_notify_bookings, email_notify_payments,
+  email_notify_reminders, home_club, handedness, about,
+  years_playing to profiles; allows 'muted' as a notifications
+  email_status. No new tables, no new grants. Safe to re-run;
+  validated with pglast, 18 statements); `src/lib/booking.ts`
+  gains `SLOT_TIMES` (12 hourly starts 08:00–19:00),
+  `DEFAULT_ON_SLOTS` (09:00, 12:00, 15:00, 18:00) and
+  `slotOnByDefault()`; `src/app/actions-stage3.ts` bookLesson
+  refuses a slot with no availability row unless it is on by
+  default, and the Stage 3 actions now also revalidate
+  /coach/settings; both booking pages compute slot availability
+  the same way (row off = not offered, no row = only the four
+  defaults offered); `src/lib/notify.ts` honours the coach's
+  email prefs (booking kinds → email_notify_bookings, payment
+  kinds → email_notify_payments, lesson_reminder →
+  email_notify_reminders; other kinds email as before; a pref
+  that is off skips the email, records email_status 'muted' and
+  logs it — the in-app row is always still created; the pref
+  read is error-tolerant, so email goes out as before until
+  schema-settings.sql is run); `src/app/actions-settings.ts`
+  (savePublicProfile — display name, club, bio max 500 chars;
+  saveNotificationPrefs — the three email_notify_* booleans;
+  removePupil — sets profiles.coach_id to null only for the
+  coach's own pupil, deletes nothing; all coach-only, all
+  returning {ok, error}); `/coach/settings` (diary hours,
+  block custom slots, prices & packages with per-package edit
+  forms, pupils with tier + usable credits + View profile link
+  to /coach/pupil/[id] + Remove, invite code, notification
+  checkboxes, public profile, info-only lines for the £12/month
+  platform-wide Paid tier and platform Stripe account —
+  error-tolerant reads, renders before the SQL is run); Settings
+  tile on the coach dashboard. `npm run typecheck` and
+  `npm run build` pass. To go live: run schema-settings.sql in
+  Supabase (AFTER schema-stage3.sql and schema-lesson-notes.sql),
+  push to GitHub, then smoke-test (see README). NOT built, by
+  design: no lesson-length choice — 60-minute lessons are baked
+  into booking logic (duration_mins, credit = 1 lesson, slot
+  grid) and a 30-minute option would complicate it. NOT verified
+  without live Supabase keys: the real migration run, or the
+  settings flows against a live database. One known wrinkle:
+  editing one of your own packages via savePackage sets it
+  active again (the action always writes active: true), so
+  saving an edit to a hidden package shows it to pupils again —
+  use Hide after editing if it should stay hidden.
+
+## Pupil profile page (coach settings stage)
+
+- Pupil profile (`/pupil/profile`, `src/app/actions-profile.ts`,
+  `src/app/pupil-profile-form.tsx`, `src/lib/profile.ts`) — the pupil
+  edits display name, home club, handedness (Left / Right / Not set),
+  a short about note for their coach, and years playing golf
+  (0–80). Pupil-only save, `{ ok, error }` results, persistent
+  SavedNote. Profile tile on the pupil dashboard.
+- Handicap is NOT edited on the profile page: current handicap lives
+  in Targets & Goals (`targets_goals.current_handicap`) and is shown
+  read-only with a link to `/pupil/combine` to change it.
+- Coach read-only view (`/coach/pupil/[id]`) — own pupils only via
+  `getScopedPupil`; shows name, home club, current + goal handicap +
+  focus (read-only), handedness, about note, years playing, tier,
+  with a "← Back to Settings" link to `/coach/settings`.
+- SQL dependency: `supabase/schema-settings.sql` (adds `home_club`,
+  `handedness`, `about`, `years_playing` to `public.profiles`) —
+  run AFTER `schema-stage3.sql` and `schema-lesson-notes.sql`.
+  Pages are error-tolerant (`select("*")` + safeQuery), so they
+  render with empty fields before that SQL is run.
 
 ## Totals (Stage 1 + all later stages)
 

@@ -174,6 +174,9 @@ export default async function PupilDashboard() {
         <a href="/pupil/leaderboard" className="card p-3 text-center text-sm font-semibold text-masters-700">
           Leaderboard
         </a>
+        <a href="/pupil/profile" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Profile
+        </a>
       </nav>
 
       <section className="card space-y-3">

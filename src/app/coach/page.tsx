@@ -297,6 +297,9 @@ export default async function CoachDashboard() {
         <a href="/coach/leaderboard" className="card p-3 text-center text-sm font-semibold text-masters-700">
           Leaderboard
         </a>
+        <a href="/coach/settings" className="card p-3 text-center text-sm font-semibold text-masters-700">
+          Settings
+        </a>
       </nav>
 
       <section className="card space-y-3" id="invite">

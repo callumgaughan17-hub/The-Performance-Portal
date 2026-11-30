@@ -1,0 +1,554 @@
+export const dynamic = "force-dynamic";
+
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { getSessionProfile } from "@/lib/stage2";
+import {
+  saveLessonPrice,
+  savePackage,
+  togglePackage,
+  saveAvailability,
+  blockSlot,
+  unblockSlot,
+} from "@/app/actions-stage3";
+import {
+  savePublicProfile,
+  saveNotificationPrefs,
+  removePupil,
+} from "@/app/actions-settings";
+import { ActionForm } from "@/app/action-form";
+import { SubmitButton } from "@/app/submit-button";
+import SectionHeading from "@/app/section-heading";
+import EmptyState from "@/app/empty-state";
+import InviteCodeForm from "@/app/coach/invite-code-form";
+import { PRICING } from "@/lib/pricing";
+import {
+  SLOT_TIMES,
+  bookingDays,
+  creditsLeft,
+  creditUsable,
+  fmtDay,
+  fmtPence,
+  fmtTime,
+  isoDay,
+  slotOnByDefault,
+} from "@/lib/booking";
+
+const WEEKDAYS: { n: number; label: string }[] = [
+  { n: 1, label: "Monday" },
+  { n: 2, label: "Tuesday" },
+  { n: 3, label: "Wednesday" },
+  { n: 4, label: "Thursday" },
+  { n: 5, label: "Friday" },
+  { n: 6, label: "Saturday" },
+  { n: 0, label: "Sunday" },
+];
+
+/**
+ * A Supabase query that never rejects — see the same helper in
+ * src/app/coach/bookings/page.tsx. One failed fetch would
+ * otherwise reject the page's Promise.all and crash the whole
+ * page; every section here already renders an empty state when
+ * its data is null, so a failed request degrades instead.
+ *
+ * The profile columns Settings writes (club, bio, email_notify_*)
+ * only exist once supabase/schema-settings.sql has been run, so
+ * the page reads profiles with select("*") and treats a missing
+ * column as its default — it renders before the SQL is run.
+ */
+function safeQuery<T>(
+  p: PromiseLike<{ data: T | null }>,
+): Promise<{ data: T | null }> {
+  return Promise.resolve(p).catch(() => ({ data: null }));
+}
+
+type CoachProfileExtras = {
+  club?: string | null;
+  bio?: string | null;
+  email_notify_bookings?: boolean | null;
+  email_notify_payments?: boolean | null;
+  email_notify_reminders?: boolean | null;
+};
+
+/** Coach settings — diary hours, blocks, prices, pupils, invite code, notifications, public profile. */
+export default async function CoachSettingsPage() {
+  const session = await getSessionProfile();
+  if (!session) redirect("/sign-in");
+  if (session.profile.role !== "coach") redirect("/pupil");
+  const coachId = session.userId;
+  const profile = session.profile as typeof session.profile & CoachProfileExtras;
+
+  const days = bookingDays();
+  const todayIso = isoDay(new Date());
+
+  const supabase = createClient();
+  const [pupilsRes, availRes, blockedRes, pricingRes, packagesRes, creditsRes] =
+    await Promise.all([
+      safeQuery(supabase.from("profiles").select("*").eq("coach_id", coachId).eq("role", "pupil").order("created_at", { ascending: true })),
+      safeQuery(supabase.from("coach_availability").select("weekday, slot_time, is_on").eq("coach_id", coachId)),
+      safeQuery(supabase.from("blocked_slots").select("*").eq("coach_id", coachId).gte("lesson_date", todayIso).order("lesson_date", { ascending: true })),
+      safeQuery(supabase.from("coach_pricing").select("single_lesson_price_pence").eq("coach_id", coachId).single()),
+      safeQuery(supabase.from("lesson_packages").select("*").or(`coach_id.is.null,coach_id.eq.${coachId}`).order("price_pence", { ascending: true })),
+      safeQuery(supabase.from("package_credits").select("*").eq("coach_id", coachId)),
+    ]);
+  const pupils = (pupilsRes.data ?? []) as {
+    id: string;
+    full_name: string | null;
+    email: string;
+    pupil_tier: "free" | "paid";
+  }[];
+  const availRows = (availRes.data ?? []) as { weekday: number; slot_time: string; is_on: boolean }[];
+  const blockedSlots = (blockedRes.data ?? []) as {
+    id: number;
+    lesson_date: string;
+    start_time: string;
+    reason: string;
+  }[];
+  const singlePrice =
+    (pricingRes.data as { single_lesson_price_pence: number } | null)
+      ?.single_lesson_price_pence ?? 4500;
+  const packages = (packagesRes.data ?? []) as {
+    id: number;
+    coach_id: string | null;
+    name: string;
+    price_pence: number;
+    lessons_count: number;
+    duration_days: number;
+    blurb: string;
+    includes: string;
+    active: boolean;
+  }[];
+  const credits = (creditsRes.data ?? []) as {
+    id: number;
+    pupil_id: string;
+    lessons_total: number;
+    lessons_used: number;
+    expires_at: string | null;
+  }[];
+
+  const availByKey = new Map(
+    availRows.map((a) => [`${a.weekday}:${a.slot_time}`, a.is_on]),
+  );
+  const usableCreditsFor = (pupilId: string) =>
+    credits
+      .filter((c) => c.pupil_id === pupilId && creditUsable(c))
+      .reduce((sum, c) => sum + creditsLeft(c), 0);
+  const paidPrice = `£${(PRICING.pupil.paid.priceMonthlyPence / 100).toFixed(0)}`;
+
+  return (
+    <div className="space-y-5">
+      <section className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-masters-800">Settings</h1>
+          <p className="text-sm text-slate-500">
+            Diary hours, prices, pupils, invite code, notifications and
+            your public profile — all in one place.
+          </p>
+        </div>
+        <Link href="/coach" className="text-sm font-semibold text-masters-700 underline">
+          ← Dashboard
+        </Link>
+      </section>
+
+      {/* (a) Diary hours — 12 hourly slots, 08:00–19:00 starts. */}
+      <section className="card space-y-4">
+        <SectionHeading>Diary hours</SectionHeading>
+        <p className="text-sm text-slate-600">
+          Tick the hours you offer each day. Lessons are 60 minutes,
+          starting on the hour from 8:00am — the last lesson starts at
+          7:00pm and finishes at 8:00pm. Only 9:00am, 12:00pm, 3:00pm
+          and 6:00pm are on by default; the other hours start off
+          until you switch them on here.
+        </p>
+        {WEEKDAYS.map((wd) => (
+          <ActionForm key={wd.n} action={saveAvailability} className="rounded-xl border border-slate-200 p-3" savedMessage="Availability saved.">
+            <input type="hidden" name="weekday" value={wd.n} />
+            <p className="mb-2 text-sm font-semibold text-slate-900">{wd.label}</p>
+            <div className="flex flex-wrap gap-2">
+              {SLOT_TIMES.map((t) => {
+                const availRow = availByKey.get(`${wd.n}:${t}`);
+                const on = availRow === undefined ? slotOnByDefault(t) : availRow;
+                return (
+                  <label
+                    key={t}
+                    className="flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                  >
+                    <input type="checkbox" name={`slot_${t}`} defaultChecked={on} />
+                    {fmtTime(t)}
+                  </label>
+                );
+              })}
+            </div>
+            <SubmitButton
+              className="mt-3 rounded-full bg-masters-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-masters-700"
+              pendingLabel={`Saving ${wd.label}…`}
+            >
+              Save {wd.label}
+            </SubmitButton>
+          </ActionForm>
+        ))}
+      </section>
+
+      {/* (b) Block custom slots. */}
+      <section className="card space-y-4">
+        <SectionHeading>Block custom slots</SectionHeading>
+        <p className="text-sm text-slate-600">
+          Away at a tournament, on holiday, or just need a day off?
+          Block a one-off slot — it can&apos;t be booked even if the
+          hour above is on.
+        </p>
+        <ActionForm action={blockSlot} className="space-y-2 rounded-xl border border-slate-200 p-3" savedMessage="Slot blocked.">
+          <div className="grid grid-cols-2 gap-2">
+            <select name="lesson_date" className="input" required>
+              {days.map((d) => (
+                <option key={d.iso} value={d.iso}>{d.label}</option>
+              ))}
+            </select>
+            <select name="start_time" className="input" required>
+              {SLOT_TIMES.map((t) => (
+                <option key={t} value={t}>{fmtTime(t)}</option>
+              ))}
+            </select>
+          </div>
+          <input name="reason" className="input" placeholder="Reason (optional) — e.g. Away at a tournament" />
+          <SubmitButton className="btn-secondary" pendingLabel="Blocking…">
+            Block this slot
+          </SubmitButton>
+        </ActionForm>
+        {blockedSlots.length > 0 ? (
+          <ul className="space-y-1">
+            {blockedSlots.map((b) => (
+              <li key={b.id} className="flex items-center justify-between gap-2 text-sm">
+                <span>
+                  {fmtDay(b.lesson_date)} at {fmtTime(b.start_time)}
+                  {b.reason ? ` — ${b.reason}` : ""}
+                </span>
+                <ActionForm action={unblockSlot}>
+                  <input type="hidden" name="lesson_date" value={b.lesson_date} />
+                  <input type="hidden" name="start_time" value={b.start_time} />
+                  <SubmitButton
+                    className="text-xs font-semibold text-masters-700 underline"
+                    pendingLabel="Unblocking…"
+                  >
+                    Unblock
+                  </SubmitButton>
+                </ActionForm>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-slate-500">No slots blocked at the moment.</p>
+        )}
+      </section>
+
+      {/* (c) Prices & packages. */}
+      <section className="card space-y-4">
+        <SectionHeading>Prices &amp; packages</SectionHeading>
+        <ActionForm action={saveLessonPrice} className="space-y-2" savedMessage="Price saved.">
+          <label className="label" htmlFor="settings-single-price">Single lesson price — in pence (4500 = £45)</label>
+          <div className="flex gap-2">
+            <input
+              id="settings-single-price"
+              name="price_pence"
+              type="number"
+              min={0}
+              step={100}
+              defaultValue={singlePrice}
+              className="input"
+              required
+            />
+            <SubmitButton className="btn-primary w-auto shrink-0 px-5" pendingLabel="Saving…">
+              Save
+            </SubmitButton>
+          </div>
+          <p className="text-xs text-slate-500">
+            Stored in pence (e.g. 4500 = £45). This is the price shown for
+            the Single Lesson package.
+          </p>
+        </ActionForm>
+
+        <div>
+          <h3 className="mb-2 text-sm font-semibold text-slate-900">Packages pupils can buy</h3>
+          {!packages.length ? (
+            <p className="text-sm text-slate-500">
+              No packages — run supabase/schema-stage3.sql, which seeds the
+              3 defaults (Single Lesson £45, 5-Lesson Block £199, Monthly
+              Coaching £99).
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {packages.map((p) => (
+                <li key={p.id} className="rounded-xl border border-slate-200 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">
+                        {p.name} — {fmtPence(p.price_pence)}
+                        {p.coach_id === null ? (
+                          <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">Shared default</span>
+                        ) : (
+                          <span className="ml-2 rounded-full bg-masters-50 px-2 py-0.5 text-xs text-masters-700">Yours</span>
+                        )}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {p.lessons_count} × 60-min lesson{p.lessons_count > 1 ? "s" : ""} · credits last {p.duration_days} days
+                        {!p.active ? " · Hidden from pupils" : ""}
+                      </p>
+                      {p.blurb ? <p className="mt-1 text-sm text-slate-600">{p.blurb}</p> : null}
+                    </div>
+                    {p.coach_id !== null ? (
+                      <ActionForm action={togglePackage} className="shrink-0">
+                        <input type="hidden" name="package_id" value={p.id} />
+                        <input type="hidden" name="active" value={p.active ? "" : "on"} />
+                        <SubmitButton
+                          className="rounded-full border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700"
+                          pendingLabel={p.active ? "Hiding…" : "Showing…"}
+                        >
+                          {p.active ? "Hide" : "Show"}
+                        </SubmitButton>
+                      </ActionForm>
+                    ) : null}
+                  </div>
+                  {p.coach_id !== null ? (
+                    <ActionForm action={savePackage} className="mt-3 space-y-2 rounded-xl bg-slate-50 p-3" savedMessage="Package saved.">
+                      <input type="hidden" name="package_id" value={p.id} />
+                      <p className="text-xs font-semibold text-slate-700">Edit this package</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="label" htmlFor={`pkg-name-${p.id}`}>Name</label>
+                          <input id={`pkg-name-${p.id}`} name="name" className="input" required defaultValue={p.name} />
+                        </div>
+                        <div>
+                          <label className="label" htmlFor={`pkg-price-${p.id}`}>Price (pence)</label>
+                          <input id={`pkg-price-${p.id}`} name="price_pence" type="number" min={0} step={100} className="input" required defaultValue={p.price_pence} />
+                        </div>
+                        <div>
+                          <label className="label" htmlFor={`pkg-lessons-${p.id}`}>Lessons</label>
+                          <input id={`pkg-lessons-${p.id}`} name="lessons_count" type="number" min={1} max={52} className="input" required defaultValue={p.lessons_count} />
+                        </div>
+                        <div>
+                          <label className="label" htmlFor={`pkg-days-${p.id}`}>Lasts (days)</label>
+                          <input id={`pkg-days-${p.id}`} name="duration_days" type="number" min={1} max={365} className="input" required defaultValue={p.duration_days} />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="label" htmlFor={`pkg-blurb-${p.id}`}>Short description</label>
+                        <input id={`pkg-blurb-${p.id}`} name="blurb" className="input" defaultValue={p.blurb} />
+                      </div>
+                      <div>
+                        <label className="label" htmlFor={`pkg-includes-${p.id}`}>What&apos;s included</label>
+                        <input id={`pkg-includes-${p.id}`} name="includes" className="input" defaultValue={p.includes} />
+                      </div>
+                      <SubmitButton className="btn-primary" pendingLabel="Saving package…">
+                        Save package
+                      </SubmitButton>
+                    </ActionForm>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <ActionForm action={savePackage} className="space-y-3 rounded-xl border border-slate-200 p-3" savedMessage="Package added.">
+          <h3 className="text-sm font-semibold text-slate-900">Add your own package</h3>
+          <div>
+            <label className="label" htmlFor="settings-pkg-name">Name</label>
+            <input id="settings-pkg-name" name="name" className="input" required placeholder="e.g. Summer Block" />
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="label" htmlFor="settings-pkg-price">Price (pence)</label>
+              <input id="settings-pkg-price" name="price_pence" type="number" min={0} step={100} className="input" required placeholder="19900" />
+            </div>
+            <div>
+              <label className="label" htmlFor="settings-pkg-lessons">Lessons</label>
+              <input id="settings-pkg-lessons" name="lessons_count" type="number" min={1} max={52} className="input" required placeholder="5" />
+            </div>
+            <div>
+              <label className="label" htmlFor="settings-pkg-days">Lasts (days)</label>
+              <input id="settings-pkg-days" name="duration_days" type="number" min={1} max={365} defaultValue={90} className="input" required />
+            </div>
+          </div>
+          <div>
+            <label className="label" htmlFor="settings-pkg-blurb">Short description</label>
+            <input id="settings-pkg-blurb" name="blurb" className="input" placeholder="e.g. Five lessons to sharpen up for summer" />
+          </div>
+          <SubmitButton className="btn-primary" pendingLabel="Adding package…">
+            Add package
+          </SubmitButton>
+        </ActionForm>
+      </section>
+
+      {/* (d) Pupils. */}
+      <section className="card space-y-3">
+        <SectionHeading>Your pupils ({pupils.length})</SectionHeading>
+        {!pupils.length ? (
+          <EmptyState
+            title="No pupils yet"
+            ctaHref="/coach#invite"
+            ctaLabel="Share your invite code"
+          >
+            Share your invite code below — they&apos;ll appear here once they join.
+          </EmptyState>
+        ) : (
+          <ul className="space-y-2">
+            {pupils.map((p) => {
+              const left = usableCreditsFor(p.id);
+              return (
+                <li key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-900">{p.full_name ?? p.email}</p>
+                    <p className="text-xs text-slate-500">
+                      {p.pupil_tier === "paid" ? "Paid" : "Free"} ·{" "}
+                      {left === 0 ? "no usable lesson credits" : `${left} usable lesson credit${left === 1 ? "" : "s"}`}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <Link href={`/coach/pupil/${p.id}`} className="text-sm font-semibold text-masters-700 underline">
+                      View profile
+                    </Link>
+                    <ActionForm action={removePupil}>
+                      <input type="hidden" name="pupil_id" value={p.id} />
+                      <SubmitButton
+                        className="text-sm font-semibold text-red-700 underline"
+                        pendingLabel="Removing…"
+                      >
+                        Remove
+                      </SubmitButton>
+                    </ActionForm>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <p className="text-xs text-slate-500">
+          Removing a pupil unlinks them from you — they keep their
+          account and all of their history (swings, bookings,
+          payments, practice, Combine), and can join another coach
+          with a new invite code.
+        </p>
+      </section>
+
+      {/* (e) Invite code. */}
+      <section className="card space-y-3">
+        <SectionHeading>Invite code</SectionHeading>
+        <p className="text-sm text-slate-600">
+          Share this code with a pupil. They sign up, enter the code,
+          and join your group — they only ever see you as their coach.
+        </p>
+        {profile.invite_code ? (
+          <p className="rounded-xl bg-masters-50 px-4 py-3 text-center text-lg font-bold tracking-widest text-masters-700">
+            {profile.invite_code}
+          </p>
+        ) : (
+          <InviteCodeForm
+            appUrl={process.env.NEXT_PUBLIC_APP_URL ?? "your-app-url"}
+          />
+        )}
+        <p className="text-xs text-slate-500">
+          Invite link (once deployed): {process.env.NEXT_PUBLIC_APP_URL ?? "your-app-url"}/join
+          {profile.invite_code ? `?code=${profile.invite_code}` : ""}
+        </p>
+      </section>
+
+      {/* (f) Notifications. */}
+      <section className="card space-y-3">
+        <SectionHeading>Notifications</SectionHeading>
+        <p className="text-sm text-slate-600">
+          In-app notifications always arrive in your Inbox — these
+          switches only control whether you also get the email copy.
+        </p>
+        <ActionForm action={saveNotificationPrefs} className="space-y-2" savedMessage="Notification settings saved.">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+            <input
+              type="checkbox"
+              name="email_notify_bookings"
+              defaultChecked={profile.email_notify_bookings ?? true}
+            />
+            Email me about bookings (new bookings and cancellations)
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+            <input
+              type="checkbox"
+              name="email_notify_payments"
+              defaultChecked={profile.email_notify_payments ?? true}
+            />
+            Email me about payments (receipts and low-credit warnings)
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+            <input
+              type="checkbox"
+              name="email_notify_reminders"
+              defaultChecked={profile.email_notify_reminders ?? true}
+            />
+            Email me lesson reminders (lessons tomorrow)
+          </label>
+          <SubmitButton className="btn-primary" pendingLabel="Saving…">
+            Save notification settings
+          </SubmitButton>
+        </ActionForm>
+      </section>
+
+      {/* (g) Public profile. */}
+      <section className="card space-y-3">
+        <SectionHeading>Public profile</SectionHeading>
+        <p className="text-sm text-slate-600">
+          This is what your pupils see about you.
+        </p>
+        <ActionForm action={savePublicProfile} className="space-y-3" savedMessage="Profile saved.">
+          <div>
+            <label className="label" htmlFor="settings-full-name">Display name</label>
+            <input
+              id="settings-full-name"
+              name="full_name"
+              className="input"
+              required
+              defaultValue={profile.full_name ?? ""}
+            />
+          </div>
+          <div>
+            <label className="label" htmlFor="settings-club">Club</label>
+            <input
+              id="settings-club"
+              name="club"
+              className="input"
+              placeholder="e.g. Normanton Golf Club"
+              defaultValue={profile.club ?? ""}
+            />
+          </div>
+          <div>
+            <label className="label" htmlFor="settings-bio">Short bio (max 500 characters)</label>
+            <textarea
+              id="settings-bio"
+              name="bio"
+              className="input"
+              rows={3}
+              maxLength={500}
+              placeholder="e.g. PGA coach, 10 years coaching juniors and club golfers."
+              defaultValue={profile.bio ?? ""}
+            />
+          </div>
+          <SubmitButton className="btn-gold" pendingLabel="Saving…">
+            Save profile
+          </SubmitButton>
+        </ActionForm>
+      </section>
+
+      {/* (h) Platform-wide info — not editable. */}
+      <section className="card space-y-2">
+        <SectionHeading>About this platform</SectionHeading>
+        <p className="text-sm text-slate-600">
+          The pupil Paid tier is {paidPrice}/month, set platform-wide —
+          it is the same for every coach and can&apos;t be changed here.
+        </p>
+        <p className="text-sm text-slate-600">
+          Lesson payments go through the platform Stripe account —
+          there is no per-coach Stripe Connect, so nothing to set up
+          for payments. Lessons are 60 minutes, starting on the hour.
+        </p>
+      </section>
+    </div>
+  );
+}

@@ -6,7 +6,9 @@
  * src/lib/email.ts and updates the row's email_status to
  * 'sent' / 'failed' / 'not_configured'. Email is best-effort: a
  * failed or unconfigured send never blocks the booking/payment
- * that triggered it.
+ * that triggered it. A coach who switched an email pref off in
+ * /coach/settings gets email_status 'muted' instead — no email
+ * attempt, in-app row still created (see coachEmailPrefFor).
  *
  * The recipient's email address is read from their profiles row —
  * never typed in by the caller.
@@ -29,6 +31,27 @@ export type NotificationKind =
   | "tier_cancelled"
   | "lesson_note";
 
+/**
+ * Which email_notify_* column gates a coach notification kind.
+ * Bookings, payments and reminders each have their own switch in
+ * /coach/settings; every other kind emails as before.
+ */
+function coachEmailPrefFor(kind: NotificationKind): string | null {
+  switch (kind) {
+    case "booking_made":
+    case "booking_cancelled":
+      return "email_notify_bookings";
+    case "payment_receipt":
+    case "credits_low":
+    case "credits_expired":
+      return "email_notify_payments";
+    case "lesson_reminder":
+      return "email_notify_reminders";
+    default:
+      return null;
+  }
+}
+
 export async function createNotification(input: {
   coachId: string | null;
   pupilId: string | null;
@@ -44,15 +67,40 @@ export async function createNotification(input: {
   const admin = createAdminClient();
   // Who is this for, and what email do we send it to?
   let emailTo: string | null = null;
+  // Coach recipients: honour their email prefs (Settings). The
+  // pref columns only exist once supabase/schema-settings.sql has
+  // been run, so the read is error-tolerant — if it fails, email
+  // exactly as before (prefs default to on).
+  let coachEmailMuted = false;
   const targetId =
     input.recipientRole === "coach" ? input.coachId : input.pupilId;
   if (targetId) {
-    const { data: profile } = await admin
-      .from("profiles")
-      .select("email")
-      .eq("id", targetId)
-      .single();
-    emailTo = (profile as { email: string } | null)?.email ?? null;
+    if (input.recipientRole === "coach") {
+      const prefCol = coachEmailPrefFor(input.kind);
+      if (prefCol) {
+        const { data: withPrefs, error: prefsError } = await admin
+          .from("profiles")
+          .select(`email, ${prefCol}`)
+          .eq("id", targetId)
+          .single();
+        if (!prefsError && withPrefs) {
+          emailTo = (withPrefs as { email: string }).email ?? null;
+          if ((withPrefs as Record<string, unknown>)[prefCol] === false) {
+            coachEmailMuted = true;
+          }
+        }
+      }
+    }
+    if (emailTo === null && !coachEmailMuted) {
+      // Pupil recipients, coach kinds with no pref switch, or the
+      // pref read above failed (columns not there yet): plain read.
+      const { data: profile } = await admin
+        .from("profiles")
+        .select("email")
+        .eq("id", targetId)
+        .single();
+      emailTo = (profile as { email: string } | null)?.email ?? null;
+    }
   }
 
   const { data: row, error } = await admin
@@ -86,6 +134,21 @@ export async function createNotification(input: {
   console.log(
     `notification created: id=${row.id} kind=${input.kind} recipient=${input.recipientRole}`,
   );
+
+  if (coachEmailMuted) {
+    // The coach switched this email off in Settings: no email
+    // attempt, and the row records 'muted' (needs the
+    // schema-settings.sql email_status value). The in-app
+    // notification above was still created.
+    console.log(
+      `notification email muted by coach pref: id=${row.id} kind=${input.kind} recipient=coach`,
+    );
+    await admin
+      .from("notifications")
+      .update({ email_status: "muted" })
+      .eq("id", row.id);
+    return { id: row.id, emailStatus: "muted" };
+  }
 
   if (input.skipEmail || !emailTo) {
     const status = input.skipEmail ? "not_configured" : "failed";

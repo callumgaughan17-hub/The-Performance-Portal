@@ -124,17 +124,23 @@ player who joins), approved by the coach, with referral codes.
 ## What Stage 3 builds (new in this folder)
 
 - **Booking** (`/coach/bookings`, `/pupil/bookings`) — 14-day picker
-  (day chips), 60-minute slots at 09:00, 10:30, 12:00, 13:30, 15:00,
-  16:30, 18:00 (same as the Muse prototype). Taken slots show as
+  (day chips), 60-minute slots on the hour from 08:00 to 19:00
+  (12 slots; the last lesson ends at 20:00). Taken slots show as
   Booked; blocked or not-offered slots are greyed out. Booking uses
   1 package credit; cancelling returns the credit; the coach can
   mark a lesson Done. Upcoming + history lists, optional lesson-focus
   note. A partial unique index on `bookings` (coach, date, time,
   status = 'booked') makes double-booking impossible even if two
-  people book the same slot at the same instant.
-- **Availability** (coach, on `/coach/bookings`) — weekly availability
-  per weekday × slot (all 7 slots on by default — a new coach needs
-  no setup), plus one-off blocked slots (away, holiday) with a reason.
+  people book the same slot at the same instant. (The original
+  7-slot set — 09:00, 10:30, 12:00, 13:30, 15:00, 16:30, 18:00 —
+  is kept only in the database CHECK constraints so existing
+  bookings on those times still validate; the app only offers the
+  12 hourly starts. See "Coach Settings" below.)
+- **Availability** (coach, on `/coach/bookings` and
+  `/coach/settings`) — weekly availability per weekday × slot.
+  Only 09:00, 12:00, 15:00 and 18:00 are on by default — the other
+  8 hourly slots start off until the coach switches them on — plus
+  one-off blocked slots (away, holiday) with a reason.
 - **Packages + pricing** — seeded defaults (shared templates): Single
   Lesson £45 (1 lesson, credits last 30 days), 5-Lesson Block £199
   (5 lessons, 90 days), Monthly Coaching £99 (2 lessons a month,
@@ -683,6 +689,42 @@ Production).
    same, once the webhook events in step 2 are set — that is the
    part that needs the live webhook to verify.)
 
+## Pupil profile page (coach settings stage)
+
+- **Pupil profile** (`/pupil/profile`, `src/app/actions-profile.ts`,
+  `src/app/pupil-profile-form.tsx`, `src/lib/profile.ts`) — the pupil
+  edits their own display name, home club, handedness (Left /
+  Right / Not set), a short note for their coach ("About — what you
+  want your coach to know", 500 characters), and years playing golf
+  (whole years, 0–80). The save is pupil-only (the action checks the
+  signed-in role and updates only that pupil's own `profiles` row)
+  and returns `{ ok, error }` — a bad value shows inline, a success
+  shows a persistent "Saved!" note. A **Profile** tile on the pupil
+  dashboard links to it.
+- **Handicap is read-only here on purpose** — current handicap lives
+  in Targets & Goals (`targets_goals.current_handicap`, Stage 2),
+  so the profile page shows it read-only ("Not set yet" when there
+  is no Targets & Goals row) with a "Change it in Targets & Goals →"
+  link to `/pupil/combine`. There is no second handicap field
+  anywhere on the profile page. The page also shows the pupil's
+  coach (name + email) and plan tier (Free / Paid) read-only.
+- **Coach read-only view** (`/coach/pupil/[id]`) — the pupil's own
+  coach only (scoped with `getScopedPupil`; anyone else is sent to
+  `/coach`). Shows name, home club, current + goal handicap + focus
+  from Targets & Goals (read-only, with a link to `/coach/combine`),
+  handedness, the pupil's about note, years playing, and tier. A
+  "← Back to Settings" link goes to `/coach/settings` (the settings
+  page links here per pupil).
+- **Schema** (`supabase/schema-settings.sql`, built in parallel —
+  run AFTER `supabase/schema-stage3.sql` and
+  `supabase/schema-lesson-notes.sql`) — adds `home_club`,
+  `handedness` ('left' | 'right', nullable), `about` and
+  `years_playing` to `public.profiles`. The pages read with
+  `select("*")` and the shared `safeQuery` pattern, so before that
+  SQL is run the new fields simply show empty — the pages render,
+  and a save attempt says plainly the fields are still being set
+  up, instead of crashing.
+
 ## What Stage 5 does NOT build (Stage 6+)
 
 Most Improved leaderboard, pupil-tier upgrade checkout
@@ -1187,3 +1229,86 @@ booking; saving again edits the same note.
   on `/coach/bookings`, prefilled when a note exists, with the
   shared SavedNote confirmation. Pupil: the note shows read-only
   under the lesson on `/pupil/bookings` (pupils never edit notes).
+
+## Coach Settings (new in this folder)
+
+One page for everything a coach used to hunt for across Bookings
+and the dashboard — `/coach/settings`, linked from the Settings
+tile on the coach dashboard. Lessons are 60 minutes, starting on
+the hour; there is deliberately no lesson-length choice (a
+30-minute option would complicate the credit, slot-grid and
+booking logic it is baked into).
+
+- **Hourly diary, 08:00–19:00** — 12 hourly starts (last lesson
+  ends 20:00), replacing the old 7-slot set (09:00, 10:30, 12:00,
+  13:30, 15:00, 16:30, 18:00). Only 09:00, 12:00, 15:00 and 18:00
+  are on by default; the 8 new hours start off until the coach
+  switches them on (Diary hours on Settings, or Weekly
+  availability on `/coach/bookings`). A slot with no availability
+  row is offered only if it is one of those four — enforced in
+  `bookLesson` as well as on both booking pages, so a new hour
+  can never be booked before the coach turns it on.
+  `src/lib/booking.ts` holds `SLOT_TIMES` (the 12 starts),
+  `DEFAULT_ON_SLOTS` and `slotOnByDefault()`.
+- **SQL** — `supabase/schema-settings.sql`, run in Supabase > SQL
+  Editor AFTER `supabase/schema-stage3.sql` and AFTER
+  `supabase/schema-lesson-notes.sql`. It widens the slot-time
+  CHECK constraints on `coach_availability`, `blocked_slots` and
+  `bookings` to the union of the 12 hourly times and the old 7
+  (15 values — existing bookings at 10:30 etc. still validate),
+  seeds `is_on=false` rows for the 8 new slots × 7 weekdays for
+  every existing coach, adds `club`, `bio` and the three
+  `email_notify_*` columns to `profiles` (plus `home_club`,
+  `handedness`, `about`, `years_playing` for the pupil-profile
+  page, which uses those exact column names), and allows
+  `'muted'` as a `notifications` email_status. No new tables, so
+  no new grants. Safe to re-run. The Settings page renders before
+  this SQL is run (error-tolerant reads, prefs default to on);
+  saving a profile or a pref before then returns the database
+  error instead of crashing.
+- **Diary hours + block custom slots** — per-weekday toggles for
+  the 12 slots and the block/unblock forms, reusing the Stage 3
+  actions (`saveAvailability`, `blockSlot`, `unblockSlot`).
+- **Prices & packages** — single-lesson price, Hide/Show on the
+  coach's own packages, add-package form, and an edit form for
+  each own package (prefilled name, price, lessons, duration,
+  blurb, what's included), all reusing the Stage 3 actions.
+  Shared templates show read-only.
+- **Pupils** — linked pupils with tier (Free/Paid) and usable
+  lesson credits, a "View profile" link to
+  `/coach/pupil/[id]`, and a Remove button that unlinks the pupil
+  (`coach_id` → null) and keeps all of their history — nothing
+  is deleted.
+- **Invite code** — shown big, as on the dashboard; the create
+  form appears when the coach has none yet.
+- **Notifications** — three checkboxes (bookings, payments,
+  reminders) controlling only the email copy. In-app
+  notifications always arrive. When a pref is off,
+  `src/lib/notify.ts` skips the email, records email_status
+  `'muted'` and logs it. Pupil recipients are unaffected, and
+  other coach notification kinds email as before. If the pref
+  columns don't exist yet the read fails soft and email goes out
+  as before.
+- **Public profile** — display name, club, short bio (max 500
+  characters), saved by `savePublicProfile` in
+  `src/app/actions-settings.ts` (with `saveNotificationPrefs`
+  and `removePupil`; all coach-only, all returning
+  `{ok, error}`).
+- **Platform-wide, not editable here** — the pupil Paid tier is
+  £12/month for every coach (from `src/lib/pricing.ts`), and
+  lesson payments go through the platform Stripe account (no
+  per-coach Stripe Connect).
+
+### Coach Settings — what you need to do to go live (~2 min, £0)
+
+1. Run `supabase/schema-settings.sql` in Supabase (SQL Editor →
+   New query, paste, Run) AFTER `schema-stage3.sql` and AFTER
+   `schema-lesson-notes.sql`. It is safe to re-run.
+2. Push to GitHub — Vercel auto-deploys `main` by itself.
+3. Smoke-test: sign in as coach → **Settings** → switch on 8:00am
+   for Monday → the pupil's booking page offers Monday 8:00am;
+   switch it off again → it shows "Not offered". Switch off the
+   booking emails, book a lesson as the pupil, and check the
+   coach's Inbox row says the email was muted. Remove a test
+   pupil and check their history is still there and they can
+   join again with a code.

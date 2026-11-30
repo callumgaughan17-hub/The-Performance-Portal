@@ -1,0 +1,133 @@
+export const dynamic = "force-dynamic";
+
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { getSessionProfile } from "@/lib/stage2";
+import { profileDetails } from "@/lib/profile";
+import { fmtHcp } from "@/lib/combine";
+import { PupilProfileForm } from "@/app/pupil-profile-form";
+import SectionHeading from "@/app/section-heading";
+
+/**
+ * A Supabase query that never rejects — the safeQuery pattern from
+ * /coach/bookings: a failed fetch degrades to empty data instead of
+ * crashing the whole page. It also covers the period before
+ * supabase/schema-settings.sql has been run, when the profile
+ * columns do not exist yet: the profile row simply comes back
+ * without those keys and profileDetails() reads them as empty.
+ */
+function safeQuery<T>(
+  p: PromiseLike<{ data: T | null }>,
+): Promise<{ data: T | null }> {
+  return Promise.resolve(p).catch(() => ({ data: null }));
+}
+
+/** Pupil profile — the pupil edits their own details. */
+export default async function PupilProfilePage() {
+  const session = await getSessionProfile();
+  if (!session) redirect("/sign-in");
+  if (session.profile.role !== "pupil") redirect("/coach");
+  const pupil = session.profile;
+  const details = profileDetails(pupil);
+
+  const supabase = createClient();
+  const [coachRes, goalsRes] = await Promise.all([
+    pupil.coach_id
+      ? safeQuery(
+          supabase
+            .from("profiles")
+            .select("full_name, email")
+            .eq("id", pupil.coach_id)
+            .single(),
+        )
+      : Promise.resolve({ data: null }),
+    safeQuery(
+      supabase
+        .from("targets_goals")
+        .select("current_handicap")
+        .eq("pupil_id", session.userId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ),
+  ]);
+  const coach = coachRes.data as { full_name: string | null; email: string } | null;
+  const goals = goalsRes.data as { current_handicap: number | null } | null;
+  const isPaid = pupil.pupil_tier === "paid";
+
+  return (
+    <div className="space-y-5">
+      <section className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-masters-800">Your profile</h1>
+          <p className="text-sm text-slate-500">
+            What your coach sees about you — keep it up to date.
+          </p>
+        </div>
+        <Link href="/pupil" className="text-sm font-semibold text-masters-700 underline">
+          ← Dashboard
+        </Link>
+      </section>
+
+      <PupilProfileForm
+        fullName={pupil.full_name ?? ""}
+        homeClub={details.home_club ?? ""}
+        handedness={details.handedness}
+        about={details.about ?? ""}
+        yearsPlaying={details.years_playing}
+      />
+
+      <section className="card space-y-3">
+        <SectionHeading>Handicap</SectionHeading>
+        <p className="text-sm text-slate-600">
+          Current handicap:{" "}
+          <span className="font-semibold text-slate-900">
+            {goals ? fmtHcp(goals.current_handicap) : "Not set yet"}
+          </span>
+        </p>
+        <p className="text-sm text-slate-500">
+          Your handicap lives in Targets &amp; Goals, not here — it is
+          the number your coach plans around.
+        </p>
+        <Link href="/pupil/combine" className="text-sm font-semibold text-masters-700 underline">
+          Change it in Targets &amp; Goals →
+        </Link>
+      </section>
+
+      <section className="card space-y-3">
+        <SectionHeading>Your coach &amp; plan</SectionHeading>
+        <p className="text-sm text-slate-600">
+          Coach:{" "}
+          <span className="font-semibold text-slate-900">
+            {coach ? (coach.full_name ?? coach.email) : "Not joined a coach yet"}
+          </span>
+          {coach ? (
+            <>
+              <br />
+              <span className="text-slate-500">{coach.email}</span>
+            </>
+          ) : null}
+        </p>
+        <p className="text-sm text-slate-600">
+          Plan:{" "}
+          <span
+            className={`badge shrink-0 whitespace-nowrap ${isPaid ? "badge-paid" : "badge-free"}`}
+          >
+            {isPaid ? "Paid — £12/month" : "Free"}
+          </span>
+        </p>
+        {!coach ? (
+          <Link href="/join" className="btn-primary">
+            Join my coach
+          </Link>
+        ) : null}
+        {isPaid ? null : (
+          <Link href="/pupil/plan" className="text-sm font-semibold text-masters-700 underline">
+            See your plan — upgrade to Paid →
+          </Link>
+        )}
+      </section>
+    </div>
+  );
+}

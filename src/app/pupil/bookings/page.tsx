@@ -19,6 +19,7 @@ import {
   fmtTime,
   isoDay,
   parseIsoDay,
+  slotOnByDefault,
 } from "@/lib/booking";
 
 /**
@@ -93,10 +94,10 @@ export default async function PupilBookingsPage(props: {
     receipt_code: string;
     paid_at: string;
   }[];
-  const availOff = new Set(
-    ((availRes.data ?? []) as { slot_time: string; is_on: boolean }[])
-      .filter((a) => !a.is_on)
-      .map((a) => a.slot_time),
+  const availBySlot = new Map(
+    ((availRes.data ?? []) as { slot_time: string; is_on: boolean }[]).map(
+      (a) => [a.slot_time, a.is_on],
+    ),
   );
   const blocked = new Set(
     ((blockedRes.data ?? []) as { start_time: string }[]).map((b) => b.start_time),
@@ -107,10 +108,14 @@ export default async function PupilBookingsPage(props: {
       .map((b) => b.start_time),
   );
   // Slot states for the booking form, precomputed here so the client
-  // form needs no booking helpers of its own.
+  // form needs no booking helpers of its own. A slot with no
+  // availability row is offered only if it is on by default
+  // (09:00, 12:00, 15:00, 18:00) — the newer hours start off
+  // until the coach switches them on.
   const slotOptions = SLOT_TIMES.map((t) => {
     const isBooked = booked.has(t);
-    const isOff = availOff.has(t);
+    const availRow = availBySlot.get(t);
+    const isOff = availRow === undefined ? !slotOnByDefault(t) : !availRow;
     const isBlocked = blocked.has(t);
     return {
       time: t,
