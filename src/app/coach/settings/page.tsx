@@ -27,7 +27,7 @@ import {
 } from "@/lib/rewards";
 import { ActionForm } from "@/app/action-form";
 import { SubmitButton } from "@/app/submit-button";
-import SectionHeading from "@/app/section-heading";
+import SettingsSection from "@/app/settings-section";
 import EmptyState from "@/app/empty-state";
 import InviteCodeForm from "@/app/coach/invite-code-form";
 import { publicAppUrl, inviteLink } from "@/lib/appUrl";
@@ -188,8 +188,7 @@ export default async function CoachSettingsPage() {
       </section>
 
       {/* (a) Diary hours — 12 hourly slots, 08:00–19:00 starts. */}
-      <section className="card space-y-4">
-        <SectionHeading>Diary hours</SectionHeading>
+      <SettingsSection title="Diary hours" defaultOpen contentClassName="space-y-4 pt-4">
         <p className="text-sm text-slate-600">
           Tick the hours you offer each day. Lessons are 60 minutes,
           starting on the hour from 8:00am — the last lesson starts at
@@ -224,11 +223,10 @@ export default async function CoachSettingsPage() {
             </SubmitButton>
           </ActionForm>
         ))}
-      </section>
+      </SettingsSection>
 
       {/* (b) Block custom slots. */}
-      <section className="card space-y-4">
-        <SectionHeading>Block custom slots</SectionHeading>
+      <SettingsSection title="Block custom slots" contentClassName="space-y-4 pt-4">
         <p className="text-sm text-slate-600">
           Away at a tournament, on holiday, or just need a day off?
           Block a one-off slot — it can&apos;t be booked even if the
@@ -276,11 +274,10 @@ export default async function CoachSettingsPage() {
         ) : (
           <p className="text-sm text-slate-500">No slots blocked at the moment.</p>
         )}
-      </section>
+      </SettingsSection>
 
       {/* (c) Prices & packages. */}
-      <section className="card space-y-4">
-        <SectionHeading>Prices &amp; packages</SectionHeading>
+      <SettingsSection title="Prices & packages" contentClassName="space-y-4 pt-4">
         <ActionForm action={saveLessonPrice} className="space-y-2" savedMessage="Price saved.">
           <label className="label" htmlFor="settings-single-price">Single lesson price — in pence (4500 = £45)</label>
           <div className="flex gap-2">
@@ -414,7 +411,7 @@ export default async function CoachSettingsPage() {
             Add package
           </SubmitButton>
         </ActionForm>
-      </section>
+      </SettingsSection>
 
       {/* (c2) Rewards — what pupils earn, per trigger. One form for
         all four triggers; the preview line under each block is
@@ -423,8 +420,7 @@ export default async function CoachSettingsPage() {
         side with a note saying which type each applies to — there
         is no client-side show/hide, so every field is always
         editable in a single save. */}
-      <section className="card space-y-4">
-        <SectionHeading>Rewards</SectionHeading>
+      <SettingsSection title="Rewards" contentClassName="space-y-4 pt-4">
         <p className="text-sm text-slate-600">
           Choose what your pupils earn for reaching their goal,
           finishing the week&apos;s drills, referring a player and
@@ -537,11 +533,10 @@ export default async function CoachSettingsPage() {
             Save rewards
           </SubmitButton>
         </ActionForm>
-      </section>
+      </SettingsSection>
 
       {/* (d) Pupils. */}
-      <section className="card space-y-3">
-        <SectionHeading>Your pupils ({pupils.length})</SectionHeading>
+      <SettingsSection title={`Your pupils (${pupils.length})`} contentClassName="space-y-3 pt-3">
         {!pupils.length ? (
           <EmptyState
             title="No pupils yet"
@@ -588,11 +583,10 @@ export default async function CoachSettingsPage() {
           payments, practice, Combine), and can join another coach
           with a new invite code.
         </p>
-      </section>
+      </SettingsSection>
 
       {/* (e) Invite code. */}
-      <section className="card space-y-3">
-        <SectionHeading>Invite code</SectionHeading>
+      <SettingsSection title="Invite code" contentClassName="space-y-3 pt-3">
         <p className="text-sm text-slate-600">
           Share this code with a pupil. They sign up, enter the code,
           and join your group — they only ever see you as their coach.
@@ -610,11 +604,10 @@ export default async function CoachSettingsPage() {
             ? inviteLink(profile.invite_code)
             : "Create your invite code to see the link."}
         </p>
-      </section>
+      </SettingsSection>
 
       {/* (f) Notifications. */}
-      <section className="card space-y-3">
-        <SectionHeading>Notifications</SectionHeading>
+      <SettingsSection title="Notifications" contentClassName="space-y-3 pt-3">
         <p className="text-sm text-slate-600">
           In-app notifications always arrive in your Inbox — these
           switches only control whether you also get the email copy.
@@ -648,11 +641,10 @@ export default async function CoachSettingsPage() {
             Save notification settings
           </SubmitButton>
         </ActionForm>
-      </section>
+      </SettingsSection>
 
       {/* (g) Public profile. */}
-      <section className="card space-y-3">
-        <SectionHeading>Public profile</SectionHeading>
+      <SettingsSection title="Public profile" contentClassName="space-y-3 pt-3">
         <p className="text-sm text-slate-600">
           This is what your pupils see about you.
         </p>
@@ -693,11 +685,10 @@ export default async function CoachSettingsPage() {
             Save profile
           </SubmitButton>
         </ActionForm>
-      </section>
+      </SettingsSection>
 
       {/* (h) Platform-wide info — not editable. */}
-      <section className="card space-y-2">
-        <SectionHeading>About this platform</SectionHeading>
+      <SettingsSection title="About this platform" contentClassName="space-y-2 pt-2">
         <p className="text-sm text-slate-600">
           The pupil Paid tier is {paidPrice}/month, set platform-wide —
           it is the same for every coach and can&apos;t be changed here.
@@ -707,7 +698,7 @@ export default async function CoachSettingsPage() {
           there is no per-coach Stripe Connect, so nothing to set up
           for payments. Lessons are 60 minutes, starting on the hour.
         </p>
-      </section>
+      </SettingsSection>
     </div>
   );
 }

@@ -486,7 +486,10 @@ One settings page per coach, plus hourly availability 08:00–19:00.
   checkboxes, public profile, info-only lines for the £12/month
   platform-wide Paid tier and platform Stripe account —
   error-tolerant reads, renders before the SQL is run); Settings
-  tile on the coach dashboard. `npm run typecheck` and
+  tile on the coach dashboard. The 9 sections are collapsible
+  (`src/app/settings-section.tsx` — Diary hours open by default,
+  the other 8 collapsed, toggles independent; the page stays a
+  Server Component). `npm run typecheck` and
   `npm run build` pass. To go live: run schema-settings.sql in
   Supabase (AFTER schema-stage3.sql and schema-lesson-notes.sql),
   push to GitHub, then smoke-test (see README). NOT built, by

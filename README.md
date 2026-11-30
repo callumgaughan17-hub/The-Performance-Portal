@@ -1324,6 +1324,13 @@ booking logic it is baked into).
   £12/month for every coach (from `src/lib/pricing.ts`), and
   lesson payments go through the platform Stripe account (no
   per-coach Stripe Connect).
+- **Collapsible sections** — the 9 sections (Diary hours, Block
+  custom slots, Prices & packages, Rewards, Your pupils, Invite
+  code, Notifications, Public profile, About this platform) are
+  each a tap-to-open dropdown (`src/app/settings-section.tsx`, a
+  client component; the page stays a Server Component and all
+  forms keep working). Diary hours is open by default, the other
+  8 start collapsed, and toggles are independent.
 
 ### Coach Settings — what you need to do to go live (~2 min, £0)
 
