@@ -1165,3 +1165,25 @@ hosted/
 ```
 
 <!-- redeploy trigger 20:56 -->
+
+## Lesson Notes (new in this folder)
+
+After a lesson, the coach writes a short debrief the pupil can
+re-read — "What we worked on" and "What to practise". One note per
+booking; saving again edits the same note.
+
+- New table `lesson_notes` (one row per booking, UNIQUE booking_id)
+  + new `lesson_note` notification kind for the pupil — see
+  `supabase/schema-lesson-notes.sql` (run it in Supabase > SQL
+  Editor after `schema-stage3.sql`; no other SQL needed, no new
+  env vars).
+- `src/app/actions-lesson-notes.ts` — `saveLessonNote`, coach-only,
+  scoped to the coach's own pupil and booking. Accepts a completed
+  booking or a past booking that was never marked done; refuses
+  future or cancelled lessons. Returns `{ok, error}` result
+  objects, 10 s DB timeout (Stage 11 pattern). The pupil
+  notification is best-effort and never breaks the save.
+- Coach: the debrief form appears under each completed/past lesson
+  on `/coach/bookings`, prefilled when a note exists, with the
+  shared SavedNote confirmation. Pupil: the note shows read-only
+  under the lesson on `/pupil/bookings` (pupils never edit notes).

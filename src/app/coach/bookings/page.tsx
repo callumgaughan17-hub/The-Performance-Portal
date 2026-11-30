@@ -76,7 +76,7 @@ export default async function CoachBookingsPage(props: {
   const todayIso = isoDay(new Date());
 
   const supabase = createClient();
-  const [pupilsRes, bookingsRes, paymentsRes, availRes, blockedRes, pricingRes, packagesRes, creditsRes] =
+  const [pupilsRes, bookingsRes, paymentsRes, availRes, blockedRes, pricingRes, packagesRes, creditsRes, notesRes] =
     await Promise.all([
       safeQuery(supabase.from("profiles").select("id, full_name, email").eq("coach_id", coachId).eq("role", "pupil").order("created_at", { ascending: true })),
       safeQuery(supabase.from("bookings").select("*").eq("coach_id", coachId).order("lesson_date", { ascending: true }).order("start_time", { ascending: true })),
@@ -86,6 +86,10 @@ export default async function CoachBookingsPage(props: {
       safeQuery(supabase.from("coach_pricing").select("single_lesson_price_pence").eq("coach_id", coachId).single()),
       safeQuery(supabase.from("lesson_packages").select("*").or(`coach_id.is.null,coach_id.eq.${coachId}`).order("price_pence", { ascending: true })),
       safeQuery(supabase.from("package_credits").select("*").eq("coach_id", coachId)),
+      // Lesson notes — empty until supabase/schema-lesson-notes.sql
+      // is run; a failed query degrades to "no notes yet" (see
+      // safeQuery above), never a crash.
+      safeQuery(supabase.from("lesson_notes").select("booking_id, covered, practise").eq("coach_id", coachId)),
     ]);
   const pupils = (pupilsRes.data ?? []) as { id: string; full_name: string | null; email: string }[];
   const bookings = (bookingsRes.data ?? []) as BookingRow[];
@@ -128,6 +132,10 @@ export default async function CoachBookingsPage(props: {
     lessons_used: number;
     expires_at: string | null;
   }[];
+  const notesByBooking: Record<number, { booking_id: number; covered: string; practise: string }> = {};
+  for (const n of ((notesRes.data ?? []) as { booking_id: number; covered: string; practise: string }[])) {
+    notesByBooking[n.booking_id] = n;
+  }
 
   const names: Record<string, string> = {};
   for (const p of pupils) names[p.id] = p.full_name ?? p.email;
@@ -220,6 +228,8 @@ export default async function CoachBookingsPage(props: {
         showNames
         canComplete
         todayIso={todayIso}
+        notes={notesByBooking}
+        noteMode="coach"
       />
 
       <section className="card space-y-4">

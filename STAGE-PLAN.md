@@ -393,6 +393,20 @@ what breaks, go-live checklist, domain (when the user buys it).
   `REMINDER_SECRET` in Vercel env vars (Production) — see README
   Stage 3.
 
+## Lesson Notes
+
+- After a lesson, the coach writes a short debrief the pupil can
+  re-read: "What we worked on" + "What to practise". One note per
+  booking (UNIQUE booking_id); saving again edits it.
+- New table `lesson_notes` + new `lesson_note` notification kind
+  for the pupil — `supabase/schema-lesson-notes.sql` (run after
+  schema-stage3.sql; no other SQL, no new env vars).
+- `src/app/actions-lesson-notes.ts` — coach-only, scoped to own
+  pupil/booking; accepts completed or past bookings, refuses future
+  or cancelled ones; `{ok, error}` results, 10 s DB timeout.
+- Coach form under completed/past lessons on /coach/bookings;
+  pupil sees the note read-only on /pupil/bookings.
+
 ## Totals (Stage 1 + all later stages)
 
 - Time: roughly 4–6 focused working days, spread over 1–2 weeks

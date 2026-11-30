@@ -26,7 +26,8 @@ export type NotificationKind =
   | "reward_earned"
   | "reward_approved"
   | "tier_upgraded"
-  | "tier_cancelled";
+  | "tier_cancelled"
+  | "lesson_note";
 
 export async function createNotification(input: {
   coachId: string | null;

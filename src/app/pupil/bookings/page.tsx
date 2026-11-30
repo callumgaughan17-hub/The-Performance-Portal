@@ -55,7 +55,7 @@ export default async function PupilBookingsPage(props: {
 
   const supabase = createClient();
   const coachId = pupil.coach_id;
-  const [creditsRes, bookingsRes, paymentsRes, availRes, blockedRes] =
+  const [creditsRes, bookingsRes, paymentsRes, availRes, blockedRes, notesRes] =
     await Promise.all([
       coachId
         ? safeQuery(supabase.from("package_credits").select("*").eq("pupil_id", pupil.id).order("expires_at", { ascending: true }))
@@ -71,6 +71,9 @@ export default async function PupilBookingsPage(props: {
         : Promise.resolve({ data: [] as never[] }),
       coachId
         ? safeQuery(supabase.from("blocked_slots").select("lesson_date, start_time").eq("coach_id", coachId).eq("lesson_date", selected))
+        : Promise.resolve({ data: [] as never[] }),
+      coachId
+        ? safeQuery(supabase.from("lesson_notes").select("booking_id, covered, practise").eq("pupil_id", pupil.id))
         : Promise.resolve({ data: [] as never[] }),
     ]);
   const credits = (creditsRes.data ?? []) as {
@@ -124,6 +127,10 @@ export default async function PupilBookingsPage(props: {
   // Same hardening as the queries above: a failed fetch must show
   // "No packages yet", not crash the page.
   const packages = coachId ? await visiblePackages(coachId).catch(() => []) : [];
+  const notesByBooking: Record<number, { booking_id: number; covered: string; practise: string }> = {};
+  for (const n of ((notesRes.data ?? []) as { booking_id: number; covered: string; practise: string }[])) {
+    notesByBooking[n.booking_id] = n;
+  }
   const totalLeft = credits
     .filter((c) => creditUsable(c))
     .reduce((sum, c) => sum + creditsLeft(c), 0);
@@ -275,6 +282,8 @@ export default async function PupilBookingsPage(props: {
             showNames={false}
             canComplete={false}
             todayIso={todayIso}
+            notes={notesByBooking}
+            noteMode="pupil"
           />
 
           <section className="card space-y-2">

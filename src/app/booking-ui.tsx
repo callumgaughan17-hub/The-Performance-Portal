@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { fmtDay, fmtTime } from "@/lib/booking";
 import { cancelBooking, completeBooking } from "@/app/actions-stage3";
+import { saveLessonNote } from "@/app/actions-lesson-notes";
 import { ActionForm } from "@/app/action-form";
 import { SubmitButton } from "@/app/submit-button";
 
@@ -20,6 +21,81 @@ export type BookingRow = {
   note: string;
   created_at: string;
 };
+
+/** One lesson note, keyed by booking in the lists below. */
+export type LessonNoteRow = {
+  booking_id: number;
+  covered: string;
+  practise: string;
+};
+
+/** Coach's debrief form for one lesson — shown under completed (or
+ * past) bookings on /coach/bookings. Prefilled when a note already
+ * exists; saving again edits the same note. */
+function LessonNoteForm(props: { bookingId: number; note: LessonNoteRow | null }) {
+  return (
+    <ActionForm
+      action={saveLessonNote}
+      className="mt-2 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
+      savedMessage="Lesson note saved."
+    >
+      <input type="hidden" name="booking_id" value={props.bookingId} />
+      <div>
+        <label className="label" htmlFor={`covered-${props.bookingId}`}>
+          What we worked on
+        </label>
+        <textarea
+          id={`covered-${props.bookingId}`}
+          name="covered"
+          rows={2}
+          defaultValue={props.note?.covered ?? ""}
+          className="input"
+          placeholder="e.g. Grip and takeaway — keeping the clubface square"
+        />
+      </div>
+      <div>
+        <label className="label" htmlFor={`practise-${props.bookingId}`}>
+          What to practise
+        </label>
+        <textarea
+          id={`practise-${props.bookingId}`}
+          name="practise"
+          rows={2}
+          defaultValue={props.note?.practise ?? ""}
+          className="input"
+          placeholder="e.g. 10 minutes of the gate drill before your next round"
+        />
+      </div>
+      <SubmitButton className="btn-secondary" pendingLabel="Saving note…">
+        {props.note ? "Save changes" : "Save lesson note"}
+      </SubmitButton>
+    </ActionForm>
+  );
+}
+
+/** The pupil's read-only view of a lesson note, on /pupil/bookings. */
+function LessonNoteView(props: { note: LessonNoteRow }) {
+  const { note } = props;
+  return (
+    <div className="mt-2 space-y-1 rounded-xl border border-masters-200 bg-masters-50 p-3">
+      <p className="text-xs font-bold uppercase tracking-wide text-masters-700">
+        Lesson note from your coach
+      </p>
+      {note.covered ? (
+        <div>
+          <p className="text-xs font-semibold text-slate-500">What we worked on</p>
+          <p className="text-sm text-slate-700">{note.covered}</p>
+        </div>
+      ) : null}
+      {note.practise ? (
+        <div>
+          <p className="text-xs font-semibold text-slate-500">What to practise</p>
+          <p className="text-sm text-slate-700">{note.practise}</p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 /** 14 day chips — the selected day is highlighted, the rest are links. */
 export function DayPicker(props: {
@@ -60,10 +136,23 @@ function BookingItem(props: {
   name: string | null;
   canCancel: boolean;
   canComplete: boolean;
+  /** The lesson note for this booking, when one was loaded. */
+  note?: LessonNoteRow | null;
+  /** "coach" shows the debrief form on lessons that happened;
+   * "pupil" shows the note read-only. Undefined shows neither. */
+  noteMode?: "coach" | "pupil";
+  todayIso: string;
 }) {
   const { booking: b } = props;
+  // A note belongs to a lesson that happened: completed, or a past
+  // date even if it was never marked done. Never on a cancelled
+  // or future lesson.
+  const noteApplies =
+    b.status !== "cancelled" &&
+    (b.status === "completed" || b.lesson_date < props.todayIso);
   return (
-    <li className="flex items-start justify-between gap-3 py-2">
+    <li className="py-2">
+      <div className="flex items-start justify-between gap-3">
       <div>
         <p className="text-sm font-semibold text-slate-900">
           {fmtDay(b.lesson_date)} at {fmtTime(b.start_time)}
@@ -103,6 +192,13 @@ function BookingItem(props: {
           </ActionForm>
         ) : null}
       </div>
+      </div>
+      {props.noteMode === "coach" && noteApplies ? (
+        <LessonNoteForm bookingId={b.id} note={props.note ?? null} />
+      ) : null}
+      {props.noteMode === "pupil" && props.note ? (
+        <LessonNoteView note={props.note} />
+      ) : null}
     </li>
   );
 }
@@ -114,6 +210,10 @@ export function BookingLists(props: {
   showNames: boolean;
   canComplete: boolean;
   todayIso: string;
+  /** Lesson notes keyed by booking id, when loaded. */
+  notes?: Record<number, LessonNoteRow>;
+  /** "coach" shows the debrief form; "pupil" shows notes read-only. */
+  noteMode?: "coach" | "pupil";
 }) {
   const upcoming = props.bookings.filter(
     (b) => b.status === "booked" && b.lesson_date >= props.todayIso,
@@ -140,6 +240,9 @@ export function BookingLists(props: {
                 name={props.showNames ? (props.names[b.pupil_id] ?? null) : null}
                 canCancel
                 canComplete={props.canComplete}
+                note={props.notes?.[b.id] ?? null}
+                noteMode={props.noteMode}
+                todayIso={props.todayIso}
               />
             ))}
           </ul>
@@ -156,6 +259,9 @@ export function BookingLists(props: {
                 name={props.showNames ? (props.names[b.pupil_id] ?? null) : null}
                 canCancel={false}
                 canComplete={false}
+                note={props.notes?.[b.id] ?? null}
+                noteMode={props.noteMode}
+                todayIso={props.todayIso}
               />
             ))}
           </ul>
