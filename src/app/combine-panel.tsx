@@ -144,7 +144,7 @@ export function CombinePanel({
               <span className="font-display text-xl text-slate-900">{previousScore}</span>
               <span className={`block text-sm font-semibold ${change >= 0 ? "text-masters-700" : "text-red-600"}`}>
                 {change >= 0 ? "+" : ""}
-                {change} pts
+                {change.toFixed(1)} pts
               </span>
             </p>
           ) : null}
