@@ -1,27 +1,40 @@
 import { YARDAGES, parseScores, sgAreas, weakestArea, type CombineRow } from "@/lib/combine";
+import { formatSg } from "@/lib/practice";
 
 /** Strokes Gained-STYLE bars, weakest area first. */
 function SgBars({ combine }: { combine: CombineRow }) {
   const areas = sgAreas(combine)
     .filter((a) => a.value != null)
     .sort((a, b) => (a.value as number) - (b.value as number));
+  if (areas.length === 0) {
+    return (
+      <p className="text-sm text-slate-500">
+        No Strokes Gained-style figures for this test yet — add them
+        by hand in the form below.
+      </p>
+    );
+  }
   return (
     <ul className="space-y-2">
-      {areas.map((a) => (
-        <li key={a.label} className="flex items-center gap-2 text-sm">
-          <span className="w-44 shrink-0 text-slate-700">{a.label}</span>
-          <span className="h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
-            <span
-              className={`block h-full rounded-full ${(a.value as number) >= 0 ? "bg-masters-600" : "bg-red-400"}`}
-              style={{ width: `${Math.min(100, Math.abs(a.value as number) * 40 + 8)}%` }}
-            />
-          </span>
-          <span className={`w-12 shrink-0 text-right font-semibold ${(a.value as number) >= 0 ? "text-masters-700" : "text-red-600"}`}>
-            {(a.value as number) > 0 ? "+" : ""}
-            {(a.value as number).toFixed(1)}
-          </span>
-        </li>
-      ))}
+      {areas.map((a) => {
+        // Colour from the rounded figure, matching formatSg: a tiny
+        // negative that displays as +0.0 gets a green bar, not red.
+        const nonNegative = Math.round((a.value as number) * 10) / 10 >= 0;
+        return (
+          <li key={a.label} className="flex items-center gap-2 text-sm">
+            <span className="w-44 shrink-0 text-slate-700">{a.label}</span>
+            <span className="h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
+              <span
+                className={`block h-full rounded-full ${nonNegative ? "bg-masters-600" : "bg-red-400"}`}
+                style={{ width: `${Math.min(100, Math.abs(a.value as number) * 40 + 8)}%` }}
+              />
+            </span>
+            <span className={`w-12 shrink-0 text-right font-semibold ${nonNegative ? "text-masters-700" : "text-red-600"}`}>
+              {formatSg(a.value)}
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -113,29 +126,46 @@ export function CombinePanel({ tests, limited }: { tests: CombineRow[]; limited:
               Average finish position for each test distance, in yards. Lower is better.
             </p>
             <dl className="mt-3 grid grid-cols-3 gap-2 md:grid-cols-5">
-              {YARDAGES.map((y, idx) => (
-                <div
-                  key={y}
-                  className={`rounded-xl px-3 py-2 text-center ${idx % 3 === 0 ? "bg-emerald-50" : idx % 3 === 1 ? "bg-sky-50" : "bg-amber-50"}`}
-                >
-                  <dt className="text-xs font-bold tracking-wide text-[#47604f]">
-                    {y === "Driver" ? "DRIVER" : `${y} YDS`}
-                  </dt>
-                  <dd className="font-display text-lg text-[#12211a]">
-                    {scores[y] != null ? `${scores[y]} yds` : "—"}
-                  </dd>
-                </div>
-              ))}
+              {YARDAGES.map((y, idx) => {
+                // The driver has no distance-from-pin: an imported
+                // test never carries a "Driver" score, so show the
+                // average offline distance instead (the driver's
+                // finish position — lower is better, like the rest
+                // of the grid). A hand-entered Driver score still
+                // wins when present.
+                const driverOffline =
+                  y === "Driver" && scores["Driver"] == null && latest.drive_offline > 0
+                    ? latest.drive_offline
+                    : null;
+                const val = y === "Driver" ? (scores["Driver"] ?? driverOffline) : scores[y];
+                return (
+                  <div
+                    key={y}
+                    className={`rounded-xl px-3 py-2 text-center ${idx % 3 === 0 ? "bg-emerald-50" : idx % 3 === 1 ? "bg-sky-50" : "bg-amber-50"}`}
+                  >
+                    <dt className="text-xs font-bold tracking-wide text-[#47604f]">
+                      {y === "Driver" ? "DRIVER" : `${y} YDS`}
+                    </dt>
+                    <dd className="font-display text-lg text-[#12211a]">
+                      {val != null ? `${val} yds` : "—"}
+                    </dd>
+                    {driverOffline != null ? (
+                      <p className="text-[11px] leading-tight text-slate-500">offline</p>
+                    ) : null}
+                  </div>
+                );
+              })}
             </dl>
           </section>
 
           <section className="card">
             <h3 className="font-display text-xl text-masters-800">Where the strokes go</h3>
             <p className="mb-4 mt-1 text-sm text-slate-500">
-              From the {latest.test_date} Combine. Weakest area first. Strokes
-              Gained-style figures worked out from this pupil&apos;s Trackman
-              Combine data, against a benchmark for their handicap. Putting
-              is entered by hand — the Combine does not test putting.
+              From the {latest.test_date} Combine. Weakest area first.
+              Driving and Approach are worked out from this test&apos;s
+              yardage numbers, against scratch (estimated). Short game
+              and putting are entered by hand — the Combine does not
+              test putting.
             </p>
             <SgBars combine={latest} />
           </section>

@@ -99,6 +99,9 @@ export function sgPuttingStyle(putts: number, holes: number): number {
 
 export function formatSg(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "—";
+  // A tiny negative (e.g. -0.04) rounds to "-0.0" with toFixed —
+  // reads like a bug, so anything that rounds to zero shows +0.0.
+  if (Math.round(value * 10) / 10 === 0) return "+0.0";
   return `${value >= 0 ? "+" : ""}${value.toFixed(1)}`;
 }
 

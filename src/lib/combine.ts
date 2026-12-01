@@ -35,17 +35,50 @@ export function parseScores(json: unknown): Record<string, number> {
   return {};
 }
 
-/** Strokes Gained-STYLE areas, weakest first when sorted. Labelled
- * "Strokes Gained-style" in the UI — never official on-course
- * Strokes Gained. The Combine does not test putting, so sg_putting
- * is entered by hand and may be null. */
-export function sgAreas(c: CombineRow): Array<{ label: string; value: number | null }> {
+import { combineTestSG } from "@/lib/strokes-gained";
+
+/** One SG area with its value, and whether it was worked out from
+ * the test's own yardage numbers (estimated) rather than entered
+ * by hand. */
+export type SgArea = {
+  label: string;
+  value: number | null;
+  estimated: boolean;
+};
+
+/** Strokes Gained-STYLE areas, weakest first when sorted. Driving
+ * and Approach are worked out from the test's own yardage finish
+ * distances (vs scratch, estimated) — the numbers the test
+ * actually contains — so an imported test shows real figures
+ * instead of the 0s the import leaves in the stored columns. A
+ * stored hand-entered figure is used only when the test has no
+ * yardage data to work it out from (a stored 0 means "not
+ * entered", never a real figure). Short game and putting cannot
+ * be worked out from Combine data, so they always come from the
+ * stored hand-entered figures. The Combine does not test putting,
+ * so sg_putting is entered by hand and may be null. */
+export function sgAreas(c: CombineRow): SgArea[] {
+  const computed = combineTestSG(c, "scratch");
+  const mean = (ys: string[]): number | null => {
+    const vals = computed.bands
+      .filter((b) => ys.includes(b.yardage) && b.sgPerShot != null)
+      .map((b) => b.sgPerShot as number);
+    return vals.length > 0
+      ? vals.reduce((s, v) => s + v, 0) / vals.length
+      : null;
+  };
+  const approachLong = mean(["120", "140", "160", "180"]);
+  const approachShort = mean(["60", "70", "80", "90", "100"]);
+  const driving = computed.driver?.sgPerShot ?? null;
+  // A stored 0 means "not entered" (imports write 0, the manual
+  // form defaults to 0) — only a non-zero stored figure counts.
+  const stored = (v: number): number | null => (v !== 0 ? v : null);
   return [
-    { label: "Driving", value: c.sg_driving },
-    { label: "Approach 120–180y", value: c.sg_approach_long },
-    { label: "Approach 60–100y", value: c.sg_approach_short },
-    { label: "Short game", value: c.sg_short_game },
-    { label: "Putting (entered by hand)", value: c.sg_putting },
+    { label: "Driving", value: driving ?? stored(c.sg_driving), estimated: driving != null },
+    { label: "Approach 120–180y", value: approachLong ?? stored(c.sg_approach_long), estimated: approachLong != null },
+    { label: "Approach 60–100y", value: approachShort ?? stored(c.sg_approach_short), estimated: approachShort != null },
+    { label: "Short game", value: stored(c.sg_short_game), estimated: false },
+    { label: "Putting (entered by hand)", value: c.sg_putting, estimated: false },
   ];
 }
 

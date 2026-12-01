@@ -96,18 +96,21 @@ export type PerformanceData = {
 /** Green/red bar for one SG value. `scale` turns strokes into width. */
 function SgBar({ value, scale }: { value: number | null; scale: number }) {
   if (value == null) return <span className="text-sm text-slate-400">—</span>;
+  // Colour from the rounded figure, matching formatSg: a tiny
+  // negative that displays as +0.0 gets a green bar, not a red one.
+  const nonNegative = Math.round(value * 10) / 10 >= 0;
   const width = Math.min(100, Math.abs(value) * scale + 6);
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
       <span className="h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
         <span
-          className={`block h-full rounded-full ${value >= 0 ? "bg-masters-600" : "bg-red-400"}`}
+          className={`block h-full rounded-full ${nonNegative ? "bg-masters-600" : "bg-red-400"}`}
           style={{ width: `${width}%` }}
         />
       </span>
       <span
         className={`w-14 shrink-0 text-right text-sm font-semibold ${
-          value >= 0 ? "text-masters-700" : "text-red-600"
+          nonNegative ? "text-masters-700" : "text-red-600"
         }`}
       >
         {formatSg(value)}
@@ -386,7 +389,10 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
             <p className="text-xs leading-5 text-slate-500">
               Estimated from the average finish distance at each yardage —
               the Combine stores one average per yardage, not every shot.
-              Driver assumes a 400-yard par 4.
+              SG per shot is the average of the yardage figures above,
+              not their sum. Driver assumes a 400-yard par 4 and is
+              estimated separately — it is not part of the per-shot
+              average.
             </p>
 
             {data.tests.length > 1 ? (
