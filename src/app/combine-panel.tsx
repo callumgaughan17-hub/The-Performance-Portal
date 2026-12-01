@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { YARDAGES, parseScores, sgAreas, weakestArea, type CombineRow } from "@/lib/combine";
 import { formatSg } from "@/lib/practice";
 
@@ -58,14 +59,27 @@ function SgBars({ combine }: { combine: CombineRow }) {
  * Combine display, same design as the Muse prototype: latest score,
  * previous-test change, distance from pin by yardage, SG-style
  * breakdown, test history. `limited` = Free-tier pupil: latest score
- * only, no history / yardages / SG view.
+ * only, no history / yardages / SG view. `selectedId` = an old test
+ * opened from the Performance trend list or the history below
+ * (?test=<id>): that test is shown in full instead of the latest,
+ * with a link back. `baseHref` = this page's own URL (without the
+ * test param) — the history links and the back link are built from it.
  */
-export function CombinePanel({ tests, limited }: { tests: CombineRow[]; limited: boolean }) {
+export function CombinePanel({
+  tests,
+  limited,
+  selectedId,
+  baseHref,
+}: {
+  tests: CombineRow[];
+  limited: boolean;
+  selectedId?: number | null;
+  baseHref?: string;
+}) {
   const sorted = [...tests].sort(
     (a, b) => a.test_date.localeCompare(b.test_date) || a.id - b.id,
   );
   const latest = sorted[sorted.length - 1] ?? null;
-  const previous = sorted.length > 1 ? sorted[sorted.length - 2] : null;
 
   if (!latest) {
     return (
@@ -81,23 +95,48 @@ export function CombinePanel({ tests, limited }: { tests: CombineRow[]; limited:
     );
   }
 
-  const scores = parseScores(latest.scores_json);
+  // The test on display: the selected old test, or the latest. An
+  // unknown id falls back to the latest — a stale link never shows
+  // a blank page. Free pupils (limited) always see the latest
+  // score only, so the selection is ignored for them. "Last test"
+  // compares against the test before the one on display, not
+  // always the one before the latest.
+  const shown =
+    limited || selectedId == null
+      ? latest
+      : (sorted.find((t) => t.id === selectedId) ?? latest);
+  const shownIndex = sorted.findIndex((t) => t.id === shown.id);
+  const previous = shownIndex > 0 ? sorted[shownIndex - 1] : null;
+  const viewingOlder = shown.id !== latest.id;
+
+  const scores = parseScores(shown.scores_json);
   // A total score of 0 means "no score in the file" (a CSV import
   // without a Score column) — show "—", not a misleading 0, and do
   // not compare against it. Hand-entered and link-imported tests
   // always carry a real score.
-  const latestScore = latest.total_score > 0 ? latest.total_score : null;
+  const shownScore = shown.total_score > 0 ? shown.total_score : null;
   const previousScore = previous && previous.total_score > 0 ? previous.total_score : null;
-  const change = latestScore != null && previousScore != null ? latestScore - previousScore : null;
+  const change = shownScore != null && previousScore != null ? shownScore - previousScore : null;
 
   return (
     <div className="space-y-4">
+      {viewingOlder && baseHref ? (
+        <p className="rounded-xl bg-gold-soft px-3 py-2 text-sm text-slate-700">
+          Viewing the <strong>{shown.test_date}</strong> test.{" "}
+          <Link href={baseHref} className="font-semibold text-masters-700 underline">
+            Back to the latest test →
+          </Link>
+        </p>
+      ) : null}
+
       <section className="card">
-        <p className="text-sm font-bold text-masters-700">Latest Combine score</p>
+        <p className="text-sm font-bold text-masters-700">
+          {viewingOlder ? "Combine score" : "Latest Combine score"}
+        </p>
         <div className="flex items-end justify-between gap-3">
           <div>
-            <p className="font-display text-5xl leading-none text-masters-800">{latestScore ?? "—"}</p>
-            <p className="mt-1 text-sm text-slate-500">{latest.test_date}</p>
+            <p className="font-display text-5xl leading-none text-masters-800">{shownScore ?? "—"}</p>
+            <p className="mt-1 text-sm text-slate-500">{shown.test_date}</p>
           </div>
           {previousScore != null && !limited && change != null ? (
             <p className="rounded-xl bg-slate-50 px-3 py-2 text-center">
@@ -112,17 +151,17 @@ export function CombinePanel({ tests, limited }: { tests: CombineRow[]; limited:
         </div>
         <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
           <p className="rounded-xl bg-slate-50 px-3 py-2">
-            Drive distance: <span className="font-semibold">{latest.drive_distance} yds</span>
+            Drive distance: <span className="font-semibold">{shown.drive_distance} yds</span>
           </p>
           <p className="rounded-xl bg-slate-50 px-3 py-2">
-            Drive offline: <span className="font-semibold">{latest.drive_offline} yds</span>
+            Drive offline: <span className="font-semibold">{shown.drive_offline} yds</span>
           </p>
         </div>
         {/* Stage 9 — the "biggest leak" is Strokes Gained-style, so
           Free pupils (latest score only) do not see it either. */}
         {!limited ? (
           <p className="mt-3 text-sm text-slate-600">
-            Biggest leak: <span className="font-semibold text-slate-900">{weakestArea(latest)}</span>
+            Biggest leak: <span className="font-semibold text-slate-900">{weakestArea(shown)}</span>
           </p>
         ) : null}
       </section>
@@ -149,8 +188,8 @@ export function CombinePanel({ tests, limited }: { tests: CombineRow[]; limited:
                 // of the grid). A hand-entered Driver score still
                 // wins when present.
                 const driverOffline =
-                  y === "Driver" && scores["Driver"] == null && latest.drive_offline > 0
-                    ? latest.drive_offline
+                  y === "Driver" && scores["Driver"] == null && shown.drive_offline > 0
+                    ? shown.drive_offline
                     : null;
                 const val = y === "Driver" ? (scores["Driver"] ?? driverOffline) : scores[y];
                 return (
@@ -176,26 +215,55 @@ export function CombinePanel({ tests, limited }: { tests: CombineRow[]; limited:
           <section className="card">
             <h3 className="font-display text-xl text-masters-800">Where the strokes go</h3>
             <p className="mb-4 mt-1 text-sm text-slate-500">
-              From the {latest.test_date} Combine. Weakest area first.
+              From the {shown.test_date} Combine. Weakest area first.
               Driving and Approach are worked out from this test&apos;s
               yardage numbers, against scratch (estimated). Short game
               and putting are entered by hand — the Combine does not
               test putting.
             </p>
-            <SgBars combine={latest} />
+            <SgBars combine={shown} />
           </section>
 
           {sorted.length > 1 ? (
             <section className="card">
               <h3 className="font-display text-xl text-masters-800">Test history</h3>
               <ul className="mt-2 divide-y divide-slate-100">
-                {[...sorted].reverse().map((t) => (
-                  <li key={t.id} className="flex items-center justify-between py-2.5">
-                    <span className="text-sm">{t.test_date}</span>
-                    <span className="font-display text-lg">{t.total_score > 0 ? t.total_score : "—"}</span>
-                    <span className="text-sm text-slate-500">Leak: {weakestArea(t)}</span>
-                  </li>
-                ))}
+                {[...sorted].reverse().map((t) => {
+                  // Tap a test to open its full detail on this page.
+                  // baseHref already carries ?pupil= on the coach
+                  // page, so the test param joins with & there.
+                  const href = baseHref
+                    ? `${baseHref}${baseHref.includes("?") ? "&" : "?"}test=${t.id}`
+                    : null;
+                  const inner = (
+                    <>
+                      <span className="text-sm">
+                        {t.test_date}
+                        {t.id === shown.id ? (
+                          <span className="ml-2 rounded-full bg-gold-soft px-2 py-0.5 text-xs font-semibold text-slate-700">
+                            Viewing
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="font-display text-lg">{t.total_score > 0 ? t.total_score : "—"}</span>
+                      <span className="text-sm text-slate-500">Leak: {weakestArea(t)}</span>
+                    </>
+                  );
+                  return (
+                    <li key={t.id} className="py-2.5">
+                      {href ? (
+                        <Link
+                          href={href}
+                          className="flex items-center justify-between gap-2 underline decoration-slate-300 underline-offset-2"
+                        >
+                          {inner}
+                        </Link>
+                      ) : (
+                        <span className="flex items-center justify-between gap-2">{inner}</span>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ) : null}

@@ -21,6 +21,8 @@ export type PerformanceBand = {
 };
 
 export type PerformanceTest = {
+  /** The combines row id — links the test to its Combine page detail. */
+  id: number;
   testDate: string;
   totalScore: number;
   sgPerShot: { scratch: number | null; tour: number | null };
@@ -399,21 +401,36 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
               <>
                 <h3 className="font-display text-lg text-masters-800">SG trend by test</h3>
                 <ul className="divide-y divide-slate-100">
-                  {[...data.tests].reverse().map((t) => (
-                    <li key={t.testDate} className="flex items-center justify-between gap-2 py-2 text-sm">
-                      <span>{t.testDate}</span>
-                      <span className="text-slate-500">
-                        Score {t.totalScore > 0 ? t.totalScore : "—"}
-                      </span>
-                      <span
-                        className={`font-semibold ${
-                          (t.sgPerShot[benchmark] ?? 0) >= 0 ? "text-masters-700" : "text-red-600"
-                        }`}
-                      >
-                        {formatSg(t.sgPerShot[benchmark])} / shot
-                      </span>
-                    </li>
-                  ))}
+                  {[...data.tests].reverse().map((t) => {
+                    // Colour from the rounded figure, matching
+                    // formatSg: a tiny negative that displays as
+                    // +0.0 gets green text, not red.
+                    const nonNegative =
+                      Math.round((t.sgPerShot[benchmark] ?? 0) * 10) / 10 >= 0;
+                    const sep = data.combineHref.includes("?") ? "&" : "?";
+                    return (
+                      <li key={t.testDate}>
+                        <Link
+                          href={`${data.combineHref}${sep}test=${t.id}`}
+                          className="flex items-center justify-between gap-2 py-2 text-sm"
+                        >
+                          <span className="underline decoration-slate-300 underline-offset-2">
+                            {t.testDate}
+                          </span>
+                          <span className="text-slate-500">
+                            Score {t.totalScore > 0 ? t.totalScore : "—"}
+                          </span>
+                          <span
+                            className={`font-semibold ${
+                              nonNegative ? "text-masters-700" : "text-red-600"
+                            }`}
+                          >
+                            {formatSg(t.sgPerShot[benchmark])} / shot
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
                 </ul>
               </>
             ) : null}

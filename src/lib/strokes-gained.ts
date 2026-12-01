@@ -208,6 +208,8 @@ export type CombineBandSG = {
 };
 
 export type CombineTestSG = {
+  /** The combines row id — links the test to its Combine page detail. */
+  id: number;
   testDate: string;
   totalScore: number;
   /** Mean SG per shot across the approach bands (60–180y). */
@@ -246,6 +248,7 @@ export function driverSG(
  */
 export function combineTestSG(
   test: {
+    id: number;
     test_date: string;
     total_score: number;
     scores_json: Record<string, number> | null;
@@ -279,6 +282,7 @@ export function combineTestSG(
       : null;
   const driverValue = driverSG(test.drive_distance, test.drive_offline, benchmark);
   return {
+    id: test.id,
     testDate: test.test_date,
     totalScore: test.total_score,
     sgPerShot,
@@ -298,6 +302,7 @@ export function combineTestSG(
 /** SG per test for a pupil's whole Combine history, oldest first. */
 export function combineHistorySG(
   tests: Array<{
+    id: number;
     test_date: string;
     total_score: number;
     scores_json: Record<string, number> | null;

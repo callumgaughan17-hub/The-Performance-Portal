@@ -46,6 +46,7 @@ export function buildPerformanceData(args: {
   const tests: PerformanceTest[] = historyScratch.map((s) => {
     const t = tourByDate.get(s.testDate);
     return {
+      id: s.id,
       testDate: s.testDate,
       totalScore: s.totalScore,
       sgPerShot: { scratch: s.sgPerShot, tour: t?.sgPerShot ?? null },

@@ -12,7 +12,11 @@ import ManualCombineForm from "@/app/manual-combine-form";
 import { TargetsGoalsForm } from "@/app/targets-goals-form";
 
 /** Pupil Combine — own tests, SG-style view, Targets & Goals. */
-export default async function PupilCombinePage() {
+export default async function PupilCombinePage({
+  searchParams,
+}: {
+  searchParams: { test?: string };
+}) {
   const session = await getSessionProfile();
   if (!session) redirect("/sign-in");
   if (session.profile.role !== "pupil") redirect("/coach/combine");
@@ -29,6 +33,9 @@ export default async function PupilCombinePage() {
     .eq("pupil_id", session.userId)
     .single();
   const isPaid = session.profile.pupil_tier === "paid";
+  // ?test=<id> opens an old test in full (from the Performance
+  // trend list or the history below); anything else shows the latest.
+  const selectedTestId = searchParams.test ? Number(searchParams.test) : null;
   const g = goals as {
     current_handicap: number | null;
     goal_handicap: number | null;
@@ -57,7 +64,12 @@ export default async function PupilCombinePage() {
         </Link>
       </p>
 
-      <CombinePanel tests={(tests ?? []) as CombineRow[]} limited={!isPaid} />
+      <CombinePanel
+        tests={(tests ?? []) as CombineRow[]}
+        limited={!isPaid}
+        selectedId={Number.isFinite(selectedTestId) ? selectedTestId : null}
+        baseHref="/pupil/combine"
+      />
 
       <CombineImportForm pupilId={session.userId} pupilLabel="you" />
 

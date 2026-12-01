@@ -17,7 +17,7 @@ import EmptyState from "@/app/empty-state";
 export default async function CoachCombinePage({
   searchParams,
 }: {
-  searchParams: { pupil?: string };
+  searchParams: { pupil?: string; test?: string };
 }) {
   const session = await getSessionProfile();
   if (!session) redirect("/sign-in");
@@ -33,6 +33,9 @@ export default async function CoachCombinePage({
   const list = pupils ?? [];
   const pupilId = searchParams.pupil ?? list[0]?.id ?? null;
   const pupil = list.find((p) => p.id === pupilId) ?? null;
+  // ?test=<id> opens an old test in full (from the Performance
+  // trend list or the history below); anything else shows the latest.
+  const selectedTestId = searchParams.test ? Number(searchParams.test) : null;
 
   const { data: tests } = pupil
     ? await supabase
@@ -99,7 +102,12 @@ export default async function CoachCombinePage({
                 </Link>
               </p>
 
-              <CombinePanel tests={(tests ?? []) as CombineRow[]} limited={false} />
+              <CombinePanel
+                tests={(tests ?? []) as CombineRow[]}
+                limited={false}
+                selectedId={Number.isFinite(selectedTestId) ? selectedTestId : null}
+                baseHref={`/coach/combine?pupil=${pupil.id}`}
+              />
 
               <CombineImportForm pupilId={pupil.id} pupilLabel={pupil.full_name ?? pupil.email} />
 
