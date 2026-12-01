@@ -3,10 +3,11 @@ import { formatSg } from "@/lib/practice";
 
 /** Strokes Gained-STYLE bars, weakest area first. */
 function SgBars({ combine }: { combine: CombineRow }) {
-  const areas = sgAreas(combine)
+  const areas = sgAreas(combine);
+  const ranked = areas
     .filter((a) => a.value != null)
     .sort((a, b) => (a.value as number) - (b.value as number));
-  if (areas.length === 0) {
+  if (ranked.length === 0) {
     return (
       <p className="text-sm text-slate-500">
         No Strokes Gained-style figures for this test yet — add them
@@ -14,19 +15,33 @@ function SgBars({ combine }: { combine: CombineRow }) {
       </p>
     );
   }
+  // Every area shows, weakest first; ones with no figure yet —
+  // short game and putting can only come from hand entry — render
+  // as "—" at the bottom, so the row is visibly missing rather
+  // than vanished.
+  const ordered = [...ranked, ...areas.filter((a) => a.value == null)];
   return (
     <ul className="space-y-2">
-      {areas.map((a) => {
+      {ordered.map((a) => {
+        if (a.value == null) {
+          return (
+            <li key={a.label} className="flex items-center gap-2 text-sm">
+              <span className="w-44 shrink-0 text-slate-700">{a.label}</span>
+              <span className="h-3 flex-1 overflow-hidden rounded-full bg-slate-100" />
+              <span className="w-12 shrink-0 text-right font-semibold text-slate-400">—</span>
+            </li>
+          );
+        }
         // Colour from the rounded figure, matching formatSg: a tiny
         // negative that displays as +0.0 gets a green bar, not red.
-        const nonNegative = Math.round((a.value as number) * 10) / 10 >= 0;
+        const nonNegative = Math.round(a.value * 10) / 10 >= 0;
         return (
           <li key={a.label} className="flex items-center gap-2 text-sm">
             <span className="w-44 shrink-0 text-slate-700">{a.label}</span>
             <span className="h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
               <span
                 className={`block h-full rounded-full ${nonNegative ? "bg-masters-600" : "bg-red-400"}`}
-                style={{ width: `${Math.min(100, Math.abs(a.value as number) * 40 + 8)}%` }}
+                style={{ width: `${Math.min(100, Math.abs(a.value) * 40 + 8)}%` }}
               />
             </span>
             <span className={`w-12 shrink-0 text-right font-semibold ${nonNegative ? "text-masters-700" : "text-red-600"}`}>
