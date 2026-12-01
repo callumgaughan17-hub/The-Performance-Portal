@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { issueReward } from "@/lib/rewards";
+import { startTrialIfEligible } from "@/lib/tiers";
 import type { ProfileRow } from "@/lib/stage2";
 
 /** Sign the current user out. */
@@ -199,6 +200,15 @@ export async function joinCoachWithCode(code: string, referralCode?: string) {
     } catch (e) {
       console.error("referral reward failed:", e instanceof Error ? e.message : e);
     }
+  }
+
+  // 30-day free trial of Paid — first join only. Best effort after
+  // the join itself has saved: a failure here must never un-join
+  // the pupil (same rule as the referral block above).
+  try {
+    await startTrialIfEligible(admin, profile.id, invite.coach_id);
+  } catch (e) {
+    console.error("trial start failed:", e instanceof Error ? e.message : e);
   }
 
   return invite.coach_name || "your coach";

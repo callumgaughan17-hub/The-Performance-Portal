@@ -19,6 +19,15 @@
 export const PRICING = {
   currency: "GBP",
   pupil: {
+    // 30-day free trial of Paid — the launch offer for every new
+    // pupil, starting when they first join a coach. No card, no
+    // Stripe: the trial rides the pupil_tier flag (see
+    // src/lib/tiers.ts), and the daily sweep drops them back to
+    // Free at the end unless they upgrade.
+    trial: {
+      days: 30,
+      nudgeDaysBeforeEnd: 3, // inbox nudge this many days before it ends
+    },
     free: {
       name: "Free",
       priceMonthlyPence: 0,
@@ -52,7 +61,9 @@ export const PRICING = {
   beta: {
     // Beta is OFF (Stage 9): pupils pay £12/month for Paid through
     // Stripe Checkout (test mode only). Coaches can still gift Paid
-    // free to individual pupils — that is the beta place now.
+    // free to individual pupils — that is the beta place now. New
+    // pupils also get a 30-day free trial of Paid on first join
+    // (PRICING.pupil.trial above) — the launch offer.
     enabled: false,
     note: "Beta is off since Stage 9: Paid is charged at £12/mo via Stripe test mode; coaches gift Paid free to beta pupils.",
   },

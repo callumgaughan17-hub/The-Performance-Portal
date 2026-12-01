@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionProfile } from "@/lib/stage2";
 import { PRICING } from "@/lib/pricing";
+import { isTrialActive, trialDaysLeft } from "@/lib/tiers";
 import { getPlanView } from "@/app/actions-stage9";
 import { CancelButton, UpgradeButton } from "@/app/pupil/plan/plan-actions";
 
@@ -33,6 +34,11 @@ export default async function PupilPlanPage({
   const cancelsOn = stripeSub?.cancel_at_period_end
     ? (stripeSub.current_period_end ?? null)
     : null;
+  // Free trial of Paid (launch offer): the subscription row carries
+  // it (status 'trial', current_period_end = the end date).
+  const trial = isTrialActive(plan.subscription) ? plan.subscription : null;
+  const trialDays = trial ? trialDaysLeft(trial) : 0;
+  const trialEnded = plan.subscription?.status === "expired";
 
   return (
     <div className="space-y-5">
@@ -68,12 +74,30 @@ export default async function PupilPlanPage({
             {isPaid ? "Paid" : "Free"}
           </h2>
           <span className={`badge ${isPaid ? "badge-paid" : "badge-free"}`}>
-            {isPaid ? `Paid — ${paidPrice}/month` : "Free"}
+            {isPaid
+              ? trial
+                ? "Paid — free trial"
+                : `Paid — ${paidPrice}/month`
+              : "Free"}
           </span>
         </div>
 
         {isPaid ? (
           <div className="space-y-2 text-sm text-slate-600">
+            {trial ? (
+              <p>
+                <strong>Free trial</strong> — your first 30 days of Paid,
+                free. It ends{" "}
+                <strong>{trial.current_period_end?.slice(0, 10)}</strong>
+                {trialDays === 1
+                  ? " (tomorrow)"
+                  : trialDays > 0
+                    ? ` (${trialDays} days left)`
+                    : ""}
+                . No card was taken. Upgrade now to keep Paid after
+                your trial, or you drop back to Free.
+              </p>
+            ) : null}
             {plan.gifted ? (
               <p>
                 <strong>Gifted by your coach</strong> — free to you, for as
@@ -103,7 +127,11 @@ export default async function PupilPlanPage({
                 ) : null}
               </p>
             ) : (
-              <p>Paid — {paidPrice}/month.</p>
+              <p>
+                {trial
+                  ? "Paid — free trial, no payment taken."
+                  : `Paid — ${paidPrice}/month.`}
+              </p>
             )}
             <p>
               Video check-ins: <strong>{plan.checkinsUsed} of {plan.checkinLimit} used</strong>{" "}
@@ -114,12 +142,24 @@ export default async function PupilPlanPage({
             </p>
           </div>
         ) : (
-          <p className="text-sm text-slate-600">
-            Free covers lesson swings, the 5 basic drills, your latest
-            Combine score, reading your coach&apos;s messages, basic
-            practice logging and referral rewards. Paid (
-            {paidPrice}/month, paid by you) opens the rest.
-          </p>
+          <div className="space-y-2 text-sm text-slate-600">
+            {trialEnded ? (
+              <p>
+                Your free trial ended on{" "}
+                <strong>
+                  {plan.subscription?.current_period_end?.slice(0, 10)}
+                </strong>{" "}
+                — you&apos;re on Free now. Upgrade anytime to get Paid
+                back.
+              </p>
+            ) : null}
+            <p>
+              Free covers lesson swings, the 5 basic drills, your latest
+              Combine score, reading your coach&apos;s messages, basic
+              practice logging and referral rewards. Paid (
+              {paidPrice}/month, paid by you) opens the rest.
+            </p>
+          </div>
         )}
 
         <ul className="space-y-1 text-sm text-slate-600">
@@ -135,9 +175,15 @@ export default async function PupilPlanPage({
           <li>✓ Referral rewards — Free and Paid</li>
         </ul>
 
-        {!isPaid ? (
+        {!isPaid || trial ? (
           <div className="space-y-2 border-t border-slate-100 pt-3">
-            <UpgradeButton label={`Upgrade to Paid — ${paidPrice}/month`} />
+            <UpgradeButton
+              label={
+                trial
+                  ? `Keep Paid after your trial — ${paidPrice}/month`
+                  : `Upgrade to Paid — ${paidPrice}/month`
+              }
+            />
             <p className="text-xs text-slate-500">
               Stripe Checkout in test mode — pay with test card
               4242 4242 4242 4242 (any future date, any CVC). No real

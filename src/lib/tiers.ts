@@ -441,3 +441,124 @@ export async function applySubscriptionEvent(
   }
   return { ok: true, pupilId, downgraded: false, giftedKept: false };
 }
+
+/* ------------------------------------------------------------------ */
+/* 30-day free trial of Paid (launch offer)                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 30-day free trial of Paid — the launch offer for every new pupil.
+ * No card, no Stripe: on their FIRST join of a coach the pupil is
+ * set Paid with a `pupil_subscriptions` row (status 'trial',
+ * current_period_end = join + 30 days). The trial rides the existing
+ * `pupil_tier` flag, so every tier gate above works unchanged — the
+ * only things that know about trials are this section, the join
+ * hook (src/app/actions.ts), the daily sweep
+ * (src/app/api/trial-sweep/route.ts) and the plan page. At the end
+ * the sweep drops them back to Free (status 'expired'). Paying
+ * through Stripe or a coach gift replaces the trial row — a pupil
+ * never has two live Paid sources.
+ */
+
+/** Trial end = start + PRICING.pupil.trial.days, as an ISO string. */
+export function trialEndsAt(from: Date | string): string {
+  const start = from instanceof Date ? from : new Date(from);
+  return new Date(
+    start.getTime() + PRICING.pupil.trial.days * 86400000,
+  ).toISOString();
+}
+
+/** True when the row is a trial that has not ended yet. */
+export function isTrialActive(
+  sub: PupilSubscriptionRow | null,
+  now: Date = new Date(),
+): boolean {
+  if (!sub || sub.status !== "trial" || !sub.current_period_end) return false;
+  return new Date(sub.current_period_end).getTime() > now.getTime();
+}
+
+/** Whole days left on a trial (0 when ended, or not a trial). */
+export function trialDaysLeft(
+  sub: PupilSubscriptionRow | null,
+  now: Date = new Date(),
+): number {
+  if (!sub || sub.status !== "trial" || !sub.current_period_end) return 0;
+  const ms = new Date(sub.current_period_end).getTime() - now.getTime();
+  return Math.max(0, Math.ceil(ms / 86400000));
+}
+
+/** True in the last few days of a trial — time to nudge. */
+export function trialNudgeDue(
+  sub: PupilSubscriptionRow | null,
+  now: Date = new Date(),
+): boolean {
+  const left = trialDaysLeft(sub, now);
+  return left > 0 && left <= PRICING.pupil.trial.nudgeDaysBeforeEnd;
+}
+
+/**
+ * Start the trial for a pupil joining their first coach. First join
+ * only: a pupil who already has any subscription row (paid, gifted,
+ * trialled, expired) never gets another trial, and a pupil who is
+ * already Paid is left alone. Throws on a DB failure — the caller
+ * (join) catches it, so a trial that cannot start never breaks the
+ * join itself.
+ */
+export async function startTrialIfEligible(
+  admin: AdminClient,
+  pupilId: string,
+  coachId: string,
+): Promise<{ started: boolean; endsAt: string | null }> {
+  const existing = await getPupilSubscription(admin, pupilId);
+  if (existing) return { started: false, endsAt: null };
+  const { data: profile } = await admin
+    .from("profiles")
+    .select("pupil_tier, paid_gifted")
+    .eq("id", pupilId)
+    .single();
+  const tier = (profile as TierProfile | null)?.pupil_tier ?? "free";
+  if (tier === "paid") return { started: false, endsAt: null };
+  const endsAt = trialEndsAt(new Date());
+  const { error: subError } = await admin.from("pupil_subscriptions").upsert(
+    {
+      pupil_id: pupilId,
+      coach_id: coachId,
+      stripe_customer_id: null,
+      stripe_subscription_id: null,
+      status: "trial",
+      cancel_at_period_end: false,
+      current_period_end: endsAt,
+    },
+    { onConflict: "pupil_id" },
+  );
+  if (subError) throw new Error(subError.message);
+  const { error: profileError } = await admin
+    .from("profiles")
+    .update({ pupil_tier: "paid", paid_gifted: false })
+    .eq("id", pupilId);
+  if (profileError) throw new Error(profileError.message);
+  return { started: true, endsAt };
+}
+
+/**
+ * End an expired trial: pupil back to Free, row marked 'expired'
+ * (kept, so the plan page can say when the trial ended). Called by
+ * the daily trial sweep only — never by a Stripe event.
+ */
+export async function expireTrial(
+  admin: AdminClient,
+  pupilId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const { error: profileError } = await admin
+    .from("profiles")
+    .update({ pupil_tier: "free", paid_gifted: false })
+    .eq("id", pupilId);
+  if (profileError) return { ok: false, error: profileError.message };
+  const { error: subError } = await admin
+    .from("pupil_subscriptions")
+    .update({ status: "expired" })
+    .eq("pupil_id", pupilId)
+    .eq("status", "trial");
+  if (subError) return { ok: false, error: subError.message };
+  return { ok: true };
+}

@@ -29,7 +29,9 @@ export type NotificationKind =
   | "reward_approved"
   | "tier_upgraded"
   | "tier_cancelled"
-  | "lesson_note";
+  | "lesson_note"
+  | "trial_ending"
+  | "trial_ended";
 
 /**
  * Which email_notify_* column gates a coach notification kind.

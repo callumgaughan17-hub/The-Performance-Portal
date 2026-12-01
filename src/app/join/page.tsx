@@ -38,6 +38,14 @@ export default function JoinPage() {
           You&apos;ve joined <strong>{coachName}</strong>. You&apos;ll only
           see them as your coach.
         </p>
+        <p className="rounded-xl bg-gold-soft px-3 py-2 text-sm text-slate-700">
+          Your 30-day free trial of Paid starts today — every Paid
+          feature is open to you, no card taken. See{" "}
+          <Link href="/pupil/plan" className="font-semibold text-masters-700 underline">
+            Your plan
+          </Link>{" "}
+          for the exact end date.
+        </p>
         <Link href="/pupil" className="btn-primary">Go to my dashboard</Link>
       </div>
     );

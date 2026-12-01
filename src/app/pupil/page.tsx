@@ -7,6 +7,7 @@ import { signOut } from "@/app/actions";
 import { SubmitButton } from "@/app/submit-button";
 import { getUnreadCounts } from "@/lib/messages";
 import { PRICING } from "@/lib/pricing";
+import { isTrialActive, trialDaysLeft } from "@/lib/tiers";
 import { getPlanView } from "@/app/actions-stage9";
 import { fmtDay, isoDay } from "@/lib/booking";
 import SectionHeading from "@/app/section-heading";
@@ -45,6 +46,13 @@ export default async function PupilDashboard() {
 
   const counts = await getUnreadCounts(supabase, user.id, "pupil");
   const plan = await getPlanView();
+
+  // Free trial of Paid (launch offer): the subscription row carries
+  // it (status 'trial', current_period_end = the end date).
+  const trial = isTrialActive(plan?.subscription ?? null)
+    ? plan?.subscription
+    : null;
+  const trialDays = trial ? trialDaysLeft(trial) : 0;
 
   // Display-only status for the plan pills: latest Combine and this
   // week's drill progress. Reads only, no writes.
@@ -96,7 +104,11 @@ export default async function PupilDashboard() {
             <p className="mt-1 text-sm text-slate-500">{profile.email}</p>
           </div>
           <span className={`badge shrink-0 whitespace-nowrap ${isPaid ? "badge-paid" : "badge-free"}`}>
-            {isPaid ? "Paid — £12/month" : "Free"}
+            {isPaid
+              ? trial
+                ? "Paid — free trial"
+                : "Paid — £12/month"
+              : "Free"}
           </span>
         </div>
         <form action={signOut} className="mt-4">
@@ -105,6 +117,20 @@ export default async function PupilDashboard() {
           </SubmitButton>
         </form>
       </section>
+
+      {trial ? (
+        <section className="rounded-xl border border-gold-bright bg-gold-soft px-3 py-2 text-sm text-slate-700">
+          <strong>Free trial of Paid</strong> — ends{" "}
+          {trial.current_period_end?.slice(0, 10)}
+          {trialDays <= 3
+            ? ` (in ${trialDays} day${trialDays === 1 ? "" : "s"}) — upgrade to keep it`
+            : ` (${trialDays} days left)`}
+          .{" "}
+          <Link href="/pupil/plan" className="font-semibold text-masters-700 underline">
+            View your plan →
+          </Link>
+        </section>
+      ) : null}
 
       <section aria-label="This week at a glance" className="grid grid-cols-2 gap-2">
         <div className="card p-3 text-center">

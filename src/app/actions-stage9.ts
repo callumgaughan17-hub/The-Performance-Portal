@@ -19,6 +19,7 @@ import {
   hasActiveStripeSubscription,
   isGiftedPaid,
   isPaidTier,
+  isTrialActive,
   paidPriceLabel,
   subscriptionPeriodEndIso,
   type PupilSubscriptionRow,
@@ -112,7 +113,12 @@ export async function buyTierSubscription(): Promise<Stage9Result> {
   if (!pupil.coach_id) {
     return { ok: false, error: "Join your coach first (you need an invite code) before upgrading." };
   }
-  if (isPaidTier(pupil)) {
+  // A pupil on the free trial may upgrade before it ends — the
+  // webhook replaces the trial row with the Stripe subscription.
+  // Gifted and Stripe-paid pupils have nothing to buy.
+  const admin = createAdminClient();
+  const sub = await getPupilSubscription(admin, pupil.id);
+  if (isPaidTier(pupil) && !isTrialActive(sub)) {
     return {
       ok: false,
       error: isGiftedPaid(pupil)
