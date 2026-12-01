@@ -17,7 +17,7 @@ export default function SiteHeader() {
         alt="The Performance Portal logo"
         width={48}
         height={48}
-        className="h-12 w-12 shrink-0 rounded-full ring-2 ring-azalea-400"
+        className="h-12 w-12 shrink-0 rounded-full ring-2 ring-gold-bright"
         priority
       />
       {!isHome && (

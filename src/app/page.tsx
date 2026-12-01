@@ -38,7 +38,7 @@ export default async function Home() {
             alt="The Performance Portal logo"
             width={112}
             height={112}
-            className="h-28 w-28 rounded-full ring-2 ring-azalea-400"
+            className="h-28 w-28 rounded-full ring-2 ring-gold-bright"
           />
         </div>
         <h1 className="mt-4 font-display text-3xl font-bold leading-tight text-white">
