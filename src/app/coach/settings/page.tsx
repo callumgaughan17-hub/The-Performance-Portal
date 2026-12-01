@@ -688,7 +688,7 @@ export default async function CoachSettingsPage() {
       </SettingsSection>
 
       {/* (h) Platform-wide info — not editable. */}
-      <SettingsSection title="About this platform" tone="slate" contentClassName="space-y-2 pt-2">
+      <SettingsSection title="About this platform" tone="sky" contentClassName="space-y-2 pt-2">
         <p className="text-sm text-slate-600">
           The pupil Paid tier is {paidPrice}/month, set platform-wide —
           it is the same for every coach and can&apos;t be changed here.
