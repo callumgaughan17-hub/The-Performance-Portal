@@ -291,25 +291,25 @@ export default async function CoachDashboard() {
       ) : null}
 
       <nav className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4" aria-label="Coach sections">
-        <a href="/coach/swings" className="card border-green-200 bg-green-100 p-3 text-center text-sm font-semibold text-green-800">
+        <a href="/coach/swings" className="card border-masters-900 bg-masters-800 p-3 text-center text-sm font-semibold text-gold-bright">
           Swings
         </a>
-        <a href="/coach/drills" className="card border-amber-200 bg-amber-100 p-3 text-center text-sm font-semibold text-amber-800">
+        <a href="/coach/drills" className="card border-masters-900 bg-masters-800 p-3 text-center text-sm font-semibold text-gold-bright">
           Drills
         </a>
-        <a href="/coach/combine" className="card border-sky-200 bg-sky-100 p-3 text-center text-sm font-semibold text-sky-800">
+        <a href="/coach/combine" className="card border-masters-900 bg-masters-800 p-3 text-center text-sm font-semibold text-gold-bright">
           Combine
         </a>
-        <a href="/coach/performance" className="card border-violet-200 bg-violet-100 p-3 text-center text-sm font-semibold text-violet-800">
+        <a href="/coach/performance" className="card border-masters-900 bg-masters-800 p-3 text-center text-sm font-semibold text-gold-bright">
           Performance
         </a>
-        <a href="/coach/practice" className="card border-emerald-200 bg-emerald-100 p-3 text-center text-sm font-semibold text-emerald-800">
+        <a href="/coach/practice" className="card border-masters-900 bg-masters-800 p-3 text-center text-sm font-semibold text-gold-bright">
           Practice
         </a>
-        <a href="/coach/bookings" className="card border-rose-200 bg-rose-100 p-3 text-center text-sm font-semibold text-rose-800">
+        <a href="/coach/bookings" className="card border-masters-900 bg-masters-800 p-3 text-center text-sm font-semibold text-gold-bright">
           Bookings
         </a>
-        <a href="/coach/messages" className="card border-teal-200 bg-teal-100 p-3 text-center text-sm font-semibold text-teal-800">
+        <a href="/coach/messages" className="card border-masters-900 bg-masters-800 p-3 text-center text-sm font-semibold text-gold-bright">
           Messages
           {counts.unreadMessages > 0 ? (
             <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-azalea-500 px-1.5 text-xs font-bold text-white">
@@ -317,7 +317,7 @@ export default async function CoachDashboard() {
             </span>
           ) : null}
         </a>
-        <a href="/coach/inbox" className="card border-orange-200 bg-orange-100 p-3 text-center text-sm font-semibold text-orange-800">
+        <a href="/coach/inbox" className="card border-masters-900 bg-masters-800 p-3 text-center text-sm font-semibold text-gold-bright">
           Inbox
           {counts.unreadNotifications > 0 ? (
             <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-azalea-500 px-1.5 text-xs font-bold text-white">
@@ -325,13 +325,13 @@ export default async function CoachDashboard() {
             </span>
           ) : null}
         </a>
-        <a href="/coach/rewards" className="card border-lime-200 bg-lime-100 p-3 text-center text-sm font-semibold text-lime-800">
+        <a href="/coach/rewards" className="card border-masters-900 bg-masters-800 p-3 text-center text-sm font-semibold text-gold-bright">
           Rewards
         </a>
-        <a href="/coach/leaderboard" className="card border-indigo-200 bg-indigo-100 p-3 text-center text-sm font-semibold text-indigo-800">
+        <a href="/coach/leaderboard" className="card border-masters-900 bg-masters-800 p-3 text-center text-sm font-semibold text-gold-bright">
           Leaderboard
         </a>
-        <a href="/coach/settings" className="card border-cyan-200 bg-cyan-100 p-3 text-center text-sm font-semibold text-cyan-800">
+        <a href="/coach/settings" className="card border-masters-900 bg-masters-800 p-3 text-center text-sm font-semibold text-gold-bright">
           Settings
         </a>
       </nav>
