@@ -58,6 +58,18 @@ body {
     background: linear-gradient(135deg, #f2c94c, #d97706);
     box-shadow: 0 6px 16px rgba(217, 119, 6, 0.35);
   }
+  /* Green gradient button — the same background as the Coach Inbox
+     hero (.hero-panel), sized for small buttons: the same deep
+     green → teal linear gradient, with smaller gold/teal glows so
+     they read as a hint on a tile rather than washing it out, and
+     no shadow (the hero's big shadow would be too heavy repeated
+     across eleven tiles). Gold text sits on it. */
+  .btn-green {
+    background:
+      radial-gradient(240px 140px at 95% -40px, rgba(242, 201, 76, 0.45), transparent 60%),
+      radial-gradient(200px 140px at -10% 110%, rgba(45, 212, 191, 0.35), transparent 60%),
+      linear-gradient(135deg, #0c3b2e 0%, #065f46 55%, #0d9488 130%);
+  }
   /* Prototype status pills — colour is the meaning, so each status
      keeps its own colour everywhere it appears. */
   .pill {

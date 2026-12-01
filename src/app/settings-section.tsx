@@ -42,7 +42,7 @@ export default function SettingsSection({
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((v) => !v)}
-          className="flex min-h-11 w-full items-center gap-2.5 rounded-xl bg-masters-800 px-3 py-2.5 text-left text-gold-bright focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-bright"
+          className="flex min-h-11 w-full items-center gap-2.5 rounded-xl btn-green px-3 py-2.5 text-left text-gold-bright focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-bright"
         >
           <span className="flex-1">{title}</span>
           <svg
