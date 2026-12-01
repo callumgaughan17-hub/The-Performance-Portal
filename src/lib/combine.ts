@@ -1,13 +1,12 @@
 /** Trackman Combine helpers — same design as the Muse prototype. */
 
 /**
- * Yardages the Combine panel and the manual form show. Trackman's
- * real Combine targets are 60/70/80/90/100/120/140/160/180 + Driver
- * — 140 and 160 are the ones a shared Trackman link actually
- * returns. "150" stays for backwards compatibility with hand-entered
- * tests; an imported test simply leaves it blank (never invented).
+ * Yardages the Combine panel and the manual form show — exactly
+ * Trackman's real Combine targets: 60/70/80/90/100/120/140/160/180
+ * + Driver. There is no 150-yard target (140 and 160 are the ones
+ * a shared Trackman link actually returns), so it is not listed.
  */
-export const YARDAGES = ["60", "70", "80", "90", "100", "120", "140", "150", "160", "180", "Driver"] as const;
+export const YARDAGES = ["60", "70", "80", "90", "100", "120", "140", "160", "180", "Driver"] as const;
 
 export type CombineRow = {
   id: number;

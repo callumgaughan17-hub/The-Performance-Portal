@@ -256,7 +256,7 @@ export function combineTestSG(
 ): CombineTestSG {
   const scores = test.scores_json ?? {};
   const bands: CombineBandSG[] = [];
-  const APPROACH_YARDAGES = ["60", "70", "80", "90", "100", "120", "140", "150", "160", "180"];
+  const APPROACH_YARDAGES = ["60", "70", "80", "90", "100", "120", "140", "160", "180"];
   for (const y of APPROACH_YARDAGES) {
     const finish = scores[y];
     if (typeof finish !== "number" || !Number.isFinite(finish)) {

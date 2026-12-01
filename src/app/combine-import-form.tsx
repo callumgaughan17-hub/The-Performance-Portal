@@ -127,10 +127,8 @@ function CombineImportFormInner({
           </table>
           <p className="text-xs text-slate-500">
             Trackman&apos;s Combine targets are 60–180 yards in steps of
-            10/20/40 — there is no 150-yard target, so that tile stays
-            blank on an imported test. Strokes Gained-style figures and
-            putting are not in the report; they stay 0 until entered by
-            hand.
+            10/20/40. Strokes Gained-style figures and putting are not
+            in the report; they stay 0 until entered by hand.
           </p>
           {saved.error ? (
             <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{saved.error}</p>
