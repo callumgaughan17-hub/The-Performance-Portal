@@ -1,5 +1,7 @@
 /** Trackman Combine helpers — same design as the Muse prototype. */
 
+import { combineTestSG } from "@/lib/strokes-gained";
+
 /**
  * Yardages the Combine panel and the manual form show — exactly
  * Trackman's real Combine targets: 60/70/80/90/100/120/140/160/180
@@ -34,8 +36,6 @@ export function parseScores(json: unknown): Record<string, number> {
   }
   return {};
 }
-
-import { combineTestSG } from "@/lib/strokes-gained";
 
 /** One SG area with its value, and whether it was worked out from
  * the test's own yardage numbers (estimated) rather than entered
@@ -84,7 +84,7 @@ export function sgAreas(c: CombineRow): SgArea[] {
 
 export function weakestArea(c: CombineRow): string {
   const areas = sgAreas(c).filter(
-    (a): a is { label: string; value: number } => a.value != null,
+    (a): a is SgArea & { value: number } => a.value != null,
   );
   areas.sort((a, b) => a.value - b.value);
   return areas[0]?.label ?? "—";
