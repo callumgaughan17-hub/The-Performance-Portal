@@ -46,6 +46,12 @@ export type DiaryPupil = {
 
 export type DiaryBookableDay = { iso: string; label: string };
 
+/** One row in a time-ordered day timeline (agenda + Day view). */
+type TimelineRow =
+  | { kind: "booking"; time: string; booking: DiaryBooking }
+  | { kind: "blocked"; time: string; blocked: { start_time: string; reason: string } }
+  | { kind: "free"; time: string };
+
 function minutesOf(t: string): number {
   const [h, m] = t.split(":").map(Number);
   return (h || 0) * 60 + (m || 0);
@@ -101,6 +107,10 @@ export default function DiaryView(props: {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [bookSlot, setBookSlot] = useState<{ iso: string; time: string } | null>(null);
   const [showReschedule, setShowReschedule] = useState(false);
+  const [view, setView] = useState<"agenda" | "day" | "week">("agenda");
+  const [dayIso, setDayIso] = useState(
+    days.some((d) => d.iso === todayIso) ? todayIso : (days[0]?.iso ?? todayIso),
+  );
 
   const names = useMemo(() => {
     const m = new Map<string, DiaryPupil>();
@@ -120,6 +130,28 @@ export default function DiaryView(props: {
     }
     return null;
   }, [allBookings, todayIso, nowMinutes]);
+
+  // Day view — the selected day (falls back to the first day of the
+  // week when the stored day is not in this week, e.g. after the
+  // week changes), its time-ordered rows, and the "now" position.
+  const day = days.find((d) => d.iso === dayIso) ?? days[0];
+  const stepDay = (delta: number) => {
+    const idx = days.findIndex((d) => d.iso === dayIso);
+    const next = days[Math.min(days.length - 1, Math.max(0, idx + delta))];
+    if (next) setDayIso(next.iso);
+  };
+  const dayRows: TimelineRow[] = useMemo(() => {
+    if (!day) return [];
+    return [
+      ...day.bookings.map((b): TimelineRow => ({ kind: "booking", time: b.start_time, booking: b })),
+      ...day.blocked.map((bl): TimelineRow => ({ kind: "blocked", time: bl.start_time, blocked: bl })),
+      ...day.free.map((t): TimelineRow => ({ kind: "free", time: t })),
+    ].sort((a, b) => minutesOf(a.time) - minutesOf(b.time));
+  }, [day]);
+  const dayNowAt =
+    day?.iso === todayIso
+      ? dayRows.findIndex((r) => minutesOf(r.time) > nowMinutes)
+      : -1;
 
   const closeSheets = () => {
     setSelectedId(null);
@@ -141,6 +173,25 @@ export default function DiaryView(props: {
         </Link>
       </section>
 
+      {/* Agenda / Day / Week switcher. */}
+      <div className="flex gap-2" role="group" aria-label="Diary view">
+        {(["agenda", "day", "week"] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => setView(v)}
+            className={`flex-1 rounded-full px-3 py-2 text-sm font-semibold ${
+              view === v
+                ? "bg-masters-600 text-white"
+                : "border border-masters-200 bg-white text-masters-700 hover:bg-masters-50"
+            }`}
+            aria-pressed={view === v}
+          >
+            {v === "agenda" ? "Agenda" : v === "day" ? "Day" : "Week"}
+          </button>
+        ))}
+      </div>
+
       {/* Week navigation + strip (Setmore-style). */}
       <section className="card space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -156,20 +207,42 @@ export default function DiaryView(props: {
           {days.map((d) => {
             const date = parseIsoDay(d.iso);
             const isToday = d.iso === todayIso;
+            const isSelectedDay = view === "day" && d.iso === dayIso;
             const hasBookings = d.bookings.some((b) => b.status === "booked");
-            return (
-              <a
-                key={d.iso}
-                href={`#day-${d.iso}`}
-                className={`rounded-xl px-1 py-2 ${
-                  isToday ? "bg-masters-600 text-white" : "text-slate-700 hover:bg-masters-50"
-                }`}
-              >
+            const cellClass = `rounded-xl px-1 py-2 ${
+              isToday
+                ? "bg-masters-600 text-white"
+                : isSelectedDay
+                  ? "bg-masters-50 text-masters-700 ring-2 ring-masters-600"
+                  : "text-slate-700 hover:bg-masters-50"
+            }`;
+            const inner = (
+              <>
                 <span className="block text-[11px] font-semibold uppercase">
                   {date?.toLocaleDateString("en-GB", { weekday: "narrow" }) ?? ""}
                 </span>
                 <span className="block text-lg font-bold leading-6">{date?.getDate() ?? ""}</span>
                 <span className={`mx-auto mt-0.5 block h-1.5 w-1.5 rounded-full ${hasBookings ? (isToday ? "bg-gold-bright" : "bg-masters-500") : "bg-transparent"}`} />
+              </>
+            );
+            // Day view: the strip picks the day. Agenda/Week: it jumps to it.
+            return view === "day" ? (
+              <button
+                key={d.iso}
+                type="button"
+                onClick={() => setDayIso(d.iso)}
+                className={cellClass}
+                aria-pressed={isSelectedDay}
+              >
+                {inner}
+              </button>
+            ) : (
+              <a
+                key={d.iso}
+                href={view === "week" ? `#week-day-${d.iso}` : `#day-${d.iso}`}
+                className={cellClass}
+              >
+                {inner}
               </a>
             );
           })}
@@ -182,7 +255,7 @@ export default function DiaryView(props: {
       </section>
 
       {/* Agenda — one group per day. */}
-      {days.map((d) => {
+      {view === "agenda" && days.map((d) => {
         const isToday = d.iso === todayIso;
         const rows = [
           ...d.bookings.map((b) => ({ kind: "booking" as const, time: b.start_time, booking: b })),
@@ -248,6 +321,144 @@ export default function DiaryView(props: {
           </section>
         );
       })}
+
+      {/* Day — one day as an hour-ordered timeline. */}
+      {view === "day" && day ? (
+        <section className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => stepDay(-1)}
+              disabled={days[0]?.iso === day.iso}
+              className="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 disabled:opacity-40"
+              aria-label="Previous day"
+            >
+              ←
+            </button>
+            <h2 className="text-base font-bold text-slate-900">
+              {fmtDayNoYear(day.iso)}
+              {day.iso === todayIso ? " · Today" : ""}
+            </h2>
+            <button
+              type="button"
+              onClick={() => stepDay(1)}
+              disabled={days[days.length - 1]?.iso === day.iso}
+              className="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 disabled:opacity-40"
+              aria-label="Next day"
+            >
+              →
+            </button>
+          </div>
+          {dayRows.length === 0 ? (
+            <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-500">Nothing booked.</p>
+          ) : (
+            <>
+              {dayRows.map((row, i) => (
+                <div key={`${row.kind}-${row.time}-${i}`}>
+                  {dayNowAt === i ? <NowLine /> : null}
+                  {row.kind === "booking" ? (
+                    <BookingCard
+                      booking={row.booking}
+                      pupil={names.get(row.booking.pupil_id) ?? null}
+                      isNext={row.booking.id === nextId}
+                      onOpen={() => {
+                        setSelectedId(row.booking.id);
+                        setShowReschedule(false);
+                      }}
+                    />
+                  ) : row.kind === "blocked" ? (
+                    <div className="rounded-2xl border-l-4 border-l-slate-300 bg-slate-50 px-4 py-3">
+                      <p className="text-sm font-semibold text-slate-500">
+                        Blocked — {fmtTime(row.blocked.start_time)} to {endTime(row.blocked.start_time)}
+                      </p>
+                      {row.blocked.reason ? (
+                        <p className="text-xs text-slate-500">{row.blocked.reason}</p>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setBookSlot({ iso: day.iso, time: row.time })}
+                      className="w-full rounded-2xl border border-dashed border-masters-300 bg-masters-50/50 px-4 py-3 text-left hover:bg-masters-50"
+                    >
+                      <span className="text-sm font-semibold text-masters-700">
+                        Available · {fmtTime(row.time)} – {endTime(row.time)}
+                      </span>
+                      <span className="block text-xs text-masters-700/70">Tap to book this slot</span>
+                    </button>
+                  )}
+                </div>
+              ))}
+              {dayNowAt === dayRows.length ? <NowLine /> : null}
+            </>
+          )}
+        </section>
+      ) : null}
+
+      {/* Week — seven compact day columns (stacked on phones). */}
+      {view === "week" ? (
+        <section className="grid grid-cols-1 gap-3 md:grid-cols-7 md:gap-2">
+          {days.map((d) => {
+            const date = parseIsoDay(d.iso);
+            const isToday = d.iso === todayIso;
+            return (
+              <div
+                key={d.iso}
+                id={`week-day-${d.iso}`}
+                className={`scroll-mt-24 rounded-2xl border p-3 ${
+                  isToday ? "border-masters-500 bg-masters-50/50" : "border-slate-200 bg-white"
+                }`}
+              >
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  {date?.toLocaleDateString("en-GB", { weekday: "short" }) ?? ""}
+                </p>
+                <p className="text-lg font-bold leading-6 text-slate-900">{date?.getDate() ?? ""}</p>
+                {d.bookings.length === 0 ? (
+                  <p className="mt-2 text-xs text-slate-400">
+                    {d.free.length > 0
+                      ? `${d.free.length} free slot${d.free.length === 1 ? "" : "s"}`
+                      : "Nothing booked"}
+                  </p>
+                ) : (
+                  <div className="mt-2 space-y-1.5">
+                    {d.bookings.map((b) => {
+                      const name =
+                        names.get(b.pupil_id)?.full_name ?? names.get(b.pupil_id)?.email ?? "Pupil";
+                      const cancelled = b.status === "cancelled";
+                      const completed = b.status === "completed";
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedId(b.id);
+                            setShowReschedule(false);
+                          }}
+                          className={`w-full rounded-lg border-l-4 px-2 py-1.5 text-left ${
+                            cancelled
+                              ? "border-l-red-400 bg-red-50/60"
+                              : completed
+                                ? "border-l-slate-300 bg-slate-50"
+                                : `${packageBar(b.packageName)} bg-white shadow-sm`
+                          }`}
+                        >
+                          <span className={`block text-xs font-bold text-slate-900 ${cancelled ? "line-through" : ""}`}>
+                            {fmtTime(b.start_time)} — {name}
+                          </span>
+                          <span className="block text-[11px] text-slate-500">
+                            {b.packageName ?? "Lesson"}
+                            {cancelled ? " · Cancelled" : completed ? " · Done" : ""}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      ) : null}
 
       {/* Detail sheet — tap a lesson. */}
       {selected && selectedPupil ? (
