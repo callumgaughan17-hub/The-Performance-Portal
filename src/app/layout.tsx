@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Playfair_Display } from "next/font/google";
 import SiteHeader from "./site-header";
@@ -13,11 +13,21 @@ const display = Playfair_Display({
   variable: "--font-display",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#007e3f",
+};
+
 export const metadata: Metadata = {
   title: "The Performance Portal — TPP",
   description:
     "Coach and pupil hub: swing video, drills, Trackman Combine, Targets & Goals, booking, messaging and Rewards.",
-  icons: { icon: "/tpp-logo.png" },
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "TPP",
+    statusBarStyle: "default",
+  },
+  icons: { icon: "/tpp-logo.png", apple: "/apple-touch-icon.png" },
 };
 
 export default async function RootLayout({
