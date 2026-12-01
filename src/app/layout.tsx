@@ -5,6 +5,7 @@ import { Playfair_Display } from "next/font/google";
 import SiteHeader from "./site-header";
 import BottomNav from "./bottom-nav";
 import NavProgress from "./nav-progress";
+import SessionKeeper from "./session-keeper";
 import { createClient } from "@/lib/supabase/server";
 import "./globals.css";
 
@@ -68,6 +69,9 @@ export default async function RootLayout({
         <Suspense fallback={null}>
           <NavProgress />
         </Suspense>
+        {/* Proactive session refresh — keeps the login alive past
+          the 1-hour access token (see session-keeper.tsx). */}
+        {role ? <SessionKeeper /> : null}
         <div
           className={`mx-auto min-h-screen w-full max-w-md px-4 sm:max-w-lg md:max-w-3xl md:px-6 lg:max-w-5xl xl:max-w-6xl ${
             // Extra bottom room on mobile while the bottom nav is shown,
