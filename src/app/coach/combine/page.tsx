@@ -127,7 +127,7 @@ export default async function CoachCombinePage({
                 </div>
                 <div>
                   <p className="label">Distance from pin, by yardage (yards — leave blank if unknown)</p>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-3 gap-2 md:grid-cols-5">
                     {YARDAGES.map((y) => (
                       <label key={y} className="block text-xs font-medium text-slate-600">
                         {y === "Driver" ? "Driver" : `${y} yds`}

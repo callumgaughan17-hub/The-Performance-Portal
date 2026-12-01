@@ -112,7 +112,7 @@ export function CombinePanel({ tests, limited }: { tests: CombineRow[]; limited:
             <p className="mt-1 text-sm text-slate-500">
               Average finish position for each test distance, in yards. Lower is better.
             </p>
-            <dl className="mt-3 grid grid-cols-3 gap-2">
+            <dl className="mt-3 grid grid-cols-3 gap-2 md:grid-cols-5">
               {YARDAGES.map((y, idx) => (
                 <div
                   key={y}

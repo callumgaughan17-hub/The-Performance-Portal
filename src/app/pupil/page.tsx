@@ -136,7 +136,7 @@ export default async function PupilDashboard() {
         </div>
       </section>
 
-      <nav className="grid grid-cols-2 gap-2" aria-label="Pupil sections">
+      <nav className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4" aria-label="Pupil sections">
         <a href="/pupil/swings" className="card border-green-200 bg-green-100 p-3 text-center text-sm font-semibold text-green-800">
           Swings
         </a>

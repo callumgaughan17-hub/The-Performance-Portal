@@ -61,7 +61,7 @@ export default async function RootLayout({
     <html lang="en-GB">
       <body className={display.variable}>
         <div
-          className={`mx-auto min-h-screen w-full max-w-md px-4 sm:max-w-lg ${
+          className={`mx-auto min-h-screen w-full max-w-md px-4 sm:max-w-lg md:max-w-3xl md:px-6 lg:max-w-5xl xl:max-w-6xl ${
             // Extra bottom room on mobile while the bottom nav is shown,
             // so it never covers the footer or content.
             role ? "pb-24 md:pb-16" : "pb-16"

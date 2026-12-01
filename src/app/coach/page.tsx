@@ -290,7 +290,7 @@ export default async function CoachDashboard() {
         </div>
       ) : null}
 
-      <nav className="grid grid-cols-2 gap-2" aria-label="Coach sections">
+      <nav className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4" aria-label="Coach sections">
         <a href="/coach/swings" className="card border-green-200 bg-green-100 p-3 text-center text-sm font-semibold text-green-800">
           Swings
         </a>
@@ -368,7 +368,7 @@ export default async function CoachDashboard() {
             Share your invite code above — they&apos;ll appear here once they join.
           </EmptyState>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
             {pupils.map((p) => {
               const gifted = (p as { paid_gifted?: boolean | null }).paid_gifted === true;
               const paid = p.pupil_tier === "paid";
@@ -443,7 +443,7 @@ export default async function CoachDashboard() {
       </div>
 
       {atRisk.length > 0 ? (
-        <div className="space-y-3" id="at-risk">
+        <div className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0" id="at-risk">
           <SectionHeading>At risk ({atRisk.length})</SectionHeading>
           <p className="text-sm text-slate-600">
             These pupils haven&apos;t practised, had a lesson or uploaded a swing for a while — a quick check-in can bring them back.

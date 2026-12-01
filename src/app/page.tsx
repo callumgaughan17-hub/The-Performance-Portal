@@ -74,7 +74,7 @@ export default async function Home() {
         </section>
       )}
 
-      <section className="space-y-3">
+      <section className="space-y-3 md:grid md:grid-cols-2 md:gap-4 md:space-y-0">
         <Link href="/sign-up?role=coach" className="card block border-masters-200 p-5">
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-600 text-xl font-bold text-white">
             C
