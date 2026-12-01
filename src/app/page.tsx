@@ -34,11 +34,11 @@ export default async function Home() {
       <section className="hero-panel overflow-hidden rounded-2xl px-5 py-8 text-center">
         <div className="flex justify-center">
           <Image
-            src="/tpp-logo-gold.png"
+            src="/tpp-logo-badge.png"
             alt="The Performance Portal logo"
             width={112}
             height={112}
-            className="h-28 w-28 rounded-full ring-2 ring-gold-bright"
+            className="h-28 w-28"
           />
         </div>
         <h1 className="mt-4 font-display text-3xl font-bold leading-tight text-white">

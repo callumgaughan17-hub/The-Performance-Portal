@@ -237,11 +237,11 @@ export default async function CoachDashboard() {
             )}
           </div>
           <Image
-            src="/tpp-logo.png"
+            src="/tpp-logo-badge.png"
             alt="The Performance Portal logo"
             width={56}
             height={56}
-            className="h-14 w-14 shrink-0 rounded-full ring-2 ring-azalea-400"
+            className="h-14 w-14 shrink-0"
           />
         </div>
         {totalWaiting > 0 ? (

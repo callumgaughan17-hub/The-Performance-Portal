@@ -30,7 +30,7 @@ export const metadata: Metadata = {
     title: "TPP",
     statusBarStyle: "default",
   },
-  icons: { icon: "/tpp-logo-gold.png", apple: "/apple-touch-icon.png" },
+  icons: { icon: "/tpp-logo-badge.png", apple: "/apple-touch-icon.png" },
 };
 
 export default async function RootLayout({
