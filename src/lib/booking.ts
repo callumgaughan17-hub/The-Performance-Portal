@@ -84,6 +84,30 @@ export function bookingDays(): { iso: string; label: string; weekday: number }[]
   return days;
 }
 
+/** Monday of the week containing the given ISO day ("2026-11-30"). */
+export function mondayOfIso(iso: string): string {
+  const d = parseIsoDay(iso) ?? new Date();
+  const dow = d.getDay(); // 0 = Sunday
+  const monday = new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate() - ((dow + 6) % 7),
+  );
+  return isoDay(monday);
+}
+
+/** The 7 ISO days (Mon–Sun) of the week starting on the given Monday. */
+export function weekDaysFrom(mondayIso: string): string[] {
+  const start = parseIsoDay(mondayIso) ?? new Date();
+  const days: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    days.push(
+      isoDay(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)),
+    );
+  }
+  return days;
+}
+
 /** "2026-11-28" -> "Sat 28 Nov" (en-GB). */
 export function fmtDay(iso: string): string {
   const d = parseIsoDay(iso);

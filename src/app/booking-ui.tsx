@@ -31,9 +31,10 @@ export type LessonNoteRow = {
 };
 
 /** Coach's debrief form for one lesson — shown under completed (or
- * past) bookings on /coach/bookings. Prefilled when a note already
- * exists; saving again edits the same note. */
-function LessonNoteForm(props: { bookingId: number; note: LessonNoteRow | null }) {
+ * past) bookings on /coach/bookings, and in the diary detail sheet.
+ * Prefilled when a note already exists; saving again edits the same
+ * note. */
+export function LessonNoteForm(props: { bookingId: number; note: LessonNoteRow | null }) {
   return (
     <ActionForm
       action={saveLessonNote}

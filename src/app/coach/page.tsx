@@ -260,6 +260,18 @@ export default async function CoachDashboard() {
         ))}
       </section>
 
+      {bookingsData.length > 0 ? (
+        <Link href="/coach/diary" className="card block border-gold">
+          <p className="text-xs font-bold uppercase tracking-wide text-masters-700">Up next</p>
+          <p className="mt-1 text-sm font-semibold leading-6 text-slate-900">
+            {pupilNames.get(bookingsData[0].pupil_id) ?? "Pupil"} —{" "}
+            {fmtDay(bookingsData[0].lesson_date)} at {bookingsData[0].start_time}
+            {bookingsData[0].note ? ` — ${bookingsData[0].note}` : ""}
+          </p>
+          <p className="text-xs text-slate-500">Tap to open the diary →</p>
+        </Link>
+      ) : null}
+
       {needsAttention ? (
         <div className="space-y-3">
           <SectionHeading>Needs your attention</SectionHeading>
@@ -308,6 +320,9 @@ export default async function CoachDashboard() {
         </Link>
         <Link href="/coach/bookings" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Bookings
+        </Link>
+        <Link href="/coach/diary" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+          Diary
         </Link>
         <Link href="/coach/messages" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Messages

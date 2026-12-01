@@ -197,9 +197,14 @@ export default async function CoachBookingsPage(props: {
             payments and receipts.
           </p>
         </div>
-        <Link href="/coach" className="text-sm font-semibold text-masters-700 underline">
-          ← Dashboard
-        </Link>
+        <div className="flex shrink-0 gap-4">
+          <Link href="/coach/diary" className="text-sm font-semibold text-masters-700 underline">
+            Diary →
+          </Link>
+          <Link href="/coach" className="text-sm font-semibold text-masters-700 underline">
+            ← Dashboard
+          </Link>
+        </div>
       </section>
 
       {lowCreditPupils.length > 0 ? (

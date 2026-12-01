@@ -248,6 +248,7 @@ export async function saveAvailability(_prev: Stage3Result, fd: FormData): Promi
     if (error) return { ok: false, error: error.message };
   }
   revalidatePath("/coach/bookings");
+  revalidatePath("/coach/diary");
   revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
@@ -289,6 +290,7 @@ export async function blockSlot(_prev: Stage3Result, fd: FormData): Promise<Stag
   );
   if (error) return { ok: false, error: error.message };
   revalidatePath("/coach/bookings");
+  revalidatePath("/coach/diary");
   revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
@@ -309,6 +311,7 @@ export async function unblockSlot(_prev: Stage3Result, fd: FormData): Promise<St
     .eq("start_time", time);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/coach/bookings");
+  revalidatePath("/coach/diary");
   revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
@@ -506,6 +509,7 @@ export async function bookLesson(
   });
   await maybeNotifyLowCredits({ coachId, pupilId: pupil.id, pupilName: who });
   revalidatePath("/coach/bookings");
+  revalidatePath("/coach/diary");
   revalidatePath("/pupil/bookings");
   return { ok: true };
 }
@@ -583,6 +587,7 @@ export async function cancelBooking(_prev: Stage3Result, fd: FormData): Promise<
     bookingId,
   });
   revalidatePath("/coach/bookings");
+  revalidatePath("/coach/diary");
   revalidatePath("/pupil/bookings");
   return { ok: true };
 }
@@ -609,6 +614,136 @@ export async function completeBooking(_prev: Stage3Result, fd: FormData): Promis
     .update({ status: "completed" })
     .eq("id", bookingId);
   if (error) return { ok: false, error: error.message };
+  revalidatePath("/coach/bookings");
+  revalidatePath("/coach/diary");
+  revalidatePath("/pupil/bookings");
+  return { ok: true };
+}
+
+/**
+ * Coach moves a booked lesson to another date/time. Same guards as
+ * booking: the slot must be offered that weekday, not blocked, not
+ * already booked, and within the 14-day booking window. The credit
+ * stays spent — the lesson just moves.
+ */
+export async function rescheduleBooking(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
+  const session = await requireCoach();
+  if (!session) return notCoach();
+  const bookingId = num(fd, "booking_id");
+  const date = str(fd, "lesson_date");
+  const time = str(fd, "start_time");
+  const day = parseIsoDay(date);
+  if (!day) return { ok: false, error: "Pick a date to move the lesson to." };
+  if (!(SLOT_TIMES as readonly string[]).includes(time)) {
+    return { ok: false, error: "Pick one of the lesson slots (08:00–19:00)." };
+  }
+  const admin = createAdminClient();
+  const { data: booking } = await admin
+    .from("bookings")
+    .select("*")
+    .eq("id", bookingId)
+    .single();
+  if (!booking || (booking as { coach_id: string }).coach_id !== session.userId) {
+    return { ok: false, error: "That booking is not one of yours." };
+  }
+  const b = booking as {
+    id: number;
+    pupil_id: string;
+    coach_id: string;
+    lesson_date: string;
+    start_time: string;
+    status: string;
+  };
+  if (b.status !== "booked") {
+    return {
+      ok: false,
+      error: `Only a booked lesson can be moved — this one is ${b.status}.`,
+    };
+  }
+  if (b.lesson_date === date && b.start_time === time) {
+    return {
+      ok: false,
+      error: "That is the lesson's current time — pick a different slot.",
+    };
+  }
+  const allowed = bookingDays().map((d) => d.iso);
+  if (!allowed.includes(date)) {
+    return {
+      ok: false,
+      error: "Lessons can only be moved up to 14 days ahead.",
+    };
+  }
+  // Same three guards as booking: offered, not blocked, not taken.
+  const { data: avail } = await admin
+    .from("coach_availability")
+    .select("is_on")
+    .eq("coach_id", session.userId)
+    .eq("weekday", day.getDay())
+    .eq("slot_time", time)
+    .single();
+  if (
+    (avail && (avail as { is_on: boolean }).is_on === false) ||
+    (!avail && !slotOnByDefault(time))
+  ) {
+    return {
+      ok: false,
+      error: `You do not offer the ${fmtTime(time)} slot on ${fmtDay(date)}s. Pick another slot.`,
+    };
+  }
+  const { data: blocked } = await admin
+    .from("blocked_slots")
+    .select("id")
+    .eq("coach_id", session.userId)
+    .eq("lesson_date", date)
+    .eq("start_time", time)
+    .limit(1);
+  if (blocked?.length) {
+    return {
+      ok: false,
+      error: `That slot (${fmtDay(date)} at ${fmtTime(time)}) is blocked. Pick another slot.`,
+    };
+  }
+  const { data: clash } = await admin
+    .from("bookings")
+    .select("id")
+    .eq("coach_id", session.userId)
+    .eq("lesson_date", date)
+    .eq("start_time", time)
+    .eq("status", "booked")
+    .limit(1);
+  if (clash?.length) {
+    return {
+      ok: false,
+      error: "That slot is already booked — pick another time",
+    };
+  }
+  const { error } = await admin
+    .from("bookings")
+    .update({ lesson_date: date, start_time: time })
+    .eq("id", bookingId);
+  if (error) return { ok: false, error: error.message };
+  const pupil = await getScopedPupil(b.pupil_id, session);
+  const who = pupil ? pupilDisplay(pupil) : "Pupil";
+  const when = `${fmtDay(date)} at ${fmtTime(time)}`;
+  await createNotification({
+    coachId: session.userId,
+    pupilId: b.pupil_id,
+    recipientRole: "pupil",
+    kind: "booking_made",
+    title: `Lesson moved — ${when}`,
+    body: `Your lesson was moved to ${when}.`,
+    bookingId,
+  });
+  await createNotification({
+    coachId: session.userId,
+    pupilId: b.pupil_id,
+    recipientRole: "coach",
+    kind: "booking_made",
+    title: `Lesson moved — ${who}, ${when}`,
+    body: `${who}'s lesson was moved to ${when}.`,
+    bookingId,
+  });
+  revalidatePath("/coach/diary");
   revalidatePath("/coach/bookings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
@@ -737,6 +872,7 @@ export async function recordManualPayment(_prev: Stage3Result, fd: FormData): Pr
     paymentId: issued.paymentId,
   });
   revalidatePath("/coach/bookings");
+  revalidatePath("/coach/diary");
   revalidatePath("/pupil/bookings");
   return { ok: true };
 }
