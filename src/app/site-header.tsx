@@ -23,7 +23,7 @@ export default function SiteHeader() {
       {!isHome && (
         <div>
           <p className="font-display text-xl font-bold leading-tight text-masters-800">
-            The <em className="text-azalea-800">Performance</em> Portal
+            The <em className="text-gold">Performance</em> Portal
           </p>
           <p className="text-xs text-slate-600">Coach &amp; pupil hub</p>
         </div>
