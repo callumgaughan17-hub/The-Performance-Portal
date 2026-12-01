@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { YARDAGES, parseScores, sgAreas, weakestArea, type CombineRow } from "@/lib/combine";
+import { YARDAGES, combineSource, parseScores, sgAreas, weakestArea, type CombineRow } from "@/lib/combine";
 import { formatSg } from "@/lib/practice";
 
 /** Strokes Gained-STYLE bars, weakest area first. */
@@ -56,7 +56,7 @@ function SgBars({ combine }: { combine: CombineRow }) {
 }
 
 /**
- * Combine display, same design as the Muse prototype: latest score,
+ * Test display, same design as the Muse prototype: latest score,
  * previous-test change, distance from pin by yardage, SG-style
  * breakdown, test history. `limited` = Free-tier pupil: latest score
  * only, no history / yardages / SG view. `selectedId` = an old test
@@ -64,6 +64,10 @@ function SgBars({ combine }: { combine: CombineRow }) {
  * (?test=<id>): that test is shown in full instead of the latest,
  * with a link back. `baseHref` = this page's own URL (without the
  * test param) — the history links and the back link are built from it.
+ * Each test carries its source (Trackman Combine, FlightScope Skills,
+ * SkyTrak Skills, Foresight Skills, TPP Skills Test) and the panel
+ * shows it, so a score is never read without knowing which system
+ * produced it.
  */
 export function CombinePanel({
   tests,
@@ -84,9 +88,9 @@ export function CombinePanel({
   if (!latest) {
     return (
       <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-center">
-        <p className="font-display text-xl text-masters-800">No Combine test yet</p>
+        <p className="font-display text-xl text-masters-800">No skills test yet</p>
         <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500">
-          The Combine is 80 shots across every yardage from 60 yards to the
+          A skills test is 60 shots across every yardage from 60 yards to the
           driver. Once the first test is in, this page shows the score trend,
           where the ball finishes at each yardage, and the Strokes
           Gained-style breakdown that sets the practice plan.
@@ -131,12 +135,14 @@ export function CombinePanel({
 
       <section className="card">
         <p className="text-sm font-bold text-masters-700">
-          {viewingOlder ? "Combine score" : "Latest Combine score"}
+          {viewingOlder ? "Test score" : "Latest test score"}
         </p>
         <div className="flex items-end justify-between gap-3">
           <div>
             <p className="font-display text-5xl leading-none text-masters-800">{shownScore ?? "—"}</p>
-            <p className="mt-1 text-sm text-slate-500">{shown.test_date}</p>
+            <p className="mt-1 text-sm text-slate-500">
+              {shown.test_date} · {combineSource(shown).label}
+            </p>
           </div>
           {previousScore != null && !limited && change != null ? (
             <p className="rounded-xl bg-slate-50 px-3 py-2 text-center">
@@ -168,7 +174,7 @@ export function CombinePanel({
 
       {limited ? (
         <p className="rounded-xl bg-azalea-100 px-3 py-2 text-sm text-azalea-800">
-          On the Free plan you see your latest Combine score — the test
+          On the Free plan you see your latest test score — the test
           history, the yardage breakdown and the Strokes Gained-style view
           are Paid features (£12/month).
         </p>
@@ -215,10 +221,10 @@ export function CombinePanel({
           <section className="card">
             <h3 className="font-display text-xl text-masters-800">Where the strokes go</h3>
             <p className="mb-4 mt-1 text-sm text-slate-500">
-              From the {shown.test_date} Combine. Weakest area first.
+              From the {shown.test_date} test ({combineSource(shown).label}). Weakest area first.
               Driving and Approach are worked out from this test&apos;s
               yardage numbers, against scratch (estimated). Short game
-              and putting are entered by hand — the Combine does not
+              and putting are entered by hand — skills tests do not
               test putting.
             </p>
             <SgBars combine={shown} />
@@ -239,6 +245,9 @@ export function CombinePanel({
                     <>
                       <span className="text-sm">
                         {t.test_date}
+                        <span className="ml-2 text-xs text-slate-400">
+                          {combineSource(t).shortLabel}
+                        </span>
                         {t.id === shown.id ? (
                           <span className="ml-2 rounded-full bg-gold-soft px-2 py-0.5 text-xs font-semibold text-slate-700">
                             Viewing

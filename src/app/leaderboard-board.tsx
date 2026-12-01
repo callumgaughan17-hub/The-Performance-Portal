@@ -38,6 +38,10 @@ export default function LeaderboardBoard({
   basePath,
   months,
   selected,
+  sourceTabs,
+  selectedSource,
+  scoreNoun = "Combine score",
+  testNoun = "Combine test",
   board,
   offBoard,
   award,
@@ -53,6 +57,13 @@ export default function LeaderboardBoard({
   basePath: string;
   months: string[];
   selected: string;
+  /** One tab per test source with tests; hidden when only one source. */
+  sourceTabs?: { id: string; label: string; href: string }[];
+  selectedSource?: string;
+  /** "Combine score" / "FS Skills score" / "Dynamic Handicap"… */
+  scoreNoun?: string;
+  /** "Combine test" / "Skills Assessment"… */
+  testNoun?: string;
   board: BoardRow[];
   offBoard: Array<{ pupil: PupilLite; note: string }>;
   award: LeaderboardAwardRow | null;
@@ -92,7 +103,7 @@ export default function LeaderboardBoard({
         <div>
           <h1 className="font-display text-2xl font-bold text-masters-800">Most Improved leaderboard</h1>
           <p className="text-sm text-slate-500">
-            Ranked purely by who improved their Combine score most in the month — never by
+            Ranked purely by who improved their {scoreNoun} most in the month — never by
             the highest score. The winner gets 10% off their next package, issued through
             Rewards. Free pupils can top the board on improvement, but the voucher goes to
             the most improved pupil on the Paid plan.
@@ -103,11 +114,30 @@ export default function LeaderboardBoard({
         </Link>
       </section>
 
+      {sourceTabs && sourceTabs.length > 1 ? (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Choose a tracking system for the leaderboard">
+          {sourceTabs.map((tab) => (
+            <Link
+              key={tab.id}
+              href={tab.href}
+              aria-current={selectedSource === tab.id ? "true" : undefined}
+              className={`rounded-full px-3 py-1 text-sm font-bold ${
+                selectedSource === tab.id
+                  ? "bg-masters-700 text-white shadow"
+                  : "border border-slate-200 bg-white text-slate-700"
+              }`}
+            >
+              {tab.label}
+            </Link>
+          ))}
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap gap-2" role="group" aria-label="Choose a month for the leaderboard">
         {months.map((key) => (
           <Link
             key={key}
-            href={`${basePath}?month=${key}`}
+            href={basePath.includes("?") ? `${basePath}&month=${key}` : `${basePath}?month=${key}`}
             aria-current={selected === key ? "true" : undefined}
             className={`rounded-full px-3 py-1 text-sm font-bold ${
               selected === key
@@ -138,7 +168,7 @@ export default function LeaderboardBoard({
             {topIsMe ? " — that's you!" : ""}
           </p>
           <p className={`mt-1 text-sm leading-6 ${award ? "text-slate-700" : "text-white/90"}`}>
-            Combine {fmtScoreNum(topBase)} → {fmtScoreNum(topLatest)} ·{" "}
+            {scoreNoun} {fmtScoreNum(topBase)} → {fmtScoreNum(topLatest)} ·{" "}
             <span className="font-bold">{fmtImprovement(topImprovement)} this month</span>
           </p>
           {award ? (
@@ -174,7 +204,7 @@ export default function LeaderboardBoard({
         </section>
       ) : (
         <p className="rounded-xl border border-dashed border-slate-300 bg-white p-4 text-sm leading-6 text-slate-500">
-          No improvements posted for {label} yet. A Combine re-test is how you get on this
+          No improvements posted for {label} yet. A {testNoun} re-test is how you get on this
           board — your improvement is measured from your last test before the month.
         </p>
       )}
@@ -268,7 +298,7 @@ export default function LeaderboardBoard({
       ) : null}
       {isCoach && !award && !confirmForm && board.length > 0 ? (
         <p className="card text-sm leading-6 text-slate-500">
-          No Paid pupil in the group improved their Combine score in {label}, so there&rsquo;s
+          No Paid pupil in the group improved their {scoreNoun} in {label}, so there&rsquo;s
           no winner to confirm this month.
         </p>
       ) : null}

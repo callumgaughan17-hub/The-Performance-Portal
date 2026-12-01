@@ -15,6 +15,11 @@ export type ProfileRow = {
    * schema-stage9.sql has been run; read as "not gifted" then. */
   paid_gifted?: boolean | null;
   invite_code: string | null;
+  /** Tracking system the coach/pupil uses (schema-launch-monitor.sql):
+   * 'trackman' | 'flightscope' | 'skytrak' | 'foresight' | 'mixed' |
+   * 'none'. Undefined until that SQL has been run; read as
+   * 'trackman' then (all data so far is Trackman). */
+  launch_monitor?: string | null;
 };
 
 /** The signed-in user + their profile row, or null.

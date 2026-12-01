@@ -37,7 +37,7 @@ export default async function PupilProfilePage() {
       ? safeQuery(
           supabase
             .from("profiles")
-            .select("full_name, email")
+            .select("full_name, email, launch_monitor")
             .eq("id", pupil.coach_id)
             .single(),
         )
@@ -52,7 +52,7 @@ export default async function PupilProfilePage() {
         .maybeSingle(),
     ),
   ]);
-  const coach = coachRes.data as { full_name: string | null; email: string } | null;
+  const coach = coachRes.data as { full_name: string | null; email: string; launch_monitor?: string | null } | null;
   const goals = goalsRes.data as { current_handicap: number | null } | null;
   const isPaid = pupil.pupil_tier === "paid";
 
@@ -76,6 +76,8 @@ export default async function PupilProfilePage() {
         handedness={details.handedness}
         about={details.about ?? ""}
         yearsPlaying={details.years_playing}
+        launchMonitor={pupil.launch_monitor ?? null}
+        coachLaunchMonitor={coach?.launch_monitor ?? null}
       />
 
       <section className="card space-y-3">
@@ -90,7 +92,7 @@ export default async function PupilProfilePage() {
           Your handicap lives in Targets &amp; Goals, not here — it is
           the number your coach plans around.
         </p>
-        <Link href="/pupil/combine" className="text-sm font-semibold text-masters-700 underline">
+        <Link href="/pupil/test-area" className="text-sm font-semibold text-masters-700 underline">
           Change it in Targets &amp; Goals →
         </Link>
       </section>

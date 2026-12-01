@@ -7,6 +7,7 @@ import { createNotification } from "@/lib/notify";
 import { maybeIssueCoffeeReward, maybeIssueGoalReward } from "@/lib/rewards";
 import { checkinsUsedSinceLesson, drillUsableForTier } from "@/lib/tiers";
 import { YARDAGES } from "@/lib/combine";
+import { isTestSource, type TestSourceId } from "@/lib/launch-monitor";
 import { PRICING } from "@/lib/pricing";
 import {
   parseTrackmanLink,
@@ -37,6 +38,14 @@ function numOrNull(fd: FormData, key: string): number | null {
   if (raw === "") return null;
   const v = Number(raw);
   return Number.isFinite(v) ? v : null;
+}
+
+/** Test source from a manual form — the form always sends its
+ * select value; anything missing or unknown reads as Trackman
+ * (all data so far is Trackman). */
+function formSource(fd: FormData): TestSourceId {
+  const raw = str(fd, "source");
+  return isTestSource(raw) ? raw : "trackman";
 }
 
 /** Race a database call against a shared deadline so a hung call
@@ -505,7 +514,8 @@ export async function addCombine(fd: FormData) {
   const testDate = str(fd, "test_date");
   const totalScore = num(fd, "total_score");
   if (!testDate) throw new Error("Enter the test date.");
-  if (!totalScore) throw new Error("Enter the total Combine score.");
+  if (!totalScore) throw new Error("Enter the total test score.");
+  const source = formSource(fd);
   const scores: Record<string, number> = {};
   for (const y of YARDAGES) {
     const v = numOrNull(fd, `yard_${y}`);
@@ -517,6 +527,7 @@ export async function addCombine(fd: FormData) {
     coach_id: session.userId,
     test_date: testDate,
     total_score: totalScore,
+    source,
     scores_json: scores,
     drive_distance: num(fd, "drive_distance"),
     drive_offline: num(fd, "drive_offline"),
@@ -527,8 +538,8 @@ export async function addCombine(fd: FormData) {
     sg_putting: numOrNull(fd, "sg_putting"),
   });
   if (error) throw new Error(error.message);
-  revalidatePath("/coach/combine");
-  revalidatePath("/pupil/combine");
+  revalidatePath("/coach/test-area");
+  revalidatePath("/pupil/test-area");
 }
 
 /* ------------------------------------------------------------------ */
@@ -641,6 +652,7 @@ export async function saveImportedCombine(
         coach_id: coachId,
         test_date: parsed.testDate,
         total_score: parsed.totalScore,
+        source: "trackman",
         scores_json: scoresJsonFromParsed(parsed),
         drive_distance: parsed.driveDistanceYds ?? 0,
         drive_offline: parsed.driveOfflineYds ?? 0,
@@ -657,8 +669,8 @@ export async function saveImportedCombine(
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
   }
-  revalidatePath("/coach/combine");
-  revalidatePath("/pupil/combine");
+  revalidatePath("/coach/test-area");
+  revalidatePath("/pupil/test-area");
   return { ok: true, savedDate: parsed.testDate };
 }
 
@@ -800,6 +812,7 @@ export async function saveCsvCombine(
         coach_id: coachId,
         test_date: testDate,
         total_score: totalScore,
+        source: "trackman",
         scores_json: scoresJsonFromCsv(parsed),
         drive_distance: parsed.driveDistanceYds ?? 0,
         drive_offline: parsed.driveOfflineYds ?? 0,
@@ -816,8 +829,8 @@ export async function saveCsvCombine(
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
   }
-  revalidatePath("/coach/combine");
-  revalidatePath("/pupil/combine");
+  revalidatePath("/coach/test-area");
+  revalidatePath("/pupil/test-area");
   return { ok: true, savedDate: testDate };
 }
 
@@ -859,8 +872,8 @@ export async function saveTargetsGoals(
   } catch (e) {
     console.error("goal reward check failed:", e instanceof Error ? e.message : e);
   }
-  revalidatePath("/coach/combine");
-  revalidatePath("/pupil/combine");
+  revalidatePath("/coach/test-area");
+  revalidatePath("/pupil/test-area");
   return { ok: true };
 }
 
@@ -921,11 +934,12 @@ export async function saveManualCombineAsPupil(
   const totalScoreRaw = str(fd, "total_score");
   const totalScore = totalScoreRaw === "" ? NaN : Number(totalScoreRaw);
   if (!Number.isFinite(totalScore)) {
-    return { ok: false, error: "Enter the total Combine score." };
+    return { ok: false, error: "Enter the total test score." };
   }
   if (totalScore < 0 || totalScore > 100) {
-    return { ok: false, error: "The total Combine score should be between 0 and 100." };
+    return { ok: false, error: "The total test score should be between 0 and 100." };
   }
+  const source = formSource(fd);
   // Per-yardage scores, drive numbers and SG-style figures: same
   // fields as addCombine — a blank or non-numeric yardage is left
   // out, the rest default to 0 (putting stays null when blank).
@@ -951,6 +965,7 @@ export async function saveManualCombineAsPupil(
         coach_id: coachId,
         test_date: testDate,
         total_score: totalScore,
+        source,
         scores_json: scores,
         drive_distance: num(fd, "drive_distance"),
         drive_offline: num(fd, "drive_offline"),
@@ -967,7 +982,7 @@ export async function saveManualCombineAsPupil(
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
   }
-  revalidatePath("/coach/combine");
-  revalidatePath("/pupil/combine");
+  revalidatePath("/coach/test-area");
+  revalidatePath("/pupil/test-area");
   return { ok: true, savedDate: testDate };
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { LAUNCH_MONITORS } from "@/lib/launch-monitor";
 import { Spinner } from "@/app/submit-button";
 
 export default function SignUpPage() {
@@ -16,6 +17,7 @@ export default function SignUpPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [launchMonitor, setLaunchMonitor] = useState("trackman");
   const [inviteCode, setInviteCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -31,7 +33,15 @@ export default function SignUpPage() {
         email,
         password,
         options: {
-          data: { full_name: fullName, role },
+          // Coaches pick their tracking system here — the profile
+          // trigger stores it, and it scopes which tests and
+          // leaderboard their pupils see. Pupils inherit their
+          // coach's system when they join.
+          data: {
+            full_name: fullName,
+            role,
+            ...(role === "coach" ? { launch_monitor: launchMonitor } : {}),
+          },
           emailRedirectTo: `${window.location.origin}/auth/callback`,
         },
       });
@@ -104,6 +114,34 @@ export default function SignUpPage() {
           <input id="password" type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} autoComplete="new-password" />
           <p className="mt-1 text-xs text-slate-500">At least 8 characters.</p>
         </div>
+        {role === "coach" && (
+          <fieldset>
+            <legend className="label">Which tracking system do you use?</legend>
+            <div className="flex flex-wrap gap-2">
+              {LAUNCH_MONITORS.map((m) => (
+                <label
+                  key={m.id}
+                  className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${launchMonitor === m.id ? "border-masters-600 bg-masters-600 text-white" : "border-slate-300 bg-white text-slate-700"}`}
+                >
+                  <input
+                    type="radio"
+                    name="launch_monitor"
+                    value={m.id}
+                    checked={launchMonitor === m.id}
+                    onChange={() => setLaunchMonitor(m.id)}
+                    className="sr-only"
+                  />
+                  {m.label}
+                </label>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              Your Test Area and leaderboards show the tests for this
+              system, so scores from different monitors never mix. You
+              can change it later in Settings.
+            </p>
+          </fieldset>
+        )}
         {role === "pupil" && (
           <div>
             <label className="label" htmlFor="invite-code">Invite code (optional now — you can join later)</label>

@@ -45,6 +45,11 @@ export type CombineTest = {
   /** ISO date (YYYY-MM-DD) from the Stage 2 combines table. */
   test_date: string;
   total_score: number;
+  /** System the test was taken on (schema-launch-monitor.sql) —
+   * 'trackman' | 'flightscope' | 'skytrak' | 'foresight' | 'tpp'.
+   * Boards are computed per source, so scores from different
+   * monitors never share a ranking. */
+  source: string;
 };
 
 export type BoardRow = {
@@ -128,11 +133,18 @@ export function fmtImprovement(v: number): string {
 // A pupil's baseline is their latest test before the month (or
 // their first test inside it when they tested twice in the month);
 // the other end is their latest test inside the month.
+// Callers pass tests already filtered to ONE source, so scores
+// from different monitors never share a board.
+// direction 'lower' is for SkyTrak: the number is a Dynamic
+// Handicap, so improvement is the handicap FALLING (base − latest)
+// and the tie-break favours the lower latest handicap.
 export function boardForMonth(
   tests: CombineTest[],
   pupils: PupilLite[],
   monthKey: string,
+  opts?: { direction?: "higher" | "lower" },
 ): BoardRow[] {
+  const lower = opts?.direction === "lower";
   const rows: BoardRow[] = [];
   for (const pupil of pupils) {
     const pupilTests = tests
@@ -149,17 +161,21 @@ export function boardForMonth(
     // the guard is identity, not date: two tests on one day still
     // post an improvement. The old date guard dropped them.
     if (!base || base.combine.id === latest.combine.id) continue;
+    const latestScore = Number(latest.combine.total_score);
+    const baseScore = Number(base.combine.total_score);
     rows.push({
       pupil,
       base: base.combine,
       latest: latest.combine,
-      improvement: Number(latest.combine.total_score) - Number(base.combine.total_score),
+      improvement: lower ? baseScore - latestScore : latestScore - baseScore,
     });
   }
   rows.sort(
     (a, b) =>
       b.improvement - a.improvement ||
-      b.latest.total_score - a.latest.total_score ||
+      (lower
+        ? a.latest.total_score - b.latest.total_score
+        : b.latest.total_score - a.latest.total_score) ||
       (a.pupil.id < b.pupil.id ? -1 : a.pupil.id > b.pupil.id ? 1 : 0),
   );
   return rows;
@@ -174,12 +190,15 @@ export function eligibleWinner(board: BoardRow[]): BoardRow | null {
   return row;
 }
 
-/** Pupils of the group who aren't on the month's board, with the reason. */
+/** Pupils of the group who aren't on the month's board, with the reason.
+ * `tests` is already filtered to the board's source; `testNoun` is
+ * that source's test name ("Combine test", "Skills Assessment"…). */
 export function pupilsOffBoard(
   tests: CombineTest[],
   pupils: PupilLite[],
   monthKey: string,
   board: BoardRow[],
+  testNoun = "Combine test",
 ): Array<{ pupil: PupilLite; note: string }> {
   const onBoard = new Set(board.map((r) => r.pupil.id));
   const out: Array<{ pupil: PupilLite; note: string }> = [];
@@ -193,10 +212,10 @@ export function pupilsOffBoard(
     out.push({
       pupil,
       note: testedThisMonth
-        ? "First test this month — one more test posts an improvement"
+        ? `First ${testNoun} this month — one more test posts an improvement`
         : pupilTests.length > 0
-          ? `No Combine test in ${monthLabelOf(monthKey)} yet`
-          : "No Combine test yet",
+          ? `No ${testNoun} in ${monthLabelOf(monthKey)} yet`
+          : `No ${testNoun} yet`,
     });
   }
   return out;
@@ -223,7 +242,9 @@ export function boardMonths(tests: CombineTest[], pupils: PupilLite[]): string[]
 /* breaking.                                                           */
 /* ------------------------------------------------------------------ */
 
-/** Combine tests for a coach's pupils — [] when the table is missing. */
+/** Combine tests for a coach's pupils — [] when the table is missing.
+ * Includes the test source (schema-launch-monitor.sql); rows read
+ * before that SQL ran have no source and read as 'trackman'. */
 export async function getCoachCombinesSafe(
   supabase: SupabaseClient,
   coachId: string,
@@ -231,13 +252,14 @@ export async function getCoachCombinesSafe(
   try {
     const { data, error } = await supabase
       .from("combines")
-      .select("id, pupil_id, test_date, total_score")
+      .select("id, pupil_id, test_date, total_score, source")
       .eq("coach_id", coachId)
       .order("test_date", { ascending: true });
     if (error || !data) return [];
     return (data as CombineTest[]).map((c) => ({
       ...c,
       total_score: Number(c.total_score),
+      source: typeof c.source === "string" && c.source ? c.source : "trackman",
     }));
   } catch {
     return [];

@@ -5,6 +5,7 @@ import {
   savePupilProfile,
   type PupilProfileResult,
 } from "@/app/actions-profile";
+import { LAUNCH_MONITORS, launchMonitorLabel } from "@/lib/launch-monitor";
 import { SavedNote } from "@/app/saved-note";
 import { SubmitButton } from "@/app/submit-button";
 
@@ -16,7 +17,12 @@ import { SubmitButton } from "@/app/submit-button";
  *
  * Handicap is NOT edited here: current handicap lives in
  * Targets & Goals and is shown read-only on the profile page with
- * a link to /pupil/combine to change it.
+ * a link to /pupil/test-area to change it.
+ *
+ * Tracking system IS edited here: the pupil's own system, or
+ * "Same as my coach" which resolves to the coach's system at save
+ * time. It scopes which tests the Test Area shows by default and
+ * which leaderboard slice the pupil appears on.
  */
 export function PupilProfileForm(props: {
   fullName: string;
@@ -24,6 +30,8 @@ export function PupilProfileForm(props: {
   handedness: "left" | "right" | null;
   about: string;
   yearsPlaying: number | null;
+  launchMonitor: string | null;
+  coachLaunchMonitor: string | null;
 }) {
   const [state, action] = useFormState<PupilProfileResult, FormData>(
     savePupilProfile,
@@ -113,6 +121,34 @@ export function PupilProfileForm(props: {
           defaultValue={props.yearsPlaying ?? ""}
           placeholder="e.g. 12"
         />
+      </div>
+      <div>
+        <label className="label" htmlFor="launch-monitor">
+          Tracking system
+        </label>
+        <select
+          id="launch-monitor"
+          name="launch_monitor"
+          className="input"
+          defaultValue={props.launchMonitor ?? "inherit"}
+        >
+          <option value="inherit">
+            Same as my coach
+            {props.coachLaunchMonitor
+              ? ` (${launchMonitorLabel(props.coachLaunchMonitor)})`
+              : ""}
+          </option>
+          {LAUNCH_MONITORS.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label} — {m.blurb}
+            </option>
+          ))}
+        </select>
+        <p className="mt-1 text-xs text-slate-500">
+          The system you practise on. Your Test Area and leaderboard
+          show the tests for this system, so your scores are only
+          ever compared with the same system.
+        </p>
       </div>
       {state.error ? (
         <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">

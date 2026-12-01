@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
 import { profileDetails, handednessLabel } from "@/lib/profile";
 import { fmtHcp } from "@/lib/combine";
+import { launchMonitorLabel, testSource } from "@/lib/launch-monitor";
 import { creditUsable } from "@/lib/booking";
 import {
   practiceStreak,
@@ -36,7 +37,7 @@ type TargetsGoalsRow = {
   focus: string;
 };
 
-type CombineRow = { total_score: number; test_date: string };
+type CombineRow = { total_score: number; test_date: string; source?: string | null };
 
 type CreditRow = {
   package_name: string;
@@ -87,7 +88,7 @@ export default async function CoachPupilProfilePage(props: {
   const combineRes = await safeQuery(
     admin
       .from("combines")
-      .select("total_score, test_date")
+      .select("total_score, test_date, source")
       .eq("pupil_id", pupil.id)
       .order("test_date", { ascending: false })
       .limit(1)
@@ -116,6 +117,10 @@ export default async function CoachPupilProfilePage(props: {
   const rows: { label: string; value: string }[] = [
     { label: "Home club", value: details.home_club ?? "Not set" },
     { label: "Handedness", value: handednessLabel(details.handedness) },
+    {
+      label: "Tracking system",
+      value: launchMonitorLabel(pupil.launch_monitor),
+    },
     {
       label: "Years playing golf",
       value:
@@ -161,14 +166,14 @@ export default async function CoachPupilProfilePage(props: {
             ) : (
               <p className="text-slate-500">No focus set yet.</p>
             )}
-            <Link href="/coach/combine" className="inline-block text-sm font-semibold text-masters-700 underline">
+            <Link href={`/coach/test-area?pupil=${pupil.id}`} className="inline-block text-sm font-semibold text-masters-700 underline">
               Change it in Targets &amp; Goals →
             </Link>
           </div>
         ) : (
           <div className="space-y-2">
             <p className="text-sm text-slate-600">No Targets &amp; Goals set yet.</p>
-            <Link href="/coach/combine" className="inline-block text-sm font-semibold text-masters-700 underline">
+            <Link href={`/coach/test-area?pupil=${pupil.id}`} className="inline-block text-sm font-semibold text-masters-700 underline">
               Set them in Targets &amp; Goals →
             </Link>
           </div>
@@ -176,20 +181,21 @@ export default async function CoachPupilProfilePage(props: {
       </section>
 
       <section className="card space-y-3">
-        <SectionHeading>Combine</SectionHeading>
+        <SectionHeading>Test Area</SectionHeading>
         {latestCombine ? (
           <div className="space-y-2 text-sm text-slate-600">
             <p>
               Latest score:{" "}
               <span className="font-semibold text-slate-900">{latestCombine.total_score}</span>
               {" — "}tested {fmtDate(latestCombine.test_date)}
+              {" · "}{testSource(latestCombine.source).label}
             </p>
-            <Link href="/coach/combine" className="inline-block text-sm font-semibold text-masters-700 underline">
-              See the full Combine history →
+            <Link href={`/coach/test-area?pupil=${pupil.id}`} className="inline-block text-sm font-semibold text-masters-700 underline">
+              See the full test history →
             </Link>
           </div>
         ) : (
-          <p className="text-sm text-slate-600">No Combine test yet.</p>
+          <p className="text-sm text-slate-600">No skills test yet.</p>
         )}
       </section>
 

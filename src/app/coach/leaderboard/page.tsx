@@ -19,6 +19,12 @@ import {
   type PupilLite,
 } from "@/lib/leaderboard";
 import { getCoachRewardsSafe } from "@/lib/rewards";
+import {
+  TEST_SOURCES,
+  defaultTestSource,
+  isTestSource,
+  testSource,
+} from "@/lib/launch-monitor";
 
 /** Coach Leaderboard — the Most Improved board for the coach's own
  * pupils, one calendar month at a time, ranked by Combine
@@ -27,11 +33,17 @@ import { getCoachRewardsSafe } from "@/lib/rewards";
  * board rows, pupils off the board, confirm-winner flow, past
  * winners. Error-tolerant: if schema-stage8.sql has not been run
  * yet the board is empty and a setup note shows instead of
- * breaking. */
+ * breaking.
+ *
+ * One board per test source: the page shows a tab for each system
+ * the group has tests on, defaulting to the coach's own system,
+ * and the board, months, off-board list and winner confirm are all
+ * computed on that source's tests only — scores from different
+ * monitors never share a ranking. */
 export default async function CoachLeaderboardPage({
   searchParams,
 }: {
-  searchParams?: { month?: string };
+  searchParams?: { month?: string; source?: string };
 }) {
   const session = await getSessionProfile();
   if (!session) redirect("/sign-in");
@@ -54,6 +66,23 @@ export default async function CoachLeaderboardPage({
   const tests = await getCoachCombinesSafe(supabase, session.userId);
   const awards = await getCoachAwardsSafe(supabase, session.userId);
   const rewards = await getCoachRewardsSafe(supabase, pupilIds);
+  // Source tabs: one per system the group has tests on, in the
+  // standard order. Default is the coach's own system when it has
+  // tests, else the first system with tests.
+  const sources = TEST_SOURCES.filter((s) =>
+    tests.some((t) => t.source === s.id),
+  ).map((s) => s.id);
+  const defaultSource = defaultTestSource(session.profile.launch_monitor);
+  const requestedSource = searchParams?.source;
+  const selectedSource =
+    requestedSource && isTestSource(requestedSource) && sources.includes(requestedSource)
+      ? requestedSource
+      : sources.includes(defaultSource)
+        ? defaultSource
+        : (sources[0] ?? "trackman");
+  const source = testSource(selectedSource);
+  const sourceTests = tests.filter((t) => t.source === source.id);
+  const scoreNoun = source.scoreLabel.replace(/^Total /, "");
   // Setup probe: a real error here means schema-stage8.sql has not
   // been run yet (the leaderboard_awards table does not exist).
   const { error: awardsProbeError } = await supabase
@@ -61,14 +90,16 @@ export default async function CoachLeaderboardPage({
     .select("id", { count: "exact", head: true });
   const leaderboardNotSetUp = awardsProbeError != null;
 
-  const months = boardMonths(tests, list);
+  const months = boardMonths(sourceTests, list);
   const selected =
     searchParams?.month && months.includes(searchParams.month)
       ? searchParams.month
       : months[0] ?? currentMonthKey();
   const isCurrent = selected === currentMonthKey();
-  const board = boardForMonth(tests, list, selected);
-  const offBoard = pupilsOffBoard(tests, list, selected, board);
+  const board = boardForMonth(sourceTests, list, selected, {
+    direction: source.direction,
+  });
+  const offBoard = pupilsOffBoard(sourceTests, list, selected, board, source.testNoun);
   const award = awards.find((a) => a.month === selected) ?? null;
   const awardReward = award?.reward_id != null
     ? rewards.find((r) => r.id === award.reward_id) ?? null
@@ -96,6 +127,7 @@ export default async function CoachLeaderboardPage({
         }}
       >
         <input type="hidden" name="month" value={selected} />
+        <input type="hidden" name="source" value={source.id} />
         <p className="text-sm leading-6 text-slate-800">
           Confirm{" "}
           <span className="font-semibold">
@@ -128,9 +160,17 @@ export default async function CoachLeaderboardPage({
         </section>
       ) : null}
       <LeaderboardBoard
-        basePath="/coach/leaderboard"
+        basePath={`/coach/leaderboard?source=${source.id}`}
         months={months}
         selected={selected}
+        sourceTabs={sources.map((id) => ({
+          id,
+          label: testSource(id).shortLabel,
+          href: `/coach/leaderboard?source=${id}&month=${selected}`,
+        }))}
+        selectedSource={source.id}
+        scoreNoun={scoreNoun}
+        testNoun={source.testNoun}
         board={board}
         offBoard={offBoard}
         award={award}

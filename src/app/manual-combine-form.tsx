@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useFormState } from "react-dom";
 import { YARDAGES } from "@/lib/combine";
+import { TEST_SOURCES, type TestSourceId } from "@/lib/launch-monitor";
 import {
   saveManualCombineAsPupil,
   type ManualCombineSave,
@@ -11,18 +12,21 @@ import { SubmitButton } from "@/app/submit-button";
 import { SavedNote } from "@/app/saved-note";
 
 /**
- * Manual Combine entry for pupils (Stage 11) — the pupil-side port
- * of the coach manual form on /coach/combine. Same fields, same
- * validation messages: test date, total score, distance from pin
- * by yardage, drive numbers and SG-style figures. The Trackman link
- * import and the CSV import on the same page stay as the other two
- * routes in; this form is the fallback when there is no link or file.
+ * Manual test entry for pupils (Stage 11) — the pupil-side port
+ * of the coach manual form on /coach/test-area. Same fields, same
+ * validation messages: test system, test date, total score,
+ * distance from pin by yardage, drive numbers and SG-style
+ * figures. The Trackman link import and the CSV import on the same
+ * page stay as the other two routes in; this form is the fallback
+ * when there is no link or file.
  */
 function ManualCombineFormInner({
   pupilId,
+  defaultSource,
   onReset,
 }: {
   pupilId: string;
+  defaultSource: TestSourceId;
   onReset: () => void;
 }) {
   const [state, action] = useFormState<ManualCombineSave, FormData>(
@@ -36,7 +40,7 @@ function ManualCombineFormInner({
       className="card space-y-3"
     >
       <h2 className="font-display text-xl text-masters-800">
-        Add a Combine test by hand
+        Add a test by hand
       </h2>
       <p className="text-sm text-slate-500">
         Or paste the Trackman link above and the numbers fill
@@ -44,13 +48,32 @@ function ManualCombineFormInner({
         no link.
       </p>
       <input type="hidden" name="pupil_id" value={pupilId} />
+      <div>
+        <label className="label" htmlFor="test-source">Test system</label>
+        <select
+          id="test-source"
+          name="source"
+          className="input"
+          defaultValue={defaultSource}
+        >
+          {TEST_SOURCES.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+        <p className="mt-1 text-xs text-slate-500">
+          Trackman Combine and FlightScope score 0–100; SkyTrak uses Dynamic Handicap
+          (lower is better); Foresight and mixed systems use the TPP Skills Test score.
+        </p>
+      </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="test-date">Test date</label>
           <input id="test-date" name="test_date" type="date" className="input" required />
         </div>
         <div>
-          <label className="label" htmlFor="total-score">Total Combine score</label>
+          <label className="label" htmlFor="total-score">Total score</label>
           <input id="total-score" name="total_score" type="number" step="0.1" className="input" required placeholder="e.g. 63" />
         </div>
       </div>
@@ -76,7 +99,7 @@ function ManualCombineFormInner({
         </div>
       </div>
       <div>
-        <p className="label">Strokes Gained-style (from Trackman / myTrackman — leave 0 if unknown)</p>
+        <p className="label">Strokes Gained-style (from your tracking system — leave 0 if unknown)</p>
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-xs font-medium text-slate-600">
             Driving
@@ -95,13 +118,13 @@ function ManualCombineFormInner({
             <input name="sg_short_game" type="number" step="0.1" className="input mt-1" placeholder="0" />
           </label>
           <label className="block text-xs font-medium text-slate-600">
-            Putting (by hand — Combine doesn&apos;t test it)
+            Putting (by hand — skills tests don&apos;t test it)
             <input name="sg_putting" type="number" step="0.1" className="input mt-1" placeholder="—" />
           </label>
         </div>
         <p className="mt-1 text-xs text-slate-500">
           Labelled “Strokes Gained-style” in the app — these are
-          from Combine data, not official on-course Strokes Gained.
+          from test data, not official on-course Strokes Gained.
         </p>
       </div>
       {state.error ? (
@@ -111,12 +134,12 @@ function ManualCombineFormInner({
         ok={state.ok}
         message={
           state.savedDate
-            ? `Combine test from ${state.savedDate} saved — it shows in your Combine history above.`
-            : "Combine test saved — it shows in your Combine history above."
+            ? `Test from ${state.savedDate} saved — it shows in your test history above.`
+            : "Test saved — it shows in your test history above."
         }
       />
       <SubmitButton className="btn-primary" pendingLabel="Saving test…">
-        Save Combine test
+        Save test
       </SubmitButton>
       {state.ok ? (
         <button
@@ -131,7 +154,13 @@ function ManualCombineFormInner({
   );
 }
 
-export default function ManualCombineForm({ pupilId }: { pupilId: string }) {
+export default function ManualCombineForm({
+  pupilId,
+  defaultSource = "trackman",
+}: {
+  pupilId: string;
+  defaultSource?: TestSourceId;
+}) {
   // Remount the inner form after a save, so the success box clears
   // and the fields empty for the next test (same pattern as
   // PracticeLogForm).
@@ -140,6 +169,7 @@ export default function ManualCombineForm({ pupilId }: { pupilId: string }) {
     <ManualCombineFormInner
       key={formKey}
       pupilId={pupilId}
+      defaultSource={defaultSource}
       onReset={() => setFormKey((k) => k + 1)}
     />
   );

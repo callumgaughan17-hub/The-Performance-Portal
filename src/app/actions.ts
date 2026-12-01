@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { issueReward } from "@/lib/rewards";
 import { startTrialIfEligible } from "@/lib/tiers";
+import { isLaunchMonitor } from "@/lib/launch-monitor";
 import type { ProfileRow } from "@/lib/stage2";
 
 /** Sign the current user out. */
@@ -158,9 +159,25 @@ export async function joinCoachWithCode(code: string, referralCode?: string) {
     }
   }
 
+  // Join: link the pupil to the coach, and take the coach's
+  // tracking system as the pupil's starting system (they can
+  // change their own later on their profile page). A coach whose
+  // system is not set yet (SQL not run) leaves the pupil's as-is.
+  const { data: coachProfile } = await admin
+    .from("profiles")
+    .select("launch_monitor")
+    .eq("id", invite.coach_id)
+    .maybeSingle();
+  const coachMonitor = (coachProfile as { launch_monitor?: unknown } | null)
+    ?.launch_monitor;
   const { error: updateError } = await admin
     .from("profiles")
-    .update({ coach_id: invite.coach_id })
+    .update({
+      coach_id: invite.coach_id,
+      ...(isLaunchMonitor(coachMonitor)
+        ? { launch_monitor: coachMonitor }
+        : {}),
+    })
     .eq("id", profile.id);
   if (updateError) throw new Error(updateError.message);
 

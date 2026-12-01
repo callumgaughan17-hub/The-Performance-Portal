@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
+import { isLaunchMonitor } from "@/lib/launch-monitor";
 
 /**
  * Pupil profile save (coach settings stage).
@@ -17,7 +18,12 @@ import { getSessionProfile } from "@/lib/stage2";
  * Handicap is deliberately NOT here: current handicap lives in
  * targets_goals.current_handicap (see saveTargetsGoals in
  * actions-stage2.ts) and the profile page shows it read-only with
- * a link to /pupil/combine to change it.
+ * a link to /pupil/test-area to change it.
+ *
+ * Tracking system IS here (schema-launch-monitor.sql): the pupil
+ * picks their own system, or "Same as my coach" — which resolves
+ * to the coach's system at save time, so the stored value is
+ * always a concrete system.
  */
 
 export type PupilProfileResult = {
@@ -70,6 +76,30 @@ export async function savePupilProfile(
     }
   }
 
+  // Tracking system: a concrete choice, or "inherit" (same as my
+  // coach) which resolves to the coach's system now. A pupil with
+  // no coach yet takes Trackman (the default everywhere).
+  const monitorRaw = str(fd, "launch_monitor");
+  let launchMonitor: string | null = null;
+  if (monitorRaw === "inherit") {
+    launchMonitor = "trackman";
+    if (session.profile.coach_id) {
+      const admin0 = createAdminClient();
+      const { data: coachRow } = await admin0
+        .from("profiles")
+        .select("launch_monitor")
+        .eq("id", session.profile.coach_id)
+        .maybeSingle();
+      const coachMonitor = (coachRow as { launch_monitor?: unknown } | null)
+        ?.launch_monitor;
+      if (isLaunchMonitor(coachMonitor)) launchMonitor = coachMonitor;
+    }
+  } else if (isLaunchMonitor(monitorRaw)) {
+    launchMonitor = monitorRaw;
+  } else {
+    return { ok: false, error: "Pick a tracking system from the list." };
+  }
+
   let error: { message: string } | null = null;
   try {
     const admin = createAdminClient();
@@ -81,6 +111,7 @@ export async function savePupilProfile(
         handedness,
         about: about || null,
         years_playing: yearsPlaying,
+        launch_monitor: launchMonitor,
       })
       .eq("id", session.userId)
       .eq("role", "pupil");
@@ -95,7 +126,7 @@ export async function savePupilProfile(
     // Before schema-settings.sql is run the profile columns do not
     // exist yet — say so plainly instead of surfacing the database
     // error ("column profiles.home_club does not exist").
-    if (/home_club|handedness|about|years_playing/.test(error.message)) {
+    if (/home_club|handedness|about|years_playing|launch_monitor/.test(error.message)) {
       return {
         ok: false,
         error:
@@ -106,5 +137,6 @@ export async function savePupilProfile(
   }
   revalidatePath("/pupil/profile");
   revalidatePath("/pupil");
+  revalidatePath("/pupil/test-area");
   return { ok: true };
 }

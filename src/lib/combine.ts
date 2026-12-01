@@ -1,6 +1,7 @@
 /** Trackman Combine helpers — same design as the Muse prototype. */
 
 import { combineTestSG } from "@/lib/strokes-gained";
+import { testSource, type TestSource, type TestSourceId } from "@/lib/launch-monitor";
 
 /**
  * Yardages the Combine panel and the manual form show — exactly
@@ -24,7 +25,18 @@ export type CombineRow = {
   sg_approach_short: number;
   sg_short_game: number;
   sg_putting: number | null;
+  /** System the test was taken on (schema-launch-monitor.sql).
+   * Missing on rows read before that SQL ran — read as 'trackman'
+   * (all data so far is Trackman). */
+  source?: string | null;
 };
+
+/** The test source for a row, defaulting to Trackman. */
+export function combineSource(c: CombineRow): TestSource {
+  return testSource(c.source);
+}
+
+export type { TestSource, TestSourceId };
 
 export function parseScores(json: unknown): Record<string, number> {
   if (json && typeof json === "object" && !Array.isArray(json)) {

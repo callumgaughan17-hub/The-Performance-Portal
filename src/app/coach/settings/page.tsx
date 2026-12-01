@@ -15,6 +15,7 @@ import {
 import {
   savePublicProfile,
   saveNotificationPrefs,
+  saveLaunchMonitor,
   removePupil,
 } from "@/app/actions-settings";
 import { saveRewardSettings } from "@/app/actions-rewards-settings";
@@ -32,6 +33,7 @@ import EmptyState from "@/app/empty-state";
 import InviteCodeForm from "@/app/coach/invite-code-form";
 import { publicAppUrl, inviteLink } from "@/lib/appUrl";
 import { PRICING } from "@/lib/pricing";
+import { LAUNCH_MONITORS, launchMonitorLabel } from "@/lib/launch-monitor";
 import {
   SLOT_TIMES,
   bookingDays,
@@ -186,6 +188,38 @@ export default async function CoachSettingsPage() {
           ← Dashboard
         </Link>
       </section>
+
+      {/* Tracking system — scopes the Test Area and leaderboards
+        to one monitor, so scores from different systems never mix.
+        Pupils keep their own system; changing yours does not
+        rewrite theirs. */}
+      <SettingsSection title="Tracking system" defaultOpen contentClassName="space-y-3 pt-3">
+        <p className="text-sm text-slate-600">
+          Which launch monitor do you coach with? Your Test Area and
+          leaderboards show the tests for this system. Currently:{" "}
+          <span className="font-semibold text-slate-900">
+            {launchMonitorLabel(profile.launch_monitor)}
+          </span>
+        </p>
+        <ActionForm action={saveLaunchMonitor} className="space-y-2" savedMessage="Tracking system saved.">
+          <label className="label" htmlFor="settings-launch-monitor">Tracking system</label>
+          <select
+            id="settings-launch-monitor"
+            name="launch_monitor"
+            className="input"
+            defaultValue={profile.launch_monitor ?? "trackman"}
+          >
+            {LAUNCH_MONITORS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label} — {m.blurb}
+              </option>
+            ))}
+          </select>
+          <SubmitButton className="btn-primary w-auto px-5" pendingLabel="Saving…">
+            Save tracking system
+          </SubmitButton>
+        </ActionForm>
+      </SettingsSection>
 
       {/* (a) Diary hours — 12 hourly slots, 08:00–19:00 starts. */}
       <SettingsSection title="Diary hours" defaultOpen contentClassName="space-y-4 pt-4">

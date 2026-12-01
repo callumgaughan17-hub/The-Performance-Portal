@@ -52,7 +52,7 @@ export default async function PupilPerformancePage() {
   const data = buildPerformanceData({
     pupilName: session.profile.full_name ?? session.profile.email,
     dashboardHref: "/pupil",
-    combineHref: "/pupil/combine",
+    combineHref: "/pupil/test-area",
     practiceHref: "/pupil/practice",
     shotsBase: "/pupil/practice/shots",
     planHref: "/pupil/plan",

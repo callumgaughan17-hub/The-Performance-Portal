@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
+import { isLaunchMonitor } from "@/lib/launch-monitor";
 
 /**
  * Coach settings actions (/coach/settings).
@@ -73,6 +74,44 @@ export async function savePublicProfile(
   if (error) return { ok: false, error: error.message };
   revalidatePath("/coach/settings");
   revalidatePath("/coach");
+  return { ok: true };
+}
+
+/**
+ * Coach changes their tracking system (schema-launch-monitor.sql).
+ * This scopes which tests the Test Area shows by default and which
+ * leaderboard slice their pupils appear on. Pupils keep their own
+ * system — changing the coach's does not rewrite theirs.
+ */
+export async function saveLaunchMonitor(
+  _prev: SettingsResult,
+  fd: FormData,
+): Promise<SettingsResult> {
+  const session = await requireCoach();
+  if (!session) return notCoach();
+  const raw = str(fd, "launch_monitor");
+  if (!isLaunchMonitor(raw)) {
+    return { ok: false, error: "Pick a tracking system from the list." };
+  }
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("profiles")
+    .update({ launch_monitor: raw })
+    .eq("id", session.userId);
+  if (error) {
+    if (/launch_monitor/.test(error.message)) {
+      return {
+        ok: false,
+        error:
+          "Tracking systems are still being set up — try again shortly.",
+      };
+    }
+    return { ok: false, error: error.message };
+  }
+  revalidatePath("/coach/settings");
+  revalidatePath("/coach");
+  revalidatePath("/coach/test-area");
+  revalidatePath("/coach/leaderboard");
   return { ok: true };
 }
 

@@ -297,8 +297,8 @@ export default async function CoachDashboard() {
         <Link href="/coach/drills" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Drills
         </Link>
-        <Link href="/coach/combine" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Combine
+        <Link href="/coach/test-area" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+          Test Area
         </Link>
         <Link href="/coach/performance" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Performance

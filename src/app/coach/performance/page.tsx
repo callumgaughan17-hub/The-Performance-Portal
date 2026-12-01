@@ -94,7 +94,7 @@ export default async function CoachPerformancePage({
   const data = buildPerformanceData({
     pupilName: pupil.full_name ?? pupil.email,
     dashboardHref: "/coach",
-    combineHref: `/coach/combine?pupil=${pupil.id}`,
+    combineHref: `/coach/test-area?pupil=${pupil.id}`,
     practiceHref: `/coach/practice?pupil=${pupil.id}`,
     shotsBase: "/coach/practice/shots",
     planHref: "/coach/settings",

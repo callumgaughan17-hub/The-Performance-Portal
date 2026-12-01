@@ -5,6 +5,13 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { YARDAGES, type CombineRow } from "@/lib/combine";
+import {
+  TEST_SOURCES,
+  defaultTestSource,
+  effectiveMonitor,
+  launchMonitorLabel,
+  showsTrackmanImport,
+} from "@/lib/launch-monitor";
 import { CombinePanel } from "@/app/combine-panel";
 import CombineImportForm from "@/app/combine-import-form";
 import CombineCsvForm from "@/app/combine-csv-form";
@@ -13,7 +20,7 @@ import { TargetsGoalsForm } from "@/app/targets-goals-form";
 import { SubmitButton } from "@/app/submit-button";
 import EmptyState from "@/app/empty-state";
 
-/** Coach Combine — pick a pupil, see their tests, add a test, edit goals. */
+/** Coach Test Area — pick a pupil, see their tests, add a test, edit goals. */
 export default async function CoachCombinePage({
   searchParams,
 }: {
@@ -21,18 +28,27 @@ export default async function CoachCombinePage({
 }) {
   const session = await getSessionProfile();
   if (!session) redirect("/sign-in");
-  if (session.profile.role !== "coach") redirect("/pupil/combine");
+  if (session.profile.role !== "coach") redirect("/pupil/test-area");
 
   const supabase = createClient();
   const { data: pupils } = await supabase
     .from("profiles")
-    .select("id, full_name, email, pupil_tier")
+    .select("id, full_name, email, pupil_tier, launch_monitor")
     .eq("coach_id", session.userId)
     .eq("role", "pupil")
     .order("created_at", { ascending: true });
   const list = pupils ?? [];
   const pupilId = searchParams.pupil ?? list[0]?.id ?? null;
   const pupil = list.find((p) => p.id === pupilId) ?? null;
+  // The system this pupil tests on: their own when set, else the
+  // coach's. It decides which test the manual form defaults to and
+  // whether the Trackman import applies.
+  const pupilSystem = pupil
+    ? effectiveMonitor(
+        (pupil as { launch_monitor?: unknown }).launch_monitor,
+        session.profile.launch_monitor,
+      )
+    : "trackman";
   // ?test=<id> opens an old test in full (from the Performance
   // trend list or the history below); anything else shows the latest.
   const selectedTestId = searchParams.test ? Number(searchParams.test) : null;
@@ -58,8 +74,8 @@ export default async function CoachCombinePage({
     <div className="space-y-5">
       <section className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold text-masters-800">Combine &amp; Goals</h1>
-          <p className="text-sm text-slate-500">Trackman Combine tests and Targets &amp; Goals, per pupil.</p>
+          <h1 className="font-display text-2xl font-bold text-masters-800">Test Area</h1>
+          <p className="text-sm text-slate-500">Skills tests and Targets &amp; Goals, per pupil.</p>
         </div>
         <Link href="/coach" className="text-sm font-semibold text-masters-700 underline">
           ← Dashboard
@@ -72,7 +88,7 @@ export default async function CoachCombinePage({
           ctaHref="/coach#invite"
           ctaLabel="Share your invite code"
         >
-          Share your invite code — once a pupil joins, their Combine tests
+          Share your invite code — once a pupil joins, their skills tests
           and goals live here.
         </EmptyState>
       ) : (
@@ -106,30 +122,63 @@ export default async function CoachCombinePage({
                 tests={(tests ?? []) as CombineRow[]}
                 limited={false}
                 selectedId={Number.isFinite(selectedTestId) ? selectedTestId : null}
-                baseHref={`/coach/combine?pupil=${pupil.id}`}
+                baseHref={`/coach/test-area?pupil=${pupil.id}`}
               />
 
-              <CombineImportForm pupilId={pupil.id} pupilLabel={pupil.full_name ?? pupil.email} />
+              {/* The Trackman link import and TPS CSV only apply to
+                Trackman (and mixed/unset, where Trackman may be one
+                of the systems in use). Other systems enter tests by
+                hand below, on their own system's test. */}
+              {showsTrackmanImport(pupilSystem) ? (
+                <>
+                  <CombineImportForm pupilId={pupil.id} pupilLabel={pupil.full_name ?? pupil.email} />
 
-              <CombineCsvForm pupilId={pupil.id} pupilLabel={pupil.full_name ?? pupil.email} />
+                  <CombineCsvForm pupilId={pupil.id} pupilLabel={pupil.full_name ?? pupil.email} />
+                </>
+              ) : (
+                <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                  {pupil.full_name ?? pupil.email} tests on{" "}
+                  <span className="font-semibold">{launchMonitorLabel(pupilSystem)}</span> — add
+                  their tests by hand below. The Trackman link import only applies to Trackman.
+                </p>
+              )}
 
               <form action={addCombine} className="card space-y-3">
                 <h2 className="font-display text-xl text-masters-800">
-                  Add a Combine test by hand — {pupil.full_name ?? pupil.email}
+                  Add a test by hand — {pupil.full_name ?? pupil.email}
                 </h2>
                 <p className="text-sm text-slate-500">
-                  Or paste the Trackman link above and the numbers fill
-                  themselves in. This form is the fallback when there is
-                  no link.
+                  {showsTrackmanImport(pupilSystem)
+                    ? "Or paste the Trackman link above and the numbers fill themselves in. This form is the fallback when there is no link."
+                    : "Enter the numbers from their tracking system. The yardage grid is the same 10-target protocol for every system."}
                 </p>
                 <input type="hidden" name="pupil_id" value={pupil.id} />
+                <div>
+                  <label className="label" htmlFor="test-source">Test system</label>
+                  <select
+                    id="test-source"
+                    name="source"
+                    className="input"
+                    defaultValue={defaultTestSource(pupilSystem)}
+                  >
+                    {TEST_SOURCES.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Trackman Combine and FlightScope score 0–100; SkyTrak uses Dynamic Handicap
+                    (lower is better); Foresight and mixed systems use the TPP Skills Test score.
+                  </p>
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="label" htmlFor="test-date">Test date</label>
                     <input id="test-date" name="test_date" type="date" className="input" required />
                   </div>
                   <div>
-                    <label className="label" htmlFor="total-score">Total Combine score</label>
+                    <label className="label" htmlFor="total-score">Total score</label>
                     <input id="total-score" name="total_score" type="number" step="0.1" className="input" required placeholder="e.g. 63" />
                   </div>
                 </div>
@@ -155,7 +204,7 @@ export default async function CoachCombinePage({
                   </div>
                 </div>
                 <div>
-                  <p className="label">Strokes Gained-style (from Trackman / myTrackman — leave 0 if unknown)</p>
+                  <p className="label">Strokes Gained-style (from your tracking system — leave 0 if unknown)</p>
                   <div className="grid grid-cols-2 gap-2">
                     <label className="block text-xs font-medium text-slate-600">
                       Driving
@@ -174,17 +223,17 @@ export default async function CoachCombinePage({
                       <input name="sg_short_game" type="number" step="0.1" className="input mt-1" placeholder="0" />
                     </label>
                     <label className="block text-xs font-medium text-slate-600">
-                      Putting (by hand — Combine doesn&apos;t test it)
+                      Putting (by hand — skills tests don&apos;t test it)
                       <input name="sg_putting" type="number" step="0.1" className="input mt-1" placeholder="—" />
                     </label>
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
                     Labelled “Strokes Gained-style” in the app — these are
-                    from Combine data, not official on-course Strokes Gained.
+                    from test data, not official on-course Strokes Gained.
                   </p>
                 </div>
                 <SubmitButton className="btn-primary" pendingLabel="Saving test…">
-                  Save Combine test
+                  Save test
                 </SubmitButton>
               </form>
 

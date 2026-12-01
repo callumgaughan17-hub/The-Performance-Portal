@@ -5,13 +5,19 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { type CombineRow, fmtHcp } from "@/lib/combine";
+import {
+  defaultTestSource,
+  effectiveMonitor,
+  launchMonitorLabel,
+  showsTrackmanImport,
+} from "@/lib/launch-monitor";
 import { CombinePanel } from "@/app/combine-panel";
 import CombineImportForm from "@/app/combine-import-form";
 import CombineCsvForm from "@/app/combine-csv-form";
 import ManualCombineForm from "@/app/manual-combine-form";
 import { TargetsGoalsForm } from "@/app/targets-goals-form";
 
-/** Pupil Combine — own tests, SG-style view, Targets & Goals. */
+/** Pupil Test Area — own tests, SG-style view, Targets & Goals. */
 export default async function PupilCombinePage({
   searchParams,
 }: {
@@ -19,7 +25,7 @@ export default async function PupilCombinePage({
 }) {
   const session = await getSessionProfile();
   if (!session) redirect("/sign-in");
-  if (session.profile.role !== "pupil") redirect("/coach/combine");
+  if (session.profile.role !== "pupil") redirect("/coach/test-area");
 
   const supabase = createClient();
   const { data: tests } = await supabase
@@ -32,6 +38,20 @@ export default async function PupilCombinePage({
     .select("*")
     .eq("pupil_id", session.userId)
     .single();
+  // The pupil's system (their own, else their coach's) decides
+  // which test the manual form defaults to and whether the
+  // Trackman import applies.
+  let coachMonitor: unknown = null;
+  if (session.profile.coach_id) {
+    const { data: coachRow } = await supabase
+      .from("profiles")
+      .select("launch_monitor")
+      .eq("id", session.profile.coach_id)
+      .maybeSingle();
+    coachMonitor = (coachRow as { launch_monitor?: unknown } | null)
+      ?.launch_monitor;
+  }
+  const mySystem = effectiveMonitor(session.profile.launch_monitor, coachMonitor);
   const isPaid = session.profile.pupil_tier === "paid";
   // ?test=<id> opens an old test in full (from the Performance
   // trend list or the history below); anything else shows the latest.
@@ -48,9 +68,9 @@ export default async function PupilCombinePage({
     <div className="space-y-5">
       <section className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold text-masters-800">Combine &amp; Goals</h1>
+          <h1 className="font-display text-2xl font-bold text-masters-800">Test Area</h1>
           <p className="text-sm text-slate-500">
-            Your Trackman Combine tests and your Targets &amp; Goals.
+            Your skills tests and your Targets &amp; Goals.
           </p>
         </div>
         <Link href="/pupil" className="text-sm font-semibold text-masters-700 underline">
@@ -68,14 +88,24 @@ export default async function PupilCombinePage({
         tests={(tests ?? []) as CombineRow[]}
         limited={!isPaid}
         selectedId={Number.isFinite(selectedTestId) ? selectedTestId : null}
-        baseHref="/pupil/combine"
+        baseHref="/pupil/test-area"
       />
 
-      <CombineImportForm pupilId={session.userId} pupilLabel="you" />
+      {showsTrackmanImport(mySystem) ? (
+        <>
+          <CombineImportForm pupilId={session.userId} pupilLabel="you" />
 
-      <CombineCsvForm pupilId={session.userId} pupilLabel="you" />
+          <CombineCsvForm pupilId={session.userId} pupilLabel="you" />
+        </>
+      ) : (
+        <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
+          You test on{" "}
+          <span className="font-semibold">{launchMonitorLabel(mySystem)}</span> — add your tests
+          by hand below. The Trackman link import only applies to Trackman.
+        </p>
+      )}
 
-      <ManualCombineForm pupilId={session.userId} />
+      <ManualCombineForm pupilId={session.userId} defaultSource={defaultTestSource(mySystem)} />
 
       <section className="card space-y-3">
         <h2 className="font-display text-xl text-masters-800">Targets &amp; Goals</h2>
@@ -100,7 +130,7 @@ export default async function PupilCombinePage({
         ) : (
           <p className="text-sm text-slate-500">
             No goals set yet — your coach sets these with you after your
-            first Combine test.
+            first skills test.
           </p>
         )}
       </section>

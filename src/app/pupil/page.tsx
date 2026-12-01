@@ -169,8 +169,8 @@ export default async function PupilDashboard() {
         <Link href="/pupil/drills" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Drills
         </Link>
-        <Link href="/pupil/combine" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Combine
+        <Link href="/pupil/test-area" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+          Test Area
         </Link>
         <Link href="/pupil/performance" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Performance

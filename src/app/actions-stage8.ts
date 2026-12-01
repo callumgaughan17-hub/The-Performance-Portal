@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getScopedPupil, getSessionProfile } from "@/lib/stage2";
 import { issueReward } from "@/lib/rewards";
+import { testSource } from "@/lib/launch-monitor";
 import {
   boardForMonth,
   currentMonthKey,
@@ -79,6 +80,12 @@ export async function confirmLeaderboardWinner(fd: FormData): Promise<Stage8Resu
   if (month > currentMonthKey()) {
     return { ok: false, error: "That month hasn't happened yet — the board can only be confirmed for this month or a past month." };
   }
+  // The board being confirmed is one source's board (the tab the
+  // coach was looking at) — recompute that source only, so a
+  // Trackman score can never crown a FlightScope winner. The award
+  // stays unique on (coach, month): a month can only be confirmed
+  // once, whichever source's board it was confirmed from.
+  const source = testSource(str(fd, "source"));
   const coachId = session.userId;
   const admin = createAdminClient();
 
@@ -105,19 +112,21 @@ export async function confirmLeaderboardWinner(fd: FormData): Promise<Stage8Resu
   const pupilIds = pupils.map((p) => p.id);
   const { data: testRows } = await admin
     .from("combines")
-    .select("id, pupil_id, test_date, total_score")
+    .select("id, pupil_id, test_date, total_score, source")
     .in("pupil_id", pupilIds)
+    .eq("source", source.id)
     .order("test_date", { ascending: true });
   const tests = ((testRows ?? []) as CombineTest[]).map((c) => ({
     ...c,
     total_score: Number(c.total_score),
+    source: typeof c.source === "string" && c.source ? c.source : "trackman",
   }));
-  const board = boardForMonth(tests, pupils, month);
+  const board = boardForMonth(tests, pupils, month, { direction: source.direction });
   const winner = eligibleWinner(board);
   if (!winner) {
     return {
       ok: false,
-      error: `No Paid pupil in your group improved their Combine score in ${monthLabelOf(month)} yet — there's no winner to confirm. (Free pupils can top the board but aren't eligible for the voucher.)`,
+      error: `No Paid pupil in your group improved their ${source.label} score in ${monthLabelOf(month)} yet — there's no winner to confirm. (Free pupils can top the board but aren't eligible for the voucher.)`,
     };
   }
 
@@ -135,7 +144,7 @@ export async function confirmLeaderboardWinner(fd: FormData): Promise<Stage8Resu
   const issued = await issueReward(admin, {
     pupil: winnerProfile,
     kind: "leaderboard",
-    description: `Biggest Combine improvement in your coach's group in ${monthLabelOf(month)}: ${winner.base.total_score} → ${winner.latest.total_score} (${winner.improvement > 0 ? "+" : ""}${winner.improvement}).`,
+    description: `Biggest ${source.label} improvement in your coach's group in ${monthLabelOf(month)}: ${winner.base.total_score} → ${winner.latest.total_score} (${winner.improvement > 0 ? "+" : ""}${winner.improvement}).`,
     triggerKey,
   });
   let rewardId: number | null = issued.rewardId ?? null;
