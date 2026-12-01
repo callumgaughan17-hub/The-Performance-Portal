@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import Link from "next/link";
 import { useFormState } from "react-dom";
 import { sendMessage, type SendMessageResult } from "@/app/actions-stage4";
 import { SubmitButton } from "@/app/submit-button";
@@ -123,7 +124,7 @@ export default function MessageThread({
         <p className="rounded-xl bg-azalea-100 px-3 py-2 text-sm text-azalea-800">
           You are on the Free plan, so you can read your coach&apos;s
           messages here but not send your own. Paid (£12/month) opens
-          messaging — see <a href="/pupil/plan" className="font-semibold underline">your plan</a>.
+          messaging — see <Link href="/pupil/plan" className="font-semibold underline">your plan</Link>.
         </p>
       )}
     </div>

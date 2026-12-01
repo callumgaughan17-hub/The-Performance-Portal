@@ -163,49 +163,49 @@ export default async function PupilDashboard() {
       </section>
 
       <nav className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4" aria-label="Pupil sections">
-        <a href="/pupil/swings" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+        <Link href="/pupil/swings" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Swings
-        </a>
-        <a href="/pupil/drills" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+        </Link>
+        <Link href="/pupil/drills" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Drills
-        </a>
-        <a href="/pupil/combine" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+        </Link>
+        <Link href="/pupil/combine" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Combine
-        </a>
-        <a href="/pupil/performance" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+        </Link>
+        <Link href="/pupil/performance" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Performance
-        </a>
-        <a href="/pupil/practice" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+        </Link>
+        <Link href="/pupil/practice" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Practice
-        </a>
-        <a href="/pupil/bookings" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+        </Link>
+        <Link href="/pupil/bookings" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Bookings
-        </a>
-        <a href="/pupil/messages" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+        </Link>
+        <Link href="/pupil/messages" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Messages
           {counts.unreadMessages > 0 ? (
             <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-azalea-500 px-1.5 text-xs font-bold text-white">
               {counts.unreadMessages}
             </span>
           ) : null}
-        </a>
-        <a href="/pupil/inbox" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+        </Link>
+        <Link href="/pupil/inbox" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Inbox
           {counts.unreadNotifications > 0 ? (
             <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-azalea-500 px-1.5 text-xs font-bold text-white">
               {counts.unreadNotifications}
             </span>
           ) : null}
-        </a>
-        <a href="/pupil/rewards" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+        </Link>
+        <Link href="/pupil/rewards" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Rewards
-        </a>
-        <a href="/pupil/leaderboard" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+        </Link>
+        <Link href="/pupil/leaderboard" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Leaderboard
-        </a>
-        <a href="/pupil/profile" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+        </Link>
+        <Link href="/pupil/profile" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Profile
-        </a>
+        </Link>
       </nav>
 
       <section className="card space-y-3">
