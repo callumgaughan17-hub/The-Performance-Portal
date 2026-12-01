@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { Playfair_Display } from "next/font/google";
 import SiteHeader from "./site-header";
 import BottomNav from "./bottom-nav";
+import NavProgress from "./nav-progress";
 import { createClient } from "@/lib/supabase/server";
 import "./globals.css";
 
@@ -60,6 +62,12 @@ export default async function RootLayout({
   return (
     <html lang="en-GB">
       <body className={display.variable}>
+        {/* Tap-driven loading bar — shows on every internal link
+          tap while the next page loads (see nav-progress.tsx).
+          Suspense is required because it reads the search params. */}
+        <Suspense fallback={null}>
+          <NavProgress />
+        </Suspense>
         <div
           className={`mx-auto min-h-screen w-full max-w-md px-4 sm:max-w-lg md:max-w-3xl md:px-6 lg:max-w-5xl xl:max-w-6xl ${
             // Extra bottom room on mobile while the bottom nav is shown,
