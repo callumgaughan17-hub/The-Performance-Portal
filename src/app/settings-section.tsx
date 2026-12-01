@@ -14,15 +14,51 @@ import type { ReactNode } from "react";
     real <button> (min 44px tall, aria-expanded) so it works by
     touch and keyboard. Server-rendered children (forms etc.) are
     passed straight through, so the page stays a Server Component
-    and every form keeps working exactly as before. */
+    and every form keeps working exactly as before.
+    `tone` colours the section like the dashboard tiles and the
+    landing pills — a soft tinted panel with the title in the
+    matching dark shade. Omit it for the plain white look. */
+type Tone =
+  | "masters"
+  | "green"
+  | "amber"
+  | "sky"
+  | "violet"
+  | "emerald"
+  | "rose"
+  | "teal"
+  | "orange"
+  | "lime"
+  | "indigo"
+  | "cyan"
+  | "slate";
+
+const TONE_CLASSES: Record<Tone, { card: string; title: string; chevron: string }> = {
+  masters: { card: "", title: "text-masters-800", chevron: "text-masters-700" },
+  green: { card: "border-green-200 bg-green-50", title: "text-green-800", chevron: "text-green-700" },
+  amber: { card: "border-amber-200 bg-amber-50", title: "text-amber-800", chevron: "text-amber-700" },
+  sky: { card: "border-sky-200 bg-sky-50", title: "text-sky-800", chevron: "text-sky-700" },
+  violet: { card: "border-violet-200 bg-violet-50", title: "text-violet-800", chevron: "text-violet-700" },
+  emerald: { card: "border-emerald-200 bg-emerald-50", title: "text-emerald-800", chevron: "text-emerald-700" },
+  rose: { card: "border-rose-200 bg-rose-50", title: "text-rose-800", chevron: "text-rose-700" },
+  teal: { card: "border-teal-200 bg-teal-50", title: "text-teal-800", chevron: "text-teal-700" },
+  orange: { card: "border-orange-200 bg-orange-50", title: "text-orange-800", chevron: "text-orange-700" },
+  lime: { card: "border-lime-200 bg-lime-50", title: "text-lime-800", chevron: "text-lime-700" },
+  indigo: { card: "border-indigo-200 bg-indigo-50", title: "text-indigo-800", chevron: "text-indigo-700" },
+  cyan: { card: "border-cyan-200 bg-cyan-50", title: "text-cyan-800", chevron: "text-cyan-700" },
+  slate: { card: "border-slate-200 bg-slate-50", title: "text-slate-800", chevron: "text-slate-700" },
+};
+
 export default function SettingsSection({
   title,
   defaultOpen = false,
+  tone = "masters",
   contentClassName = "space-y-4 pt-4",
   children,
 }: {
   title: string;
   defaultOpen?: boolean;
+  tone?: Tone;
   /** Spacing inside the open panel — mirrors the section's old
       space-y value, plus matching top padding for the gap under
       the heading (e.g. "space-y-4 pt-4"). */
@@ -31,9 +67,10 @@ export default function SettingsSection({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const panelId = useId();
+  const toneClasses = TONE_CLASSES[tone];
   return (
-    <section className="card">
-      <h2 className="font-display text-[22px] leading-7 text-masters-800">
+    <section className={`card ${toneClasses.card}`}>
+      <h2 className={`font-display text-[22px] leading-7 ${toneClasses.title}`}>
         <button
           type="button"
           aria-expanded={open}
@@ -49,7 +86,7 @@ export default function SettingsSection({
           <svg
             aria-hidden
             viewBox="0 0 24 24"
-            className={`h-5 w-5 shrink-0 text-masters-700 transition-transform ${open ? "rotate-180" : ""}`}
+            className={`h-5 w-5 shrink-0 transition-transform ${toneClasses.chevron} ${open ? "rotate-180" : ""}`}
           >
             <path
               d="M6 9l6 6 6-6"

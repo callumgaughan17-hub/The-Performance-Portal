@@ -149,13 +149,13 @@ export default async function PupilDashboard() {
         <a href="/pupil/performance" className="card border-violet-200 bg-violet-100 p-3 text-center text-sm font-semibold text-violet-800">
           Performance
         </a>
-        <a href="/pupil/practice" className="card p-3 text-center text-sm font-semibold text-masters-700">
+        <a href="/pupil/practice" className="card border-emerald-200 bg-emerald-100 p-3 text-center text-sm font-semibold text-emerald-800">
           Practice
         </a>
-        <a href="/pupil/bookings" className="card p-3 text-center text-sm font-semibold text-masters-700">
+        <a href="/pupil/bookings" className="card border-rose-200 bg-rose-100 p-3 text-center text-sm font-semibold text-rose-800">
           Bookings
         </a>
-        <a href="/pupil/messages" className="card p-3 text-center text-sm font-semibold text-masters-700">
+        <a href="/pupil/messages" className="card border-teal-200 bg-teal-100 p-3 text-center text-sm font-semibold text-teal-800">
           Messages
           {counts.unreadMessages > 0 ? (
             <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-azalea-500 px-1.5 text-xs font-bold text-white">
@@ -163,7 +163,7 @@ export default async function PupilDashboard() {
             </span>
           ) : null}
         </a>
-        <a href="/pupil/inbox" className="card p-3 text-center text-sm font-semibold text-masters-700">
+        <a href="/pupil/inbox" className="card border-orange-200 bg-orange-100 p-3 text-center text-sm font-semibold text-orange-800">
           Inbox
           {counts.unreadNotifications > 0 ? (
             <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-azalea-500 px-1.5 text-xs font-bold text-white">
@@ -171,13 +171,13 @@ export default async function PupilDashboard() {
             </span>
           ) : null}
         </a>
-        <a href="/pupil/rewards" className="card p-3 text-center text-sm font-semibold text-masters-700">
+        <a href="/pupil/rewards" className="card border-lime-200 bg-lime-100 p-3 text-center text-sm font-semibold text-lime-800">
           Rewards
         </a>
-        <a href="/pupil/leaderboard" className="card p-3 text-center text-sm font-semibold text-masters-700">
+        <a href="/pupil/leaderboard" className="card border-indigo-200 bg-indigo-100 p-3 text-center text-sm font-semibold text-indigo-800">
           Leaderboard
         </a>
-        <a href="/pupil/profile" className="card p-3 text-center text-sm font-semibold text-masters-700">
+        <a href="/pupil/profile" className="card border-cyan-200 bg-cyan-100 p-3 text-center text-sm font-semibold text-cyan-800">
           Profile
         </a>
       </nav>
