@@ -1,12 +1,28 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 import { saveAnnotation } from "@/app/actions-stage5";
+import {
+  deleteVoiceover,
+  getVoiceoverUploadUrl,
+  saveVoiceover,
+} from "@/app/actions-voiceover";
 import {
   ANNOTATION_COLORS,
   parseAnnotation,
   type Stroke,
 } from "@/lib/annotation";
+import {
+  formatVoiceoverTime,
+  isHoldSegment,
+  parseVoiceover,
+  pickRecorderMime,
+  segmentAt,
+  videoTimeAt,
+  VOICEOVER_LIMITS,
+  type VoiceoverData,
+} from "@/lib/voiceover";
 
 export type CompareSwingOption = {
   id: number;
@@ -31,12 +47,24 @@ const SPEEDS = [1, 0.5, 0.25] as const;
  * clear, and save. The drawing is stored as overlay data (strokes +
  * the video time it was drawn at) — the video file is never
  * re-encoded — and the pupil sees it on their own Swings page.
+ *
+ * And a synced voice-over: the coach records their voice while the
+ * swing plays (pausing to talk over a frozen frame, or talking past
+ * the end while the video holds its last frame), and the pupil
+ * hears it in sync. The audio file lives in the "swing-videos"
+ * bucket; the audio-time -> video-time map is stored as JSON on the
+ * swing row (see src/lib/voiceover.ts). Voice-over playback is
+ * coach feedback, so it is available to every pupil on every tier
+ * — it sits above the Video tools toggle, outside the Free locked
+ * area. Recording is coach-only.
  */
 export function SwingPlayer({
   swingId,
   title,
   videoUrl,
   annotationJson,
+  voiceoverJson,
+  voiceoverUrl,
   isCoach,
   compareSwings,
   videoToolsLocked = false,
@@ -45,6 +73,10 @@ export function SwingPlayer({
   title: string;
   videoUrl: string | null;
   annotationJson: string;
+  /** Voice-over map JSON ("{}" until one is saved). */
+  voiceoverJson: string;
+  /** Signed audio URL for the saved voice-over, or null. */
+  voiceoverUrl: string | null;
   isCoach: boolean;
   compareSwings: CompareSwingOption[];
   /** Stage 9 — the pupil is on Free: the Video tools section is
@@ -60,6 +92,52 @@ export function SwingPlayer({
   // True once the Infinity/NaN duration workaround below has run
   // for the current video — reset when the video changes.
   const durationFixedRef = useRef(false);
+
+  // --- Voice-over (recording + synced playback) -----------------
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioSrcRef = useRef<string | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  // Recording clock: wall-clock seconds since record start. The
+  // AUDIO keeps recording while the video is paused — that is the
+  // point (talking over a frozen frame) — so audio time is wall
+  // clock, never video time.
+  const recStartRef = useRef<number | null>(null);
+  const recSegmentsRef = useRef<Array<{ a0: number; a1: number; v0: number; v1: number }>>([]);
+  const recSegOpenRef = useRef<{ a0: number; v0: number; playing: boolean } | null>(null);
+  const recActiveRef = useRef(false);
+  const recRateRef = useRef<number>(1);
+  const recTimerRef = useRef<number | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const rafRef = useRef<number | null>(null);
+  // Last video time seen on timeupdate — the seek handler needs the
+  // position BEFORE the seek, and by 'seeked' currentTime is
+  // already the new one.
+  const lastVideoTimeRef = useRef(0);
+
+  type VoiceoverTake = { data: VoiceoverData; blobUrl: string; saved: boolean };
+  const [savedVo, setSavedVo] = useState<VoiceoverData | null>(() => parseVoiceover(voiceoverJson));
+  const [take, setTake] = useState<VoiceoverTake | null>(null);
+  const [voPlaying, setVoPlaying] = useState(false);
+  const [voTime, setVoTime] = useState(0);
+  const [voMsg, setVoMsg] = useState("");
+  const [playMsg, setPlayMsg] = useState("");
+  const [voSaving, setVoSaving] = useState(false);
+  const [deleteArmed, setDeleteArmed] = useState(false);
+  const [recState, setRecState] = useState<"idle" | "recording" | "uploading" | "take">("idle");
+  const [recError, setRecError] = useState("");
+  const [recElapsed, setRecElapsed] = useState(0);
+  const [micLevel, setMicLevel] = useState(0);
+
+  // The take (unsaved or just saved, played from its blob URL)
+  // wins over the saved voice-over; otherwise the saved one plays
+  // from its signed URL. The blob URL stays valid for the life of
+  // the page, so a just-saved take keeps playing from it until the
+  // next load, when the signed URL takes over.
+  const displayVoData = take?.data ?? savedVo;
+  const displayVoUrl = take ? take.blobUrl : savedVo ? voiceoverUrl : null;
 
   const [toolsOpen, setToolsOpen] = useState(false);
   const [drawMode, setDrawMode] = useState(false);
@@ -87,6 +165,53 @@ export function SwingPlayer({
     setScrub(0);
     durationFixedRef.current = false;
   }, [videoUrl]);
+
+  // A fresh voice-over when the card changes (e.g. after a save
+  // revalidates the page with new props).
+  useEffect(() => {
+    setSavedVo(parseVoiceover(voiceoverJson));
+  }, [swingId, voiceoverJson]);
+
+  // Keep the hidden audio element on the voice-over being shown
+  // (take blob URL, else the saved take's signed URL). Switching
+  // source resets playback to the start.
+  useEffect(() => {
+    const a = audioRef.current;
+    if (!a) return;
+    if (!displayVoUrl) {
+      if (audioSrcRef.current) {
+        a.removeAttribute("src");
+        a.load();
+        audioSrcRef.current = null;
+        setVoPlaying(false);
+        setVoTime(0);
+      }
+      return;
+    }
+    if (audioSrcRef.current !== displayVoUrl) {
+      a.src = displayVoUrl;
+      a.load();
+      audioSrcRef.current = displayVoUrl;
+      setVoPlaying(false);
+      setVoTime(0);
+    }
+  }, [displayVoUrl]);
+
+  // Never leave the mic on: if the player unmounts mid-take, stop
+  // the recorder, the meter and the stream.
+  useEffect(() => {
+    return () => {
+      if (recTimerRef.current != null) window.clearInterval(recTimerRef.current);
+      if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
+      try {
+        recorderRef.current?.stop();
+      } catch {
+        /* already stopped */
+      }
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      void audioCtxRef.current?.close().catch(() => undefined);
+    };
+  }, []);
 
   // Duration handling. Phone-recorded / in-browser-compressed MP4s
   // often report duration as Infinity (or NaN) at metadata time —
@@ -241,6 +366,406 @@ export function SwingPlayer({
     setScrub(savedTime);
   }
 
+  /* ---------------------------------------------------------------- */
+  /* Voice-over — synced playback                                      */
+  /* ---------------------------------------------------------------- */
+
+  async function playVoiceover() {
+    const a = audioRef.current;
+    const data = displayVoData;
+    if (!a || !data) return;
+    const v = videoRef.current;
+    if (v) {
+      v.playbackRate = data.rate;
+      const target = videoTimeAt(data.segments, a.currentTime);
+      if (Math.abs(v.currentTime - target) > 0.25) v.currentTime = target;
+      // Start the video inside this tap (a user gesture) so iOS
+      // allows it — the timeupdate sync below only keeps it there.
+      const seg = segmentAt(data.segments, a.currentTime);
+      if (seg && !isHoldSegment(seg)) {
+        try {
+          await v.play();
+        } catch {
+          /* iOS may still refuse — the sync loop seeks the right
+             frame anyway, so the pupil sees the right picture. */
+        }
+      }
+    }
+    try {
+      await a.play();
+      setVoPlaying(true);
+      setPlayMsg("");
+    } catch {
+      setPlayMsg("That voice-over would not play. Try again.");
+    }
+  }
+
+  function pauseVoiceover() {
+    audioRef.current?.pause();
+    videoRef.current?.pause();
+    setVoPlaying(false);
+  }
+
+  /** Audio timeupdate (~4×/s): keep the video on the frame the
+   * voice-over is talking about. Holds pause the video; playing
+   * stretches resume it at the recorded rate. */
+  function onAudioTimeUpdate() {
+    const a = audioRef.current;
+    const data = displayVoData;
+    if (!a || !data) return;
+    const t = a.currentTime;
+    setVoTime(t);
+    const v = videoRef.current;
+    if (!v) return; // Video tidied up: the audio plays standalone.
+    const target = videoTimeAt(data.segments, t);
+    if (Math.abs(v.currentTime - target) > 0.25) v.currentTime = target;
+    const seg = segmentAt(data.segments, t);
+    if (seg && isHoldSegment(seg)) {
+      if (!v.paused) v.pause();
+    } else {
+      v.playbackRate = data.rate;
+      if (v.paused) void v.play().catch(() => undefined);
+    }
+  }
+
+  function onAudioEnded() {
+    const a = audioRef.current;
+    const data = displayVoData;
+    if (a) a.currentTime = 0;
+    const v = videoRef.current;
+    if (v && data) {
+      v.pause();
+      v.currentTime = data.segments[0]?.v0 ?? 0;
+    }
+    setVoPlaying(false);
+    setVoTime(0);
+  }
+
+  function onVoiceoverSeek(value: number) {
+    const a = audioRef.current;
+    const data = displayVoData;
+    if (!a || !data) return;
+    const t = Math.min(Math.max(0, value), data.duration);
+    a.currentTime = t;
+    setVoTime(t);
+    const v = videoRef.current;
+    if (v) v.currentTime = videoTimeAt(data.segments, t);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Voice-over — recording (coach only)                               */
+  /* ---------------------------------------------------------------- */
+
+  /** Audio clock: wall-clock seconds since record start. */
+  function recNow(): number {
+    return recStartRef.current == null ? 0 : (performance.now() - recStartRef.current) / 1000;
+  }
+
+  function recCloseSegment(now: number, videoTime: number) {
+    const open = recSegOpenRef.current;
+    if (!open) return;
+    // Slivers (an event landing a blink after the last one) carry
+    // no information — drop them so the map stays clean.
+    if (now > open.a0 + 0.02) {
+      recSegmentsRef.current.push({ a0: open.a0, a1: now, v0: open.v0, v1: videoTime });
+    }
+    recSegOpenRef.current = null;
+  }
+
+  function recOpenSegment(now: number, videoTime: number, playing: boolean) {
+    recSegOpenRef.current = { a0: now, v0: videoTime, playing };
+  }
+
+  /** Video play/pause/ended while recording: close the stretch
+   * that just ended and open a new one. A pause opens a hold
+   * (v0 == v1 once it closes) — the coach talking over a frozen
+   * frame. Duplicate events are ignored via the playing flag. */
+  function recVideoEvent(playing: boolean) {
+    if (!recActiveRef.current) return;
+    const v = videoRef.current;
+    if (!v) return;
+    const open = recSegOpenRef.current;
+    if (open && open.playing === playing) return;
+    recCloseSegment(recNow(), v.currentTime);
+    recOpenSegment(recNow(), v.currentTime, playing);
+  }
+
+  /** Video seek while recording: the stretch before the seek ends
+   * at the pre-seek position (tracked on timeupdate), the next one
+   * starts at the new position. */
+  function recVideoSeek() {
+    if (!recActiveRef.current) return;
+    const v = videoRef.current;
+    if (!v) return;
+    const open = recSegOpenRef.current;
+    if (!open) return;
+    const now = recNow();
+    recCloseSegment(now, lastVideoTimeRef.current);
+    recOpenSegment(now, v.currentTime, open.playing);
+  }
+
+  function stopRecordingTracks() {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    void audioCtxRef.current?.close().catch(() => undefined);
+    audioCtxRef.current = null;
+    analyserRef.current = null;
+  }
+
+  async function startRecording() {
+    if (recState === "recording" || recState === "uploading" || !videoUrl) return;
+    setRecError("");
+    setVoMsg("");
+    if (voPlaying) pauseVoiceover();
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setRecError("This browser cannot record audio. Try Safari or Chrome on your phone.");
+      return;
+    }
+    // A previous unsaved take is replaced by the new one.
+    if (take) {
+      URL.revokeObjectURL(take.blobUrl);
+      setTake(null);
+    }
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "NotAllowedError") {
+        setRecError(
+          "Microphone access was blocked — allow the microphone for this site in your browser settings, then try again.",
+        );
+      } else if (err instanceof DOMException && err.name === "NotFoundError") {
+        setRecError("No microphone was found on this device.");
+      } else {
+        setRecError("Could not start the microphone. Check it is available and try again.");
+      }
+      return;
+    }
+    const mime = pickRecorderMime();
+    let recorder: MediaRecorder;
+    try {
+      recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    } catch {
+      stream.getTracks().forEach((t) => t.stop());
+      setRecError("This browser cannot record audio. Try Safari or Chrome on your phone.");
+      return;
+    }
+    // Video starts from where it is — or from the start if it
+    // already ended — at the speed the coach picked (locked for
+    // the take). The play() is inside this tap, a user gesture.
+    const v = videoRef.current;
+    const recRate = rate;
+    if (v) {
+      const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : duration;
+      if (dur > 0 && v.currentTime >= dur - 0.1) v.currentTime = 0;
+      v.playbackRate = recRate;
+      void v.play().catch(() => undefined);
+    }
+    chunksRef.current = [];
+    recorder.ondataavailable = (e) => {
+      if (e.data.size > 0) chunksRef.current.push(e.data);
+    };
+    recorder.onstop = () => {
+      void finishTake(recorder);
+    };
+    recorderRef.current = recorder;
+    streamRef.current = stream;
+    recSegmentsRef.current = [];
+    recSegOpenRef.current = null;
+    recStartRef.current = performance.now();
+    recActiveRef.current = true;
+    recRateRef.current = recRate;
+    recOpenSegment(0, v ? v.currentTime : 0, v ? !v.paused : false);
+    // Mic level meter (cosmetic — recording works without it).
+    try {
+      const Ctx =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (Ctx) {
+        const ctx = new Ctx();
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        src.connect(analyser);
+        audioCtxRef.current = ctx;
+        analyserRef.current = analyser;
+        let lastMeter = 0;
+        const tick = () => {
+          const an = analyserRef.current;
+          if (!an) return;
+          const buf = new Uint8Array(an.fftSize);
+          an.getByteTimeDomainData(buf);
+          let sum = 0;
+          for (let i = 0; i < buf.length; i++) {
+            const d = (buf[i] - 128) / 128;
+            sum += d * d;
+          }
+          const rms = Math.min(1, Math.sqrt(sum / buf.length) * 3);
+          const nowMs = performance.now();
+          if (nowMs - lastMeter > 100) {
+            lastMeter = nowMs;
+            setMicLevel(rms);
+          }
+          rafRef.current = requestAnimationFrame(tick);
+        };
+        rafRef.current = requestAnimationFrame(tick);
+      }
+    } catch {
+      /* meter failed — the take still records */
+    }
+    recorder.start(250);
+    setRecState("recording");
+    setRecElapsed(0);
+    setMicLevel(0);
+    recTimerRef.current = window.setInterval(() => {
+      const el = recNow();
+      setRecElapsed(el);
+      if (el >= VOICEOVER_LIMITS.maxSeconds) void stopRecording();
+    }, 250);
+  }
+
+  async function stopRecording() {
+    const recorder = recorderRef.current;
+    if (!recorder || recorder.state === "inactive") return;
+    if (recTimerRef.current != null) {
+      window.clearInterval(recTimerRef.current);
+      recTimerRef.current = null;
+    }
+    if (rafRef.current != null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    recActiveRef.current = false;
+    setRecElapsed(recNow());
+    try {
+      recorder.stop(); // onstop builds the take (finishTake)
+    } catch {
+      /* already stopped */
+    }
+    // Backstop: if onstop never fires, the mic still gets released
+    // after 3 s. finishTake releases it sooner, once the blob is
+    // built — stopping tracks twice is harmless.
+    window.setTimeout(() => stopRecordingTracks(), 3000);
+  }
+
+  /** MediaRecorder stopped: build the take, upload the audio, and
+   * hold it for preview (save / discard). The audio path is only
+   * stored on the swing row when the coach taps Save. */
+  async function finishTake(recorder: MediaRecorder) {
+    const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+    const elapsed = recNow();
+    const v = videoRef.current;
+    recCloseSegment(elapsed, v ? v.currentTime : 0);
+    stopRecordingTracks();
+    let segments = recSegmentsRef.current.filter((s) => s.a1 - s.a0 >= 0.05);
+    if (!segments.length) {
+      // No video events arrived (e.g. the video never played) —
+      // the whole take is one hold on the frame it started on.
+      const held = v ? v.currentTime : 0;
+      segments = [{ a0: 0, a1: elapsed, v0: held, v1: held }];
+    }
+    // Normalise: the map covers the take from 0 to its length.
+    segments[0] = { ...segments[0], a0: 0 };
+    const lastSeg = segments[segments.length - 1];
+    segments[segments.length - 1] = { ...lastSeg, a1: elapsed };
+    const data: VoiceoverData = {
+      audioPath: "",
+      mime: blob.type || "audio/webm",
+      duration: Math.round(elapsed * 10) / 10,
+      rate: recRateRef.current,
+      segments,
+    };
+    setRecState("uploading");
+    try {
+      const { token, path } = await getVoiceoverUploadUrl({
+        swingId,
+        mime: data.mime,
+        sizeBytes: blob.size,
+      });
+      const supabase = createClient();
+      const { error: uploadError } = await supabase.storage
+        .from("swing-videos")
+        .uploadToSignedUrl(path, token, blob, {
+          contentType: data.mime,
+          upsert: false,
+        });
+      if (uploadError) throw new Error(uploadError.message);
+      data.audioPath = path;
+      const blobUrl = URL.createObjectURL(blob);
+      setTake((prev) => {
+        if (prev) URL.revokeObjectURL(prev.blobUrl);
+        return { data, blobUrl, saved: false };
+      });
+      setRecState("take");
+    } catch (err) {
+      setRecError(
+        err instanceof Error ? err.message : "That take did not upload. Try recording again.",
+      );
+      setRecState("idle");
+    }
+  }
+
+  async function onSaveTake() {
+    if (!take || take.saved) return;
+    setVoSaving(true);
+    setVoMsg("");
+    try {
+      const res = await saveVoiceover(swingId, JSON.stringify(take.data));
+      if (res.ok) {
+        setSavedVo(take.data);
+        setTake({ ...take, saved: true });
+        setRecState("idle");
+        setVoMsg("Voice-over saved — your pupil can hear it on this swing.");
+      } else {
+        setVoMsg(res.error ?? "Could not save the voice-over.");
+      }
+    } catch (err) {
+      setVoMsg(err instanceof Error ? err.message : "Could not save the voice-over.");
+    } finally {
+      setVoSaving(false);
+    }
+  }
+
+  function onDiscardTake() {
+    if (!take || take.saved) return;
+    URL.revokeObjectURL(take.blobUrl);
+    setTake(null);
+    setRecState("idle");
+    setVoPlaying(false);
+    setVoTime(0);
+  }
+
+  async function onDeleteVoiceover() {
+    if (!deleteArmed) {
+      setDeleteArmed(true);
+      return;
+    }
+    setDeleteArmed(false);
+    setVoSaving(true);
+    setVoMsg("");
+    try {
+      const res = await deleteVoiceover(swingId);
+      if (res.ok) {
+        if (take) URL.revokeObjectURL(take.blobUrl);
+        setTake(null);
+        setSavedVo(null);
+        setVoPlaying(false);
+        setVoTime(0);
+        setVoMsg("Voice-over removed.");
+      } else {
+        setVoMsg(res.error ?? "Could not remove the voice-over.");
+      }
+    } catch (err) {
+      setVoMsg(err instanceof Error ? err.message : "Could not remove the voice-over.");
+    } finally {
+      setVoSaving(false);
+    }
+  }
+
   function playBoth() {
     void videoRef.current?.play();
     void compareRef.current?.play();
@@ -270,13 +795,20 @@ export function SwingPlayer({
             <video
               ref={videoRef}
               src={videoUrl}
-              controls={!drawMode}
+              controls={!drawMode && !voPlaying}
               playsInline
               preload="metadata"
               aria-label={`Swing video: ${title}`}
               onLoadedMetadata={onVideoMetadata}
               onDurationChange={onDurationChange}
-              onTimeUpdate={(e) => setScrub(e.currentTarget.currentTime)}
+              onTimeUpdate={(e) => {
+                setScrub(e.currentTarget.currentTime);
+                lastVideoTimeRef.current = e.currentTarget.currentTime;
+              }}
+              onPlay={() => recVideoEvent(true)}
+              onPause={() => recVideoEvent(false)}
+              onSeeked={recVideoSeek}
+              onEnded={() => recVideoEvent(false)}
               className="aspect-video w-full bg-black object-contain"
             />
           ) : (
@@ -305,6 +837,17 @@ export function SwingPlayer({
               ✎ Coach&apos;s drawing on this swing — open Video tools to see it
             </span>
           ) : null}
+          {/* Hidden audio element for the voice-over. The source is
+              set from displayVoUrl (take blob URL, else the saved
+              take's signed URL) by the effect above. */}
+          <audio
+            ref={audioRef}
+            preload="metadata"
+            aria-label={`Coach's voice-over for ${title}`}
+            onTimeUpdate={onAudioTimeUpdate}
+            onEnded={onAudioEnded}
+            className="hidden"
+          />
         </div>
 
         {compareSwing ? (
@@ -333,6 +876,54 @@ export function SwingPlayer({
       </div>
 
       <div className="border-t border-slate-200 px-4 py-2.5">
+        {/* Coach's voice-over — coach feedback, so it sits above
+            the Video tools toggle and outside the Free locked area:
+            every pupil hears it, on any tier. */}
+        {displayVoData && displayVoUrl ? (
+          <div className="mb-2.5 rounded-xl bg-masters-50 px-3 py-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={voPlaying}
+                onClick={() => void (voPlaying ? pauseVoiceover() : playVoiceover())}
+                className="shrink-0 rounded-full bg-masters-700 px-3 py-1 text-sm font-semibold text-white"
+              >
+                {voPlaying ? "⏸ Pause voice-over" : "▶ Voice-over"}
+              </button>
+              <input
+                type="range"
+                aria-label="Scrub through the voice-over"
+                min={0}
+                max={displayVoData.duration}
+                step={0.1}
+                value={Math.min(voTime, displayVoData.duration)}
+                onChange={(e) => onVoiceoverSeek(Number(e.target.value))}
+                className="min-w-24 flex-1 accent-emerald-700"
+              />
+              <span className="shrink-0 text-xs text-slate-500">
+                {formatVoiceoverTime(voTime)} / {formatVoiceoverTime(displayVoData.duration)}
+              </span>
+              {take && !take.saved ? (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+                  New take — not saved yet
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-1 text-xs leading-5 text-slate-500">
+              Your coach talks you through the swing as it plays — the
+              video holds on a frame while they explain it.
+            </p>
+            {playMsg ? (
+              <p className="mt-1 text-xs font-medium text-red-700">{playMsg}</p>
+            ) : null}
+          </div>
+        ) : savedVo && !take ? (
+          <p className="mb-2.5 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            A voice-over was saved on this swing but its audio could not
+            be loaded. Try reloading the page.
+          </p>
+        ) : null}
+
         {videoToolsLocked ? (
           <p className="rounded-xl bg-azalea-100 px-3 py-2 text-sm text-azalea-800">
             Video tools — drawing, slow-motion scrub and side-by-side
@@ -363,8 +954,9 @@ export function SwingPlayer({
                         key={r}
                         type="button"
                         aria-pressed={rate === r}
+                        disabled={voPlaying || recState === "recording"}
                         onClick={() => setRate(r)}
-                        className={`rounded-full px-3 py-1 text-sm font-bold ${
+                        className={`rounded-full px-3 py-1 text-sm font-bold disabled:opacity-50 ${
                           rate === r
                             ? "bg-sky-600 text-white"
                             : "border border-slate-300 text-slate-800"
@@ -386,7 +978,7 @@ export function SwingPlayer({
                     max={duration || 0}
                     step={0.01}
                     value={Math.min(scrub, duration || 0)}
-                    disabled={duration <= 0}
+                    disabled={duration <= 0 || voPlaying}
                     onChange={(e) => {
                       const v = Number(e.target.value);
                       setScrub(v);
@@ -484,6 +1076,132 @@ export function SwingPlayer({
               {saveMsg ? (
                 <p className="mt-1 text-sm font-medium text-emerald-700">{saveMsg}</p>
               ) : null}
+            </div>
+
+            <div>
+              <p className="text-xs font-bold tracking-wide text-slate-500">VOICE-OVER</p>
+              {isCoach ? (
+                videoUrl ? (
+                  <>
+                    {recState === "idle" && !take ? (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void startRecording()}
+                          className="rounded-full bg-masters-700 px-3 py-1 text-sm font-semibold text-white"
+                        >
+                          🎙 Record voice-over
+                        </button>
+                        <span className="text-xs text-slate-500">
+                          Talk over the swing as it plays — up to 2
+                          minutes. Pause the video to talk over a frozen
+                          frame; keep talking past the end and it holds
+                          the last frame.
+                        </span>
+                      </div>
+                    ) : null}
+                    {recState === "recording" ? (
+                      <div className="mt-1.5 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-sm font-bold text-red-700">
+                            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
+                            Recording {formatVoiceoverTime(recElapsed)} / 2:00
+                          </span>
+                          <div
+                            className="h-2 w-32 overflow-hidden rounded bg-slate-200"
+                            aria-label="Microphone level"
+                          >
+                            <div
+                              className="h-full rounded bg-emerald-500"
+                              style={{ width: `${Math.round(micLevel * 100)}%` }}
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void stopRecording()}
+                            className="rounded-full bg-red-600 px-3 py-1 text-sm font-semibold text-white"
+                          >
+                            ■ Stop
+                          </button>
+                        </div>
+                        <p className="text-xs text-slate-500">
+                          The video is playing at the speed you picked.
+                          Pause it any time to talk over a frozen frame,
+                          then play on. It stops by itself at 2 minutes.
+                        </p>
+                      </div>
+                    ) : null}
+                    {recState === "uploading" ? (
+                      <p className="mt-1.5 text-sm text-slate-500">Uploading your take…</p>
+                    ) : null}
+                    {recState === "take" && take && !take.saved ? (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <p className="text-sm text-slate-700">
+                          Take recorded ({formatVoiceoverTime(take.data.duration)}) —
+                          listen above, then save it or record again.
+                        </p>
+                        <button
+                          type="button"
+                          disabled={voSaving}
+                          onClick={() => void onSaveTake()}
+                          className="rounded-full bg-masters-700 px-3 py-1 text-sm font-semibold text-white disabled:opacity-50"
+                        >
+                          {voSaving ? "Saving…" : "Save voice-over"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void startRecording()}
+                          className="rounded-full border border-slate-300 px-3 py-1 text-sm font-medium text-slate-800"
+                        >
+                          Record again
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onDiscardTake}
+                          className="rounded-full border border-slate-300 px-3 py-1 text-sm font-medium text-slate-800"
+                        >
+                          Discard
+                        </button>
+                      </div>
+                    ) : null}
+                    {take?.saved ? (
+                      <p className="mt-1.5 text-sm font-medium text-emerald-700">
+                        Voice-over saved — your pupil can hear it on this swing.
+                      </p>
+                    ) : null}
+                    {savedVo && !take ? (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={voSaving}
+                          onClick={() => void onDeleteVoiceover()}
+                          className="rounded-full border border-slate-300 px-3 py-1 text-sm font-medium text-slate-800 disabled:opacity-50"
+                        >
+                          {deleteArmed ? "Tap again to remove it" : "Remove voice-over"}
+                        </button>
+                      </div>
+                    ) : null}
+                    {recError ? (
+                      <p className="mt-1.5 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
+                        {recError}
+                      </p>
+                    ) : null}
+                    {voMsg && !take?.saved ? (
+                      <p className="mt-1.5 text-sm font-medium text-emerald-700">{voMsg}</p>
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="mt-1 text-sm text-slate-500">
+                    Voice-overs work on uploaded swing videos — this swing has no video file.
+                  </p>
+                )
+              ) : (
+                <p className="mt-1 text-sm text-slate-600">
+                  {displayVoData
+                    ? "Your coach has talked you through this swing — press play on the voice-over above."
+                    : "No voice-over on this swing yet. When your coach records one, it appears above."}
+                </p>
+              )}
             </div>
 
             <div>

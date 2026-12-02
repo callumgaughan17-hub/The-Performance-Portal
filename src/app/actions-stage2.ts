@@ -254,13 +254,15 @@ export async function recordSwing(fd: FormData) {
   }
 
   // The new swing becomes the protected "latest" one; older swings
-  // lose protection unless they have feedback or annotations.
+  // lose protection unless they have feedback, annotations or a
+  // voice-over (all three keep a swing safe from the tidy-up).
   await admin
     .from("swings")
     .update({ is_protected: false })
     .eq("pupil_id", pupil.id)
     .eq("feedback", "")
-    .eq("annotation_json", "{}");
+    .eq("annotation_json", "{}")
+    .eq("voiceover_json", "{}");
   const { error } = await admin.from("swings").insert({
     pupil_id: pupil.id,
     coach_id: pupil.coach_id,

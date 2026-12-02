@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getSwingVideoUrl } from "@/lib/stage2";
 import { checkinsUsedSinceLesson, videoToolsLocked } from "@/lib/tiers";
+import { parseVoiceover } from "@/lib/voiceover";
 import { SwingCard, type SwingRow } from "@/app/swing-card";
 import type { CompareSwingOption } from "@/app/swing-player";
 import UploadForm from "@/app/pupil/swings/upload-form";
@@ -26,6 +27,15 @@ export default async function PupilSwingsPage() {
   const videoUrls = new Map<string, string | null>();
   for (const s of rows) {
     videoUrls.set(String(s.id), await getSwingVideoUrl(s.video_removed ? null : s.video_path));
+  }
+  // Signed audio URL for each saved voice-over (same private
+  // bucket, same 1-hour signed URL as the video).
+  const voiceoverUrls = new Map<string, string | null>();
+  for (const s of rows) {
+    voiceoverUrls.set(
+      String(s.id),
+      await getSwingVideoUrl(parseVoiceover(s.voiceover_json ?? "{}")?.audioPath ?? null),
+    );
   }
   // Side-by-side options: the pupil's other swings that still have
   // a video file.
@@ -101,6 +111,7 @@ export default async function PupilSwingsPage() {
             swing={s}
             pupilName={name}
             videoUrl={videoUrls.get(String(s.id)) ?? null}
+            voiceoverUrl={voiceoverUrls.get(String(s.id)) ?? null}
             isCoach={false}
             compareSwings={compareOptions.get(s.id) ?? []}
             videoToolsLocked={videoToolsLocked(session.profile)}

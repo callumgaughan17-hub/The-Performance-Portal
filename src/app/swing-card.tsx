@@ -6,6 +6,7 @@ import { SavedNote } from "@/app/saved-note";
 import { SubmitButton } from "@/app/submit-button";
 import { formatBytes } from "@/lib/video";
 import { parseAnnotation } from "@/lib/annotation";
+import { parseVoiceover } from "@/lib/voiceover";
 import { SwingPlayer, type CompareSwingOption } from "@/app/swing-player";
 
 export type SwingRow = {
@@ -25,6 +26,10 @@ export type SwingRow = {
   video_removed: boolean;
   /** JSON overlay data: { strokes: [...], time: seconds | null } — "{}" until annotated (Stage 5). */
   annotation_json: string;
+  /** Synced voice-over map JSON (see src/lib/voiceover.ts) — "{}"
+   * until one is saved. Optional: the column lands with
+   * schema-voiceover.sql; rows read before that simply lack it. */
+  voiceover_json?: string;
   /** True when the video is protected from the 6-month tidy-up. */
   is_protected: boolean;
   created_at: string;
@@ -40,6 +45,7 @@ export function SwingCard({
   swing,
   pupilName,
   videoUrl,
+  voiceoverUrl,
   isCoach,
   compareSwings,
   videoToolsLocked = false,
@@ -47,6 +53,8 @@ export function SwingCard({
   swing: SwingRow;
   pupilName: string;
   videoUrl: string | null;
+  /** Signed audio URL for the saved voice-over, or null. */
+  voiceoverUrl: string | null;
   isCoach: boolean;
   /** Other swings from the same pupil that can be compared with. */
   compareSwings: CompareSwingOption[];
@@ -56,6 +64,7 @@ export function SwingCard({
   videoToolsLocked?: boolean;
 }) {
   const annotated = parseAnnotation(swing.annotation_json).strokes.length > 0;
+  const hasVoiceover = parseVoiceover(swing.voiceover_json ?? "{}") != null;
   // Stage 11 — giveFeedback returns { ok, error } (see
   // src/app/actions-stage2.ts), so a failure shows inline instead of
   // crashing the page, and a success shows a persistent SavedNote.
@@ -79,6 +88,11 @@ export function SwingCard({
                 ✎ Annotated
               </span>
             ) : null}
+            {hasVoiceover ? (
+              <span className="ml-2 rounded-full bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-800">
+                🎙 Voice-over
+              </span>
+            ) : null}
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {swing.video_seconds != null ? `${Math.round(swing.video_seconds)}s · ` : ""}
@@ -97,12 +111,14 @@ export function SwingCard({
         )}
       </div>
 
-      {videoUrl && !swing.video_removed ? (
+      {(videoUrl && !swing.video_removed) || hasVoiceover ? (
         <SwingPlayer
           swingId={swing.id}
           title={swing.title}
           videoUrl={videoUrl}
           annotationJson={swing.annotation_json ?? "{}"}
+          voiceoverJson={swing.voiceover_json ?? "{}"}
+          voiceoverUrl={voiceoverUrl}
           isCoach={isCoach}
           compareSwings={compareSwings}
           videoToolsLocked={videoToolsLocked}

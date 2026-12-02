@@ -1,0 +1,24 @@
+-- Voice-over on swing videos (2026-12-02).
+--
+-- One synced voice-over per swing, stored the same way as the Stage 5
+-- drawing: a JSON blob on the swings row. The audio file itself lives
+-- in the "swing-videos" bucket (path voiceovers/<swingId>/...), and
+-- the page generates a fresh signed URL for it at render time, exactly
+-- like the video.
+--
+-- voiceover_json shape (all times in seconds):
+--   {
+--     "audioPath": "voiceovers/123/1733....webm",
+--     "mime": "audio/webm",
+--     "duration": 30.4,          -- audio length
+--     "rate": 1,                 -- video playback speed while recording
+--     "segments": [              -- audio-time -> video-time map
+--       { "a0": 0, "a1": 14, "v0": 0, "v1": 14 },   -- video playing
+--       { "a0": 14, "a1": 24, "v0": 14, "v1": 14 }  -- video held (paused / ended)
+--     ]
+--   }
+-- "{}" until a voice-over is saved. A swing with a voice-over is
+-- protected from the 6-month tidy-up (same as an annotated swing) —
+-- the save action sets is_protected = true.
+alter table public.swings
+  add column if not exists voiceover_json text not null default '{}';
