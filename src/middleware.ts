@@ -47,7 +47,10 @@ export async function middleware(request: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
     if (user) {
-      await supabase.auth.signOut();
+      // Local scope only: clear this browser's session without
+      // signing the user out on their other devices (the default
+      // global scope would revoke every session they have).
+      await supabase.auth.signOut({ scope: "local" });
       return supabaseResponse;
     }
   }
