@@ -39,7 +39,7 @@ export default function PrivacyPage() {
         </h2>
         <p className="text-sm leading-6 text-slate-600">
           The data controller is {CONTROLLER}. We run The Performance Portal,
-          the coach and pupil hub for swing video, drills, Trackman Combine
+          the Coach &amp; Client Hub for swing video, drills, Trackman Combine
           and goals. For anything about privacy, contact us at{" "}
           <a
             href={`mailto:${PRIVACY_CONTACT}`}

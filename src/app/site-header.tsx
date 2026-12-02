@@ -25,7 +25,7 @@ export default function SiteHeader() {
           <p className="font-display text-xl font-bold leading-tight text-masters-800">
             The <em className="text-gold">Performance</em> Portal
           </p>
-          <p className="text-xs text-slate-600">Coach &amp; pupil hub</p>
+          <p className="text-xs text-slate-600">Coach &amp; Client Hub</p>
         </div>
       )}
     </header>

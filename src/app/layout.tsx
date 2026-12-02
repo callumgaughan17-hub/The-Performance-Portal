@@ -24,7 +24,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "The Performance Portal — TPP",
   description:
-    "Coach and pupil hub: swing video, drills, Trackman Combine, Targets & Goals, booking, messaging and Rewards.",
+    "Coach & Client Hub: swing video, drills, Trackman Combine, Targets & Goals, booking, messaging and Rewards.",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
