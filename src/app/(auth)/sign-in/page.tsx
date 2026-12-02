@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { Spinner } from "@/app/submit-button";
@@ -8,8 +8,15 @@ import { Spinner } from "@/app/submit-button";
 export default function SignInPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Pre-tick to the last choice (default: stay signed in).
+  useEffect(() => {
+    const m = document.cookie.match(/(?:^|; )tpp-remember-me=([^;]*)/);
+    if (m) setRememberMe(m[1] !== "0");
+  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -19,6 +26,11 @@ export default function SignInPage() {
       const supabase = createClient();
       const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
       if (signInError) throw signInError;
+      // Stay signed in: a persistent flag the middleware reads, plus a
+      // session cookie the browser drops on close. Unchecked + no alive
+      // cookie on the next visit = signed out (see middleware).
+      document.cookie = `tpp-remember-me=${rememberMe ? "1" : "0"}; path=/; max-age=${400 * 24 * 60 * 60}; SameSite=Lax`;
+      document.cookie = "tpp-session-alive=1; path=/; SameSite=Lax";
       // Go straight to the coach dashboard — it redirects pupils to
       // /pupil. Do not go via "/" (it was statically cached before).
       window.location.href = "/coach";
@@ -41,6 +53,20 @@ export default function SignInPage() {
           <label className="label" htmlFor="password">Password</label>
           <input id="password" type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
         </div>
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={rememberMe}
+            onChange={(e) => setRememberMe(e.target.checked)}
+            className="h-4 w-4 accent-[#007e3f]"
+          />
+          Stay signed in
+        </label>
+        {!rememberMe ? (
+          <p className="text-xs text-slate-500">
+            Unticked, you&apos;ll be signed out when you close the browser.
+          </p>
+        ) : null}
         <div className="text-right">
           <Link href="/forgot-password" className="text-sm font-semibold text-masters-700 underline">Forgot password?</Link>
         </div>

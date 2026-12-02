@@ -32,6 +32,25 @@ export async function middleware(request: NextRequest) {
       },
     },
   });
+  // "Stay signed in" unchecked: the sign-in page sets a session cookie
+  // (tpp-session-alive, dropped by the browser on close) and a
+  // persistent tpp-remember-me=0 flag. If the flag says "don't
+  // remember" and the alive cookie is gone, this is a new browser
+  // session after a close — sign out before any page renders. (The
+  // auth cookies themselves always carry a long max-age — the
+  // library forces it — so the alive cookie is the signal that the
+  // browser was closed.)
+  const rememberMe = request.cookies.get("tpp-remember-me")?.value;
+  const sessionAlive = request.cookies.get("tpp-session-alive")?.value;
+  if (rememberMe === "0" && !sessionAlive) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) {
+      await supabase.auth.signOut();
+      return supabaseResponse;
+    }
+  }
   await supabase.auth.getUser();
   return supabaseResponse;
 }
