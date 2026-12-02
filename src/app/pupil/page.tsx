@@ -264,38 +264,6 @@ export default async function PupilDashboard() {
         </Link>
       </section>
 
-      <section className="card">
-        <SectionHeading>Stage 9 — what&apos;s here, what&apos;s next</SectionHeading>
-        <p className="mt-1 text-sm text-slate-600">
-          Stage 9 is live: pupil tiers go live — Paid is £12/month,
-          paid by you through Stripe (test mode only, so no real money
-          moves), with 3 video check-ins between lessons, the full
-          drill library, full Combine history, messaging, practice
-          streaks and rounds, video tools and full Rewards. Your coach
-          can also gift you Paid free. Stage 8 stays: the Most
-          Improved leaderboard — your coach&apos;s group ranked by who
-          improved their Combine score most in a calendar month, never
-          by the highest score. The monthly winner — the most improved
-          pupil on the Paid plan — gets 10% off their next package,
-          issued through Rewards. Free pupils can top the board but
-          the voucher goes to the most improved Paid pupil. Stage 7
-          stays: Rewards — earn 15% off your next package by reaching
-          your goal handicap, a free coffee for ticking off every drill
-          set for the week, and 10% off for every player you refer who
-          joins. Your coach approves each voucher in Rewards, then you
-          show the code to use it. Stage 6 stays: log practice
-          sessions (reps, score, how it felt) with streaks, and log
-          on-course rounds — score vs par, greens, fairways, putts and
-          Strokes Gained-style putting. Stage 5 stays: video tools on
-          your swings — draw on a video, slow motion and side-by-side
-          comparison. Stage 4 stays: message your coach, and check
-          your Inbox for lesson, feedback, drill and payment
-          notifications. Stage 3 stays: book lessons, buy lesson
-          packages (Stripe test mode only — no real money moves), and
-          see your credits and receipts. Still to come: testing,
-          fixes and polish (Stage 10).
-        </p>
-      </section>
     </div>
   );
 }
