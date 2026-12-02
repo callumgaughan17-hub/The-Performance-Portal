@@ -45,7 +45,7 @@ export default async function Home() {
           The <em className="text-gold-bright">Performance</em> Portal
         </h1>
         <p className="mx-auto mt-3 max-w-xs text-sm leading-6 text-white/85">
-          The hub for coach and pupil — swings, feedback, drills, Trackman
+          The Coach &amp; Client Hub — swings, feedback, drills, Trackman
           Combine and goals, in one place.
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2 text-xs font-bold">
