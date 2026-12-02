@@ -864,6 +864,23 @@ only inserts when no shared package with that name exists yet.
    **Select events** → tick `checkout.session.completed` only →
    **Add endpoint** → copy the **Signing secret** (`whsec_...`)
    (click "Reveal" on the endpoint page).
+   **Stripe Connect (lesson money goes to the coach):** the same
+   endpoint must also receive events from connected accounts, or a
+   pupil's Connect payment completes at Stripe but the webhook
+   never fires and no credits are granted. On the endpoint's page,
+   enable **"Listen to events on Connected accounts"** (or, when
+   creating the endpoint, tick the Connect option). Also switch on
+   **Connect** itself first: Stripe Dashboard (test mode) →
+   **Connect → Get started**. Until Connect is on, a coach tapping
+   "Connect Stripe" in Settings gets a plain-English error saying
+   so — nothing is charged.
+   Run `supabase/schema-stripe-connect.sql` in the Supabase SQL
+   Editor (adds `profiles.stripe_account_id` and
+   `payments.stripe_account_id`). Each coach — including the
+   founder — must then complete Stripe's Express onboarding once
+   in Coach Settings → Card payments before pupils can pay them
+   by card; until then buying shows "Your coach hasn't set up
+   card payments yet" and takes no payment.
 3. In **Vercel → Project → Settings → Environment Variables** add:
    `STRIPE_SECRET_KEY` = the `sk_test_...` key,
    `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` = the `pk_test_...` key,

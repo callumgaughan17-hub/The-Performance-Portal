@@ -21,6 +21,9 @@ import {
   removePupil,
 } from "@/app/actions-settings";
 import { saveRewardSettings } from "@/app/actions-rewards-settings";
+import { startStripeOnboarding } from "@/app/actions-stripe-connect";
+import { getStripe } from "@/lib/stripe";
+import { getCoachStripeStatus } from "@/lib/stripe-connect";
 import {
   getCoachRewardSettings,
   rewardDisplayText,
@@ -177,6 +180,21 @@ export default async function CoachSettingsPage() {
   const availByKey = new Map(
     availRows.map((a) => [`${a.weekday}:${a.slot_time}`, a.is_on]),
   );
+
+  // Stripe Connect — read live from Stripe at render so the status
+  // is the truth, not a stale flag. A failed lookup degrades to
+  // "couldn't check" instead of crashing the page; no account id
+  // at all (SQL not run yet, or never connected) reads as
+  // "not connected".
+  const stripe = getStripe();
+  const stripeStatus = stripe
+    ? await getCoachStripeStatus(stripe, profile.stripe_account_id ?? null)
+    : {
+        state: "uncheckable" as const,
+        accountId: profile.stripe_account_id ?? null,
+        chargesEnabled: false,
+        payoutsEnabled: false,
+      };
   const usableCreditsFor = (pupilId: string) =>
     credits
       .filter((c) => c.pupil_id === pupilId && creditUsable(c))
@@ -478,6 +496,71 @@ export default async function CoachSettingsPage() {
         </ActionForm>
       </SettingsSection>
 
+      {/* (c1) Card payments — Stripe Connect. Lesson/package money
+        goes to the coach's own Stripe account, never the platform. */}
+      <SettingsSection title="Card payments" contentClassName="space-y-3 pt-3">
+        <p className="text-sm text-slate-600">
+          When a pupil buys a lesson package by card, the money goes
+          straight to your own Stripe account and pays out to your
+          bank. The Performance Portal takes nothing from lessons —
+          Stripe takes its normal card fee out of each payment. The
+          £12/month pupil Paid plan is separate and goes to the
+          platform.
+        </p>
+        {stripeStatus.state === "ready" ? (
+          <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
+            ✓ Connected and ready — pupils can pay you by card.
+          </p>
+        ) : stripeStatus.state === "incomplete" ? (
+          <>
+            <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
+              Setup started but not finished — pupils can&apos;t pay by
+              card until Stripe setup is complete.
+            </p>
+            <ActionForm action={startStripeOnboarding} savedMessage="Opening Stripe setup…">
+              <SubmitButton className="btn-primary w-auto px-5" pendingLabel="Opening Stripe…">
+                Finish Stripe setup
+              </SubmitButton>
+            </ActionForm>
+          </>
+        ) : stripeStatus.state === "uncheckable" ? (
+          <>
+            <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+              Your Stripe status couldn&apos;t be checked right now —
+              try reloading the page. Pupils can still pay by cash or
+              bank transfer (recorded as a manual payment).
+            </p>
+            {stripeStatus.accountId ? (
+              <ActionForm action={startStripeOnboarding} savedMessage="Opening Stripe setup…">
+                <SubmitButton className="btn-primary w-auto px-5" pendingLabel="Opening Stripe…">
+                  Check Stripe setup
+                </SubmitButton>
+              </ActionForm>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+              Not connected — pupils can&apos;t pay by card yet. Connect
+              your Stripe account (a few minutes — Stripe asks for
+              your bank details and an ID check, and handles all of
+              that itself).
+            </p>
+            <ActionForm action={startStripeOnboarding} savedMessage="Opening Stripe setup…">
+              <SubmitButton className="btn-primary w-auto px-5" pendingLabel="Opening Stripe…">
+                Connect Stripe
+              </SubmitButton>
+            </ActionForm>
+          </>
+        )}
+        <p className="text-xs text-slate-500">
+          Stripe setup runs on Stripe&apos;s own pages — your bank
+          details are never seen or stored by The Performance Portal.
+          Until you connect, pupils can only pay by cash or bank
+          transfer (you record those as manual payments in Bookings).
+        </p>
+      </SettingsSection>
+
       {/* (c2) Rewards — what pupils earn, per trigger. One form for
         all four triggers; the preview line under each block is
         server-rendered from the saved settings, so it updates
@@ -759,9 +842,11 @@ export default async function CoachSettingsPage() {
           it is the same for every coach and can&apos;t be changed here.
         </p>
         <p className="text-sm text-slate-600">
-          Lesson payments go through the platform Stripe account —
-          there is no per-coach Stripe Connect, so nothing to set up
-          for payments. Lessons are 60 minutes, starting on the hour.
+          Lesson and package payments go to your own Stripe account
+          (see Card payments above) — The Performance Portal takes
+          nothing from lessons. The £12/month pupil Paid plan is
+          separate and goes to the platform. Lessons are 60 minutes,
+          starting on the hour.
         </p>
       </SettingsSection>
     </div>

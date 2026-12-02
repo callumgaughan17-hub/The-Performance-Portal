@@ -12,6 +12,7 @@ import {
   blockSlot,
   unblockSlot,
   recordManualPayment,
+  refundPayment,
 } from "@/app/actions-stage3";
 import { effectivePackages } from "@/lib/pricing";
 import { DayPicker, BookingLists, type BookingRow } from "@/app/booking-ui";
@@ -487,6 +488,17 @@ export default async function CoachBookingsPage(props: {
                 <p className="text-xs text-slate-500">
                   Receipt {pay.receipt_code} · {pay.method} · {pay.status} · {fmtDay(pay.paid_at.slice(0, 10))}
                 </p>
+                {pay.method === "Stripe (test)" && pay.status === "paid" ? (
+                  <ActionForm action={refundPayment} savedMessage="Payment refunded — credits removed.">
+                    <input type="hidden" name="payment_id" value={pay.id} />
+                    <SubmitButton
+                      className="mt-1 text-xs font-semibold text-red-700 underline"
+                      pendingLabel="Refunding…"
+                    >
+                      Refund this payment
+                    </SubmitButton>
+                  </ActionForm>
+                ) : null}
               </li>
             ))}
           </ul>

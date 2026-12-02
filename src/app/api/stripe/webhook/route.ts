@@ -15,7 +15,12 @@
  *   - otherwise (Stage 3): a lesson-package payment. Idempotent on
  *     stripe_checkout_session_id. Records the payment, generates a
  *     receipt code and grants the lesson credits (see
- *     src/lib/payments.ts).
+ *     src/lib/payments.ts). For Connect payments the event arrives
+ *     with event.account set (the coach's connected account — the
+ *     endpoint must be configured to receive Connect events, see
+ *     README Stage 3); that id is stored on the payment row so a
+ *     later refund goes back from the account that took the money.
+ *     Platform payments (event.account unset) store null.
  * customer.subscription.updated (Stage 9): syncs status /
  *   cancel_at_period_end / current_period_end into
  *   pupil_subscriptions, and the profile tier (active → Paid).
@@ -258,6 +263,11 @@ export async function POST(req: Request) {
       stripeCheckoutSessionId: sessionId,
       stripePaymentIntentId:
         typeof session.payment_intent === "string" ? session.payment_intent : null,
+      // Connected account that took the money (null for the old
+      // platform payments) — refunds use this to refund on the
+      // right account.
+      stripeAccountId:
+        typeof event.account === "string" ? event.account : null,
     });
   } catch (e) {
     // A duplicate racing this handler hits the unique session index

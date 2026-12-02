@@ -16,6 +16,10 @@ import {
   slotOnByDefault,
 } from "@/lib/booking";
 import { getStripe, stripeNotConfiguredError, appUrl } from "@/lib/stripe";
+import {
+  getCoachStripeStatus,
+  coachPaymentsNotReadyMessage,
+} from "@/lib/stripe-connect";
 import { createNotification, maybeNotifyLowCredits } from "@/lib/notify";
 import { issuePaymentWithCredits } from "@/lib/payments";
 
@@ -896,31 +900,65 @@ export async function buyPackage(_prev: Stage3Result, fd: FormData): Promise<Sta
   if (!pkg) return { ok: false, error: "That package was not found." };
   const stripe = getStripe();
   if (!stripe) return { ok: false, error: stripeNotConfiguredError().message };
+  // Stripe Connect — the money goes to the COACH, not the platform.
+  // Direct charge on the coach's connected Express account
+  // (application fee 0): the coach pays Stripe's processing fee
+  // out of the charge and the money settles to their bank. Refuse
+  // cleanly — taking no payment — when the coach has not connected
+  // Stripe or has not finished setup.
+  const admin = createAdminClient();
+  const { data: coachProfile } = await admin
+    .from("profiles")
+    .select("stripe_account_id")
+    .eq("id", pupil.coach_id)
+    .single();
+  const stripeAccountId =
+    (coachProfile as { stripe_account_id: string | null } | null)
+      ?.stripe_account_id ?? null;
+  const connectStatus = await getCoachStripeStatus(stripe, stripeAccountId);
+  if (connectStatus.state === "uncheckable") {
+    return {
+      ok: false,
+      error:
+        "Your coach's card payments couldn't be checked right now — try again in a moment. No payment was taken.",
+    };
+  }
+  if (connectStatus.state !== "ready" || !stripeAccountId) {
+    return {
+      ok: false,
+      error: coachPaymentsNotReadyMessage(connectStatus.state),
+    };
+  }
   const base = appUrl();
-  const checkout = await stripe.checkout.sessions.create({
-    mode: "payment",
-    currency: "gbp",
-    line_items: [
-      {
-        price_data: {
-          currency: "gbp",
-          unit_amount: pkg.price_pence,
-          product_data: {
-            name: `The Performance Portal — ${pkg.name}`,
-            description: pkg.blurb || `${pkg.lessons_count} × 60-minute lesson(s)`,
+  const checkout = await stripe.checkout.sessions.create(
+    {
+      mode: "payment",
+      currency: "gbp",
+      line_items: [
+        {
+          price_data: {
+            currency: "gbp",
+            unit_amount: pkg.price_pence,
+            product_data: {
+              name: `The Performance Portal — ${pkg.name}`,
+              description: pkg.blurb || `${pkg.lessons_count} × 60-minute lesson(s)`,
+            },
           },
+          quantity: 1,
         },
-        quantity: 1,
+      ],
+      metadata: {
+        pupil_id: pupil.id,
+        coach_id: pupil.coach_id,
+        package_id: String(pkg.id),
       },
-    ],
-    metadata: {
-      pupil_id: pupil.id,
-      coach_id: pupil.coach_id,
-      package_id: String(pkg.id),
+      success_url: `${base}/pupil/bookings?purchase=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${base}/pupil/bookings?purchase=cancelled`,
     },
-    success_url: `${base}/pupil/bookings?purchase=success&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${base}/pupil/bookings?purchase=cancelled`,
-  });
+    // Direct charge on the coach's connected account — the money
+    // goes to the coach, TPP takes nothing from lessons.
+    { stripeAccount: stripeAccountId },
+  );
   if (!checkout.url) {
     return {
       ok: false,
@@ -986,6 +1024,137 @@ export async function recordManualPayment(_prev: Stage3Result, fd: FormData): Pr
   });
   revalidatePath("/coach/bookings");
   revalidatePath("/coach/diary");
+  revalidatePath("/pupil/bookings");
+  return { ok: true };
+}
+
+/**
+ * Coach refunds a Stripe (test) package payment in full — the
+ * money goes back to the pupil from the account that took it.
+ *
+ * Stripe Connect: the refund is created on the connected account
+ * recorded on the payment row (payments.stripe_account_id). Old
+ * platform payments (stripe_account_id null, made before Connect)
+ * refund on the platform account, exactly as before. Manual
+ * payments have no card payment to refund and are refused here —
+ * the coach refunds those the way they took them (cash/bank).
+ *
+ * Only a payment whose credits are all still unused can be
+ * refunded here: refunding removes those credits, and a lesson
+ * already taken or booked against them cannot be un-taken. If
+ * any lesson has been used, the coach is told to refund the
+ * pupil directly in their Stripe Dashboard instead.
+ */
+export async function refundPayment(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
+  const session = await requireCoach();
+  if (!session) return notCoach();
+  const paymentId = num(fd, "payment_id");
+  const admin = createAdminClient();
+  const { data: payment } = await admin
+    .from("payments")
+    .select("*")
+    .eq("id", paymentId)
+    .eq("coach_id", session.userId)
+    .single();
+  if (!payment) return { ok: false, error: "That payment was not found." };
+  const pay = payment as {
+    id: number;
+    pupil_id: string;
+    package_name: string;
+    amount_pence: number;
+    method: string;
+    status: string;
+    receipt_code: string;
+    stripe_payment_intent_id: string | null;
+    stripe_account_id: string | null;
+  };
+  if (pay.status === "refunded") {
+    return { ok: false, error: "That payment has already been refunded." };
+  }
+  if (pay.status !== "paid") {
+    return { ok: false, error: `That payment is ${pay.status} — it cannot be refunded.` };
+  }
+  if (pay.method !== "Stripe (test)") {
+    return {
+      ok: false,
+      error:
+        "That was a manual (cash/bank) payment — refund it the same way you took it. There is no card payment to refund.",
+    };
+  }
+  if (!pay.stripe_payment_intent_id) {
+    return {
+      ok: false,
+      error: "That payment has no Stripe payment to refund — check it in the Stripe Dashboard.",
+    };
+  }
+  // Credits granted by this payment — refuse when any lesson has
+  // been used (taken or booked) against them.
+  const { data: credits } = await admin
+    .from("package_credits")
+    .select("id, lessons_used")
+    .eq("stripe_payment_id", pay.id);
+  const used = ((credits ?? []) as { id: number; lessons_used: number }[]).some(
+    (c) => c.lessons_used > 0,
+  );
+  if (used) {
+    return {
+      ok: false,
+      error:
+        "Some lessons from this package have already been used, so a full refund isn't possible here — refund the pupil directly in your Stripe Dashboard.",
+    };
+  }
+  const stripe = getStripe();
+  if (!stripe) return { ok: false, error: stripeNotConfiguredError().message };
+  try {
+    await stripe.refunds.create(
+      { payment_intent: pay.stripe_payment_intent_id },
+      // Connected account that took the payment, or the platform
+      // account for old pre-Connect payments (null).
+      pay.stripe_account_id ? { stripeAccount: pay.stripe_account_id } : undefined,
+    );
+  } catch (e) {
+    return {
+      ok: false,
+      error: `Stripe could not refund that payment (${e instanceof Error ? e.message : "unknown error"}). Nothing changed — try again or refund it in the Stripe Dashboard.`,
+    };
+  }
+  const { error: updateError } = await admin
+    .from("payments")
+    .update({ status: "refunded" })
+    .eq("id", pay.id);
+  if (updateError) {
+    return {
+      ok: false,
+      error:
+        "Stripe refunded the payment, but the receipt could not be updated — check the receipt in Bookings and contact support if it still shows as paid.",
+    };
+  }
+  // The credits this payment granted are now worthless — remove
+  // them (none were used, checked above).
+  await admin.from("package_credits").delete().eq("stripe_payment_id", pay.id);
+  const pupil = await getScopedPupil(pay.pupil_id, session);
+  const who = pupil ? pupilDisplay(pupil) : "Pupil";
+  await createNotification({
+    coachId: session.userId,
+    pupilId: pay.pupil_id,
+    recipientRole: "pupil",
+    kind: "payment_receipt",
+    title: `Payment refunded — ${pay.package_name} (${fmtPence(pay.amount_pence)})`,
+    body:
+      `Your payment of ${fmtPence(pay.amount_pence)} for ${pay.package_name} has been refunded in full. ` +
+      `Receipt ${pay.receipt_code}. The lesson credits from that package have been removed.`,
+    paymentId: pay.id,
+  });
+  await createNotification({
+    coachId: session.userId,
+    pupilId: pay.pupil_id,
+    recipientRole: "coach",
+    kind: "payment_receipt",
+    title: `Payment refunded — ${who}, ${pay.package_name} (${fmtPence(pay.amount_pence)})`,
+    body: `You refunded ${who}'s payment of ${fmtPence(pay.amount_pence)} for ${pay.package_name}. Receipt ${pay.receipt_code}. The credits from that package have been removed.`,
+    paymentId: pay.id,
+  });
+  revalidatePath("/coach/bookings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
 }

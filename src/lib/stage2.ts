@@ -20,6 +20,11 @@ export type ProfileRow = {
    * 'none'. Undefined until that SQL has been run; read as
    * 'trackman' then (all data so far is Trackman). */
   launch_monitor?: string | null;
+  /** Connected Stripe Express account id for this coach
+   * (schema-stripe-connect.sql). Null until the coach connects
+   * Stripe — lesson/package money goes to that account, not the
+   * platform. Pupils never have one. */
+  stripe_account_id?: string | null;
 };
 
 /** The signed-in user + their profile row, or null.
