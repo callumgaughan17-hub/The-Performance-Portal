@@ -17,6 +17,7 @@ export default function SignUpPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [launchMonitor, setLaunchMonitor] = useState("trackman");
   const [inviteCode, setInviteCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +27,13 @@ export default function SignUpPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    // A mistyped password at sign-up silently locks the new account
+    // out (passwords are case-sensitive, single field, no re-type) —
+    // refuse to create the account until both fields agree.
+    if (password !== confirmPassword) {
+      setError("Passwords don't match — please retype them.");
+      return;
+    }
     setBusy(true);
     try {
       const supabase = createClient();
@@ -113,6 +121,10 @@ export default function SignUpPage() {
           <label className="label" htmlFor="password">Password</label>
           <input id="password" type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} autoComplete="new-password" />
           <p className="mt-1 text-xs text-slate-500">At least 8 characters.</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="confirm-password">Confirm password</label>
+          <input id="confirm-password" type="password" className="input" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required minLength={8} autoComplete="new-password" />
         </div>
         {role === "coach" && (
           <fieldset>
