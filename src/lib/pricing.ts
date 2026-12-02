@@ -88,3 +88,25 @@ export type PupilTier = "free" | "paid";
 export function pupilTierLabel(tier: PupilTier): string {
   return tier === "paid" ? "Paid — £12/month" : "Free";
 }
+
+/** One package row, as stored in lesson_packages (subset of fields
+ * this helper needs). */
+export type PackageRowLike = {
+  coach_id: string | null;
+  name: string;
+  price_pence: number;
+};
+
+/** Effective package list for one coach's own pages (Settings,
+ * Bookings): shared templates + the coach's own rows, one row per
+ * name — the coach's own row wins even when hidden, so an inactive
+ * own row shadows the shared default of the same name. Inactive rows
+ * are kept (the coach needs to see hidden packages to show them
+ * again); pupils never see them — the pupil buy list is
+ * visiblePackages in actions-stage3, which filters to active only. */
+export function effectivePackages<T extends PackageRowLike>(rows: T[]): T[] {
+  const byName = new Map<string, T>();
+  for (const p of rows) if (p.coach_id === null) byName.set(p.name, p);
+  for (const p of rows) if (p.coach_id !== null) byName.set(p.name, p);
+  return [...byName.values()].sort((a, b) => a.price_pence - b.price_pence);
+}

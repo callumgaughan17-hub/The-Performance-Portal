@@ -172,17 +172,42 @@ export async function savePackage(_prev: Stage3Result, fd: FormData): Promise<St
   if (packageId) {
     const { data: existing } = await admin
       .from("lesson_packages")
-      .select("id, coach_id")
+      .select("id, coach_id, name")
       .eq("id", packageId)
       .single();
-    if (!existing || (existing as { coach_id: string }).coach_id !== session.userId) {
-      return { ok: false, error: "That package is not yours to edit." };
+    if (!existing) {
+      return { ok: false, error: "That package was not found." };
     }
-    const { error } = await admin
-      .from("lesson_packages")
-      .update(row)
-      .eq("id", packageId);
-    if (error) return { ok: false, error: error.message };
+    const existingCoach = (existing as { coach_id: string | null }).coach_id;
+    if (existingCoach === null) {
+      // Shared template: saving creates (or updates) the coach's own
+      // copy — the shared one stays untouched for other coaches.
+      const { data: own } = await admin
+        .from("lesson_packages")
+        .select("id")
+        .eq("coach_id", session.userId)
+        .eq("name", (existing as { name: string }).name)
+        .limit(1);
+      if (own?.length) {
+        const { error } = await admin
+          .from("lesson_packages")
+          .update(row)
+          .eq("id", (own[0] as { id: number }).id);
+        if (error) return { ok: false, error: error.message };
+      } else {
+        const { error } = await admin.from("lesson_packages").insert(row);
+        if (error) return { ok: false, error: error.message };
+      }
+    } else {
+      if (existingCoach !== session.userId) {
+        return { ok: false, error: "That package is not yours to edit." };
+      }
+      const { error } = await admin
+        .from("lesson_packages")
+        .update(row)
+        .eq("id", packageId);
+      if (error) return { ok: false, error: error.message };
+    }
   } else {
     const { error } = await admin.from("lesson_packages").insert(row);
     if (error) return { ok: false, error: error.message };
@@ -193,8 +218,11 @@ export async function savePackage(_prev: Stage3Result, fd: FormData): Promise<St
   return { ok: true };
 }
 
-/** Coach turns one of their own packages on/off. Shared templates
- * (coach_id null) cannot be switched off by one coach. */
+/** Coach turns a package on/off. Their own packages flip as before.
+ * Hiding a shared template inserts a coach-owned shadow row (same
+ * values, inactive) — that coach's pupils stop seeing it, other
+ * coaches are unaffected. Showing a hidden package flips its own
+ * row back on. */
 export async function togglePackage(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
   if (!session) return notCoach();
@@ -203,15 +231,100 @@ export async function togglePackage(_prev: Stage3Result, fd: FormData): Promise<
   const admin = createAdminClient();
   const { data: existing } = await admin
     .from("lesson_packages")
-    .select("id, coach_id")
+    .select("*")
     .eq("id", packageId)
     .single();
-  if (!existing || (existing as { coach_id: string }).coach_id !== session.userId) {
-    return { ok: false, error: "That package is not yours to change." };
+  if (!existing) {
+    return { ok: false, error: "That package was not found." };
+  }
+  const row = existing as PackageRow;
+  if (row.coach_id === null) {
+    if (active) {
+      return { ok: false, error: "Shared packages are always on — hide them instead." };
+    }
+    const { data: own } = await admin
+      .from("lesson_packages")
+      .select("id")
+      .eq("coach_id", session.userId)
+      .eq("name", row.name)
+      .limit(1);
+    if (own?.length) {
+      return { ok: false, error: "You already have your own version of this package." };
+    }
+    const { error } = await admin.from("lesson_packages").insert({
+      coach_id: session.userId,
+      name: row.name,
+      price_pence: row.price_pence,
+      lessons_count: row.lessons_count,
+      duration_days: row.duration_days,
+      blurb: row.blurb,
+      includes: row.includes,
+      active: false,
+    });
+    if (error) return { ok: false, error: error.message };
+  } else {
+    if (row.coach_id !== session.userId) {
+      return { ok: false, error: "That package is not yours to change." };
+    }
+    const { error } = await admin
+      .from("lesson_packages")
+      .update({ active })
+      .eq("id", packageId);
+    if (error) return { ok: false, error: error.message };
+  }
+  revalidatePath("/coach/bookings");
+  revalidatePath("/coach/settings");
+  revalidatePath("/pupil/bookings");
+  return { ok: true };
+}
+
+/** Coach removes one of their own packages. Refused while any pupil
+ * still holds live (unexpired, partly unused) credits from it — they
+ * paid for those lessons. Removing a package that replaced a shared
+ * template brings the shared one back for that coach's pupils;
+ * removing a package of their own deletes it outright. Bookings and
+ * past receipts are untouched (they point at credits, not packages). */
+export async function deletePackage(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
+  const session = await requireCoach();
+  if (!session) return notCoach();
+  const packageId = num(fd, "package_id");
+  const admin = createAdminClient();
+  const { data: existing } = await admin
+    .from("lesson_packages")
+    .select("id, coach_id, name")
+    .eq("id", packageId)
+    .single();
+  if (!existing || (existing as { coach_id: string | null }).coach_id !== session.userId) {
+    return { ok: false, error: "That package is not yours to remove." };
+  }
+  const name = (existing as { name: string }).name;
+  const { data: credits } = await admin
+    .from("package_credits")
+    .select("lessons_total, lessons_used, expires_at")
+    .eq("coach_id", session.userId)
+    .eq("package_name", name);
+  const now = new Date();
+  const live = (
+    (credits ?? []) as {
+      lessons_used: number;
+      lessons_total: number;
+      expires_at: string | null;
+    }[]
+  ).some(
+    (c) =>
+      c.lessons_used < c.lessons_total &&
+      (!c.expires_at || new Date(c.expires_at) > now),
+  );
+  if (live) {
+    return {
+      ok: false,
+      error:
+        "A pupil still has unused lessons on this package — it can't be removed until those are used or expire.",
+    };
   }
   const { error } = await admin
     .from("lesson_packages")
-    .update({ active })
+    .delete()
     .eq("id", packageId);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/coach/bookings");

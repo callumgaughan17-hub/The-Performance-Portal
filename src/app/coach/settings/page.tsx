@@ -8,10 +8,12 @@ import {
   saveLessonPrice,
   savePackage,
   togglePackage,
+  deletePackage,
   saveAvailability,
   blockSlot,
   unblockSlot,
 } from "@/app/actions-stage3";
+import { effectivePackages } from "@/lib/pricing";
 import {
   savePublicProfile,
   saveNotificationPrefs,
@@ -129,7 +131,7 @@ export default async function CoachSettingsPage() {
   const singlePrice =
     (pricingRes.data as { single_lesson_price_pence: number } | null)
       ?.single_lesson_price_pence ?? 4500;
-  const packages = (packagesRes.data ?? []) as {
+  const allPackages = (packagesRes.data ?? []) as {
     id: number;
     coach_id: string | null;
     name: string;
@@ -140,6 +142,13 @@ export default async function CoachSettingsPage() {
     includes: string;
     active: boolean;
   }[];
+  // One row per name — the coach's own row wins over a shared default
+  // of the same name (see effectivePackages). Shared names are kept
+  // so the list can say when an own row replaces a shared default.
+  const sharedNames = new Set(
+    allPackages.filter((p) => p.coach_id === null).map((p) => p.name),
+  );
+  const packages = effectivePackages(allPackages);
   const credits = (creditsRes.data ?? []) as {
     id: number;
     pupil_id: string;
@@ -353,6 +362,8 @@ export default async function CoachSettingsPage() {
                         {p.name} — {fmtPence(p.price_pence)}
                         {p.coach_id === null ? (
                           <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">Shared default</span>
+                        ) : sharedNames.has(p.name) ? (
+                          <span className="ml-2 rounded-full bg-masters-50 px-2 py-0.5 text-xs text-masters-700">Yours — replaces shared default</span>
                         ) : (
                           <span className="ml-2 rounded-full bg-masters-50 px-2 py-0.5 text-xs text-masters-700">Yours</span>
                         )}
@@ -363,8 +374,8 @@ export default async function CoachSettingsPage() {
                       </p>
                       {p.blurb ? <p className="mt-1 text-sm text-slate-600">{p.blurb}</p> : null}
                     </div>
-                    {p.coach_id !== null ? (
-                      <ActionForm action={togglePackage} className="shrink-0">
+                    <div className="flex shrink-0 flex-col items-end gap-2">
+                      <ActionForm action={togglePackage}>
                         <input type="hidden" name="package_id" value={p.id} />
                         <input type="hidden" name="active" value={p.active ? "" : "on"} />
                         <SubmitButton
@@ -374,12 +385,33 @@ export default async function CoachSettingsPage() {
                           {p.active ? "Hide" : "Show"}
                         </SubmitButton>
                       </ActionForm>
-                    ) : null}
+                      {p.coach_id !== null ? (
+                        <ActionForm action={deletePackage} savedMessage="Package removed.">
+                          <input type="hidden" name="package_id" value={p.id} />
+                          <SubmitButton
+                            className="rounded-full border border-red-200 px-3 py-1 text-xs font-semibold text-red-700"
+                            pendingLabel="Removing…"
+                          >
+                            Remove
+                          </SubmitButton>
+                        </ActionForm>
+                      ) : null}
+                    </div>
                   </div>
-                  {p.coach_id !== null ? (
-                    <ActionForm action={savePackage} className="mt-3 space-y-2 rounded-xl bg-slate-50 p-3" savedMessage="Package saved.">
-                      <input type="hidden" name="package_id" value={p.id} />
-                      <p className="text-xs font-semibold text-slate-700">Edit this package</p>
+                  <ActionForm action={savePackage} className="mt-3 space-y-2 rounded-xl bg-slate-50 p-3" savedMessage="Package saved.">
+                    <input type="hidden" name="package_id" value={p.id} />
+                    <p className="text-xs font-semibold text-slate-700">Edit this package</p>
+                    {p.coach_id === null ? (
+                      <p className="text-xs text-slate-500">
+                        Saving creates your own version of this package — the
+                        shared default stays as it is for other coaches.
+                      </p>
+                    ) : sharedNames.has(p.name) ? (
+                      <p className="text-xs text-slate-500">
+                        This is your version of the shared {p.name} package.
+                        Removing it brings the shared default back.
+                      </p>
+                    ) : null}
                       <div className="grid grid-cols-2 gap-2">
                         <div>
                           <label className="label" htmlFor={`pkg-name-${p.id}`}>Name</label>
@@ -410,7 +442,6 @@ export default async function CoachSettingsPage() {
                         Save package
                       </SubmitButton>
                     </ActionForm>
-                  ) : null}
                 </li>
               ))}
             </ul>

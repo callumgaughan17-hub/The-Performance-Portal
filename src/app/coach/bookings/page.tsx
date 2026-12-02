@@ -13,6 +13,7 @@ import {
   unblockSlot,
   recordManualPayment,
 } from "@/app/actions-stage3";
+import { effectivePackages } from "@/lib/pricing";
 import { DayPicker, BookingLists, type BookingRow } from "@/app/booking-ui";
 import { BookLessonForm } from "@/app/book-lesson-form";
 import EmptyState from "@/app/empty-state";
@@ -115,7 +116,11 @@ export default async function CoachBookingsPage(props: {
   const singlePrice =
     (pricingRes.data as { single_lesson_price_pence: number } | null)
       ?.single_lesson_price_pence ?? 4500;
-  const packages = (packagesRes.data ?? []) as {
+  // One row per name — the coach's own row wins over a shared default
+  // of the same name (see effectivePackages); hidden packages stay
+  // visible here, since the coach may still record an offline
+  // payment against one.
+  const packages = effectivePackages((packagesRes.data ?? []) as {
     id: number;
     coach_id: string | null;
     name: string;
@@ -125,7 +130,7 @@ export default async function CoachBookingsPage(props: {
     blurb: string;
     includes: string;
     active: boolean;
-  }[];
+  }[]);
   const credits = (creditsRes.data ?? []) as {
     id: number;
     pupil_id: string;
