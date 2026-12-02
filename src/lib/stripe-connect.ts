@@ -1,7 +1,8 @@
 /**
  * Stripe Connect — lesson money goes to the coach.
  *
- * Each coach connects their own Stripe Express account (see
+ * Each coach connects their own Stripe account with the Express
+ * dashboard experience (Accounts v2 — see
  * src/app/actions-stripe-connect.ts). Lesson/package Checkout
  * sessions are created as DIRECT charges on the coach's connected
  * account (application fee 0): the connected account pays Stripe's
@@ -44,9 +45,21 @@ export async function getCoachStripeStatus(
     };
   }
   try {
-    const account = await stripe.accounts.retrieve(accountId);
-    const chargesEnabled = account.charges_enabled === true;
-    const payoutsEnabled = account.payouts_enabled === true;
+    // Accounts v2: the v1 retrieve has no charges_enabled /
+    // payouts_enabled for these accounts, so read the v2 account
+    // instead. `include` is needed — configuration and
+    // requirements are not returned by default. Ready means the
+    // merchant card_payments capability is active (the account can
+    // take card payments) and there are no outstanding onboarding
+    // requirements left (bank details collected, so payouts work).
+    // An absent requirements list means nothing is outstanding.
+    const account = await stripe.v2.core.accounts.retrieve(accountId, {
+      include: ["configuration.merchant", "requirements"],
+    });
+    const chargesEnabled =
+      account.configuration?.merchant?.capabilities?.card_payments
+        ?.status === "active";
+    const payoutsEnabled = (account.requirements?.entries?.length ?? 0) === 0;
     return {
       state:
         chargesEnabled && payoutsEnabled ? "ready" : "incomplete",

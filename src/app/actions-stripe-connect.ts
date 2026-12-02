@@ -5,17 +5,16 @@
  * Express account so lesson/package money goes to them, not the
  * platform (decided 2026-12-02). TEST MODE ONLY.
  *
- * startStripeOnboarding: creates the Express account (GB,
- * card_payments + transfers) if the coach has none, stores its id
- * on profiles.stripe_account_id, creates a fresh account link and
- * redirects the coach to Stripe to finish setup. The same action
- * serves both "Connect Stripe" and "Finish setup" — account links
- * expire, so a fresh one is made every time.
+ * startStripeOnboarding: creates the connected account with
+ * Accounts v2 (Stripe's API rejects the legacy v1 `type` field —
+ * see https://docs.stripe.com/connect/risk-management/connected-accounts-with-managed-risk),
+ * stores its id on profiles.stripe_account_id, creates a fresh
+ * account link and redirects the coach to Stripe to finish setup.
+ * The same action serves both "Connect Stripe" and "Finish setup"
+ * — account links expire, so a fresh one is made every time.
  *
- * If Stripe Connect is not switched on for the platform Stripe
- * account, Stripe refuses the account creation and the error says
- * so in plain English, with the dashboard step — nothing is
- * worked around and nothing is charged.
+ * Failures surface Stripe's actual message in plain English —
+ * nothing is worked around and nothing is charged.
  */
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -75,13 +74,31 @@ export async function startStripeOnboarding(
   let setupUrl: string | null = null;
   try {
     if (!accountId) {
-      const account = await stripe.accounts.create({
-        type: "express",
-        country: "GB",
-        email: session.profile.email,
-        capabilities: {
-          card_payments: { requested: true },
-          transfers: { requested: true },
+      // Accounts v2 (stripe-node 23): no legacy `type` field — the
+      // old v1 `type: "express"` is rejected by Stripe's API. The
+      // Express dashboard experience is `dashboard: "express"`,
+      // and Stripe is both the fees collector and the losses
+      // collector (Managed Risk), per the doc linked above. The
+      // merchant configuration is what makes this account the
+      // merchant of record for direct charges; card_payments is
+      // the capability it needs. No `transfers` capability exists
+      // in v2 — payouts are collected through onboarding.
+      const account = await stripe.v2.core.accounts.create({
+        contact_email: session.profile.email,
+        dashboard: "express",
+        identity: { country: "GB" },
+        defaults: {
+          responsibilities: {
+            fees_collector: "stripe",
+            losses_collector: "stripe",
+          },
+        },
+        configuration: {
+          merchant: {
+            capabilities: {
+              card_payments: { requested: true },
+            },
+          },
         },
       });
       accountId = account.id;
@@ -98,11 +115,17 @@ export async function startStripeOnboarding(
       }
     }
     const base = appUrl();
-    const link = await stripe.accountLinks.create({
+    // Accounts v2 account links carry the flow in `use_case`,
+    // not a top-level `type` + bare urls.
+    const link = await stripe.v2.core.accountLinks.create({
       account: accountId,
-      refresh_url: `${base}/coach/settings?stripe=refresh`,
-      return_url: `${base}/coach/settings?stripe=connected`,
-      type: "account_onboarding",
+      use_case: {
+        type: "account_onboarding",
+        account_onboarding: {
+          refresh_url: `${base}/coach/settings?stripe=refresh`,
+          return_url: `${base}/coach/settings?stripe=connected`,
+        },
+      },
     });
     if (!link.url) {
       return {
@@ -113,19 +136,10 @@ export async function startStripeOnboarding(
     setupUrl = link.url;
   } catch (e) {
     const message = e instanceof Error ? e.message : "unknown error";
-    // Connect not enabled on the platform account is the one
-    // setup failure the coach cannot fix in the app — say exactly
-    // where to switch it on.
-    if (/connect/i.test(message)) {
-      return {
-        ok: false,
-        error:
-          "Stripe Connect isn't switched on for this Stripe account yet — " +
-          "in the Stripe Dashboard (test mode) go to Connect and click " +
-          "Get started, then try again. Nothing was charged and nothing changed. " +
-          `(Stripe said: ${message})`,
-      };
-    }
+    // Surface Stripe's actual message — an earlier version of
+    // this catch blamed "Connect isn't switched on", which was
+    // wrong for an API rejection (the real failure was the legacy
+    // v1 `type` field). The coach gets what Stripe actually said.
     return {
       ok: false,
       error: `Stripe could not start the setup (${message}). Nothing was charged and nothing changed — try again.`,
