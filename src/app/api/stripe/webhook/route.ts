@@ -3,8 +3,16 @@
  *
  * POST /api/stripe/webhook — Stripe calls this when a Checkout
  * payment completes or a subscription changes. The signature is
- * verified with STRIPE_WEBHOOK_SECRET using the RAW request body;
- * an unverified request is rejected (400) and nothing is recorded.
+ * verified using the RAW request body against TWO signing secrets:
+ * Stripe's "Your account" and "Connected accounts" endpoint scopes
+ * are mutually exclusive, so each endpoint has its own secret.
+ * STRIPE_WEBHOOK_SECRET is the Connected-accounts endpoint
+ * ("Performance Portal webhook" — coach lesson payments, Connect
+ * direct charges); STRIPE_WEBHOOK_SECRET_PLATFORM is the
+ * platform-account endpoint ("fascinating-inspiration" — tier
+ * subscriptions and platform checkouts). Verification tries the
+ * first secret, then the second; an unverified request is rejected
+ * (400) only after both fail, and nothing is recorded.
  *
  * checkout.session.completed:
  *   - metadata.kind === 'tier' (Stage 9): a pupil paid for the Paid
@@ -50,7 +58,8 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const stripe = getStripe();
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-  if (!stripe || !webhookSecret) {
+  const platformWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET_PLATFORM;
+  if (!stripe || (!webhookSecret && !platformWebhookSecret)) {
     // Stripe is not configured — nothing to verify against. Tell
     // Stripe to retry later rather than silently dropping the event.
     return NextResponse.json(
@@ -64,17 +73,30 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Missing Stripe signature." }, { status: 400 });
   }
 
+  // Two endpoints, two signing secrets — try each in turn on the
+  // same raw body, one constructEvent attempt per secret. Only
+  // reject (400) once both have failed.
   let event;
-  try {
-    const rawBody = await req.text();
-    event = stripe.webhooks.constructEvent(
-      Buffer.from(rawBody, "utf8"),
-      sig,
-      webhookSecret,
-    );
-  } catch (e) {
+  const rawBody = await req.text();
+  const secrets = [webhookSecret, platformWebhookSecret].filter(
+    (s): s is string => Boolean(s),
+  );
+  let lastError: unknown = null;
+  for (const secret of secrets) {
+    try {
+      event = stripe.webhooks.constructEvent(
+        Buffer.from(rawBody, "utf8"),
+        sig,
+        secret,
+      );
+      break;
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  if (!event) {
     return NextResponse.json(
-      { error: `Webhook signature verification failed: ${e instanceof Error ? e.message : "unknown error"}` },
+      { error: `Webhook signature verification failed: ${lastError instanceof Error ? lastError.message : "unknown error"}` },
       { status: 400 },
     );
   }

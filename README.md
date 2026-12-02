@@ -884,7 +884,14 @@ only inserts when no shared package with that name exists yet.
 3. In **Vercel → Project → Settings → Environment Variables** add:
    `STRIPE_SECRET_KEY` = the `sk_test_...` key,
    `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` = the `pk_test_...` key,
-   `STRIPE_WEBHOOK_SECRET` = the `whsec_...` secret.
+   `STRIPE_WEBHOOK_SECRET` = the `whsec_...` secret of the
+   Connected-accounts webhook endpoint ("Performance Portal
+   webhook" — coach lesson payments), and
+   `STRIPE_WEBHOOK_SECRET_PLATFORM` = the `whsec_...` secret of
+   the platform-account webhook endpoint ("fascinating-inspiration"
+   — tier subscriptions). The two endpoints have different secrets
+   because Stripe's "Your account" and "Connected accounts" scopes
+   are mutually exclusive; the handler tries both.
    (Local testing: put the same three in `.env.local` — see
    `.env.example`.)
 4. Without these keys, buying a package shows a plain-English
