@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Analytics } from "@vercel/analytics/react";
 import { Playfair_Display } from "next/font/google";
 import SiteHeader from "./site-header";
 import BottomNav from "./bottom-nav";
@@ -89,6 +90,9 @@ export default async function RootLayout({
           </footer>
         </div>
         {role ? <BottomNav role={role} /> : null}
+        {/* Vercel Web Analytics — cookieless page views + unique
+          visitors, free on Hobby up to 50K events/month. */}
+        <Analytics />
       </body>
     </html>
   );
