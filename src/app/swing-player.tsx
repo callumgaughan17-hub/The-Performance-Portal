@@ -57,6 +57,9 @@ export function SwingPlayer({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const drawingRef = useRef<Stroke | null>(null);
+  // True once the Infinity/NaN duration workaround below has run
+  // for the current video — reset when the video changes.
+  const durationFixedRef = useRef(false);
 
   const [toolsOpen, setToolsOpen] = useState(false);
   const [drawMode, setDrawMode] = useState(false);
@@ -77,6 +80,49 @@ export function SwingPlayer({
     setStrokes(parsed.strokes);
     setSavedTime(parsed.time);
   }, [swingId, annotationJson]);
+
+  // Fresh duration state when the video changes.
+  useEffect(() => {
+    setDuration(0);
+    setScrub(0);
+    durationFixedRef.current = false;
+  }, [videoUrl]);
+
+  // Duration handling. Phone-recorded / in-browser-compressed MP4s
+  // often report duration as Infinity (or NaN) at metadata time —
+  // the browser only resolves the real length once it seeks. The
+  // native controls show the true length (0:13 on the reported
+  // swing) while our label printed "Infinitys" and the scrub slider
+  // mapped its middle to the end of the video. So: take a finite
+  // duration whenever one arrives, and if metadata gives us
+  // Infinity/NaN, seek to the end once to force the browser to
+  // resolve it, then jump back to the start.
+  function onVideoMetadata(e: React.SyntheticEvent<HTMLVideoElement>) {
+    const v = e.currentTarget;
+    const d = v.duration;
+    if (Number.isFinite(d) && d > 0) {
+      setDuration(d);
+      return;
+    }
+    if (!durationFixedRef.current) {
+      durationFixedRef.current = true;
+      try {
+        v.currentTime = Number.MAX_SAFE_INTEGER;
+      } catch {
+        // Ignore — the label stays "Loading…" until a finite
+        // duration arrives via durationchange.
+      }
+    }
+  }
+
+  function onDurationChange(e: React.SyntheticEvent<HTMLVideoElement>) {
+    const v = e.currentTarget;
+    const d = v.duration;
+    if (Number.isFinite(d) && d > 0) {
+      setDuration(d);
+      if (v.currentTime > d) v.currentTime = 0;
+    }
+  }
 
   const redraw = useCallback((list: Stroke[]) => {
     const canvas = canvasRef.current;
@@ -134,7 +180,13 @@ export function SwingPlayer({
 
   function onPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!drawMode) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // iOS Safari can refuse pointer capture for touch pointers —
+      // drawing still works without it, and a throw here used to
+      // kill the handler before the stroke was even created.
+    }
     videoRef.current?.pause();
     const stroke: Stroke = { color, width: 4, points: [pointerPoint(e)] };
     drawingRef.current = stroke;
@@ -152,6 +204,12 @@ export function SwingPlayer({
     drawingRef.current = null;
     // Sync the mutated stroke into state.
     setStrokes((prev) => [...prev]);
+  }
+
+  function onPointerCancel() {
+    // iOS can cancel a touch stream (e.g. when it decides the
+    // gesture is a scroll) — drop the in-progress stroke.
+    drawingRef.current = null;
   }
 
   async function onSaveDrawing() {
@@ -216,7 +274,8 @@ export function SwingPlayer({
               playsInline
               preload="metadata"
               aria-label={`Swing video: ${title}`}
-              onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+              onLoadedMetadata={onVideoMetadata}
+              onDurationChange={onDurationChange}
               onTimeUpdate={(e) => setScrub(e.currentTarget.currentTime)}
               className="aspect-video w-full bg-black object-contain"
             />
@@ -235,6 +294,7 @@ export function SwingPlayer({
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
+              onPointerCancel={onPointerCancel}
               className={`absolute inset-0 h-full w-full ${
                 drawMode ? "cursor-crosshair touch-none" : "pointer-events-none"
               }`}
@@ -314,7 +374,9 @@ export function SwingPlayer({
                       </button>
                     ))}
                     <span className="self-center text-xs text-slate-500">
-                      {scrub.toFixed(1)}s / {duration.toFixed(1)}s — drag to scrub frame by frame
+                      {duration > 0
+                        ? `${scrub.toFixed(1)}s / ${duration.toFixed(1)}s — drag to scrub frame by frame`
+                        : "Loading video length…"}
                     </span>
                   </div>
                   <input
@@ -324,6 +386,7 @@ export function SwingPlayer({
                     max={duration || 0}
                     step={0.01}
                     value={Math.min(scrub, duration || 0)}
+                    disabled={duration <= 0}
                     onChange={(e) => {
                       const v = Number(e.target.value);
                       setScrub(v);
