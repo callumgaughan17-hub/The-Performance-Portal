@@ -1,1 +1,29 @@
-{"background_color":"#007e3f","description":"Coach and pupil hub: swing video, drills, Trackman Combine, Targets & Goals, booking, messaging and Rewards.","display":"standalone","icons":[{"sizes":"192x192","src":"/icon-192.png","type":"image/png"},{"sizes":"512x512","src":"/icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"/icon-maskable-512.png","type":"image/png"}],"name":"The Performance Portal","orientation":"portrait","scope":"/","short_name":"TPP","start_url":"/","theme_color":"#007e3f"}
+{
+  "background_color": "#007e3f",
+  "description": "Coach and pupil hub: swing video, drills, Trackman Combine, Targets & Goals, booking, messaging and Rewards.",
+  "display": "standalone",
+  "icons": [
+    {
+      "sizes": "192x192",
+      "src": "/icon-192.png?v=2",
+      "type": "image/png"
+    },
+    {
+      "sizes": "512x512",
+      "src": "/icon-512.png?v=2",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "/icon-maskable-512.png?v=2",
+      "type": "image/png"
+    }
+  ],
+  "name": "The Performance Portal",
+  "orientation": "portrait",
+  "scope": "/",
+  "short_name": "TPP",
+  "start_url": "/",
+  "theme_color": "#007e3f"
+}
