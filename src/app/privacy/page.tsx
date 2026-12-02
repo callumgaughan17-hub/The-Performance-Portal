@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 // updated in one place if the ownership structure changes (sole trader,
 // partnership, or limited company; Richard Law's role).
 const CONTROLLER = "The Performance Portal, run by Callum Gaughan";
-const PRIVACY_CONTACT = "callumgaughan17@gmail.com";
+const PRIVACY_CONTACT = "info@theperformanceportal.co.uk";
 
 export const metadata: Metadata = {
   title: "Privacy notice — The Performance Portal",
