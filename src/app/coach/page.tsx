@@ -237,7 +237,7 @@ export default async function CoachDashboard() {
             )}
           </div>
           <Image
-            src="/tpp-logo-badge.png"
+            src="/tpp-logo-badge-sheen.png"
             alt="The Performance Portal logo"
             width={56}
             height={56}

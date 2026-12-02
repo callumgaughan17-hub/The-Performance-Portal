@@ -13,7 +13,7 @@ export default function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 flex items-center gap-3 bg-masters-50 py-5">
       <Image
-        src="/tpp-logo-badge.png"
+        src="/tpp-logo-badge-sheen.png"
         alt="The Performance Portal logo"
         width={48}
         height={48}

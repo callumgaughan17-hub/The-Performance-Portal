@@ -34,7 +34,7 @@ export default async function Home() {
       <section className="hero-panel overflow-hidden rounded-2xl px-5 py-8 text-center">
         <div className="flex justify-center">
           <Image
-            src="/tpp-logo-badge.png"
+            src="/tpp-logo-badge-sheen.png"
             alt="The Performance Portal logo"
             width={112}
             height={112}
