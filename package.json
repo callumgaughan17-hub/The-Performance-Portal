@@ -7,13 +7,15 @@
     "next": "^14.2.13",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "stripe": "^23.2.0"
+    "stripe": "^23.2.0",
+    "web-push": "^4.0.0"
   },
   "description": "The Performance Portal (TPP) — hosted version, Stage 1 foundation. Coach/pupil hub with Supabase Auth, free to start.",
   "devDependencies": {
     "@types/node": "^22.7.0",
     "@types/react": "^18.3.11",
     "@types/react-dom": "^18.3.0",
+    "@types/web-push": "^3.6.4",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.47",
     "tailwindcss": "^3.4.13",

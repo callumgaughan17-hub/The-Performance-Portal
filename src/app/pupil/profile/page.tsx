@@ -7,6 +7,7 @@ import { getSessionProfile } from "@/lib/stage2";
 import { profileDetails } from "@/lib/profile";
 import { fmtHcp } from "@/lib/combine";
 import { PupilProfileForm } from "@/app/pupil-profile-form";
+import PushSubscribeToggle from "@/app/push-subscribe-toggle";
 import SectionHeading from "@/app/section-heading";
 
 /**
@@ -144,6 +145,14 @@ export default async function PupilProfilePage() {
             See your plan — upgrade to Paid →
           </Link>
         )}
+      </section>
+
+      <section className="card space-y-3">
+        <SectionHeading>Notifications</SectionHeading>
+        <p className="text-sm text-slate-600">
+          In-app notifications always arrive in your Inbox.
+        </p>
+        <PushSubscribeToggle />
       </section>
     </div>
   );

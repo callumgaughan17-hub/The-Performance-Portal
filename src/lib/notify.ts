@@ -15,6 +15,7 @@
  */
 import { createAdminClient } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/email";
+import { sendPushToUser } from "@/lib/push";
 
 export type NotificationKind =
   | "booking_made"
@@ -51,6 +52,40 @@ function coachEmailPrefFor(kind: NotificationKind): string | null {
       return "email_notify_reminders";
     default:
       return null;
+  }
+}
+
+/**
+ * Which page a push notification opens when tapped, for this
+ * notification kind and recipient. There is no "message" kind —
+ * messages do not create notification rows — so every kind here
+ * is one of the NotificationKind values above.
+ */
+function pushUrlFor(kind: NotificationKind, role: "coach" | "pupil"): string {
+  const base = role === "coach" ? "/coach" : "/pupil";
+  switch (kind) {
+    case "booking_made":
+    case "booking_cancelled":
+    case "lesson_reminder":
+    case "lesson_note":
+    case "payment_receipt":
+    case "credits_low":
+    case "credits_expired":
+      return `${base}/bookings`;
+    case "feedback_ready":
+      return role === "pupil" ? "/pupil/swings" : "/coach/swings";
+    case "drill_assigned":
+      return "/pupil/drills";
+    case "reward_earned":
+    case "reward_approved":
+      return `${base}/rewards`;
+    case "tier_upgraded":
+    case "tier_cancelled":
+    case "trial_ending":
+    case "trial_ended":
+      return role === "pupil" ? "/pupil/plan" : "/coach";
+    default:
+      return base;
   }
 }
 
@@ -136,6 +171,23 @@ export async function createNotification(input: {
   console.log(
     `notification created: id=${row.id} kind=${input.kind} recipient=${input.recipientRole}`,
   );
+
+  // Web push: the same notification, as a device push. Fire-and-
+  // forget and never throwing — sendPushToUser() no-ops when the
+  // VAPID keys aren't set and never rejects, so a push failure
+  // can never break the in-app notification (or the booking /
+  // payment behind it). This also covers the 07:00 lesson
+  // reminders, which go through createNotification too.
+  if (targetId) {
+    sendPushToUser(targetId, {
+      title: input.title,
+      body: input.body,
+      url: pushUrlFor(input.kind, input.recipientRole),
+      tag: `${input.kind}-${input.bookingId ?? input.paymentId ?? row.id}`,
+    }).catch(() => {
+      // Already logged inside sendPushToUser; never reject.
+    });
+  }
 
   if (coachEmailMuted) {
     // The coach switched this email off in Settings: no email

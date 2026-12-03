@@ -36,6 +36,7 @@ import { ActionForm } from "@/app/action-form";
 import { SubmitButton } from "@/app/submit-button";
 import SettingsSection from "@/app/settings-section";
 import PhotoUploadForm from "@/app/coach/settings/photo-upload-form";
+import PushSubscribeToggle from "@/app/push-subscribe-toggle";
 import EmptyState from "@/app/empty-state";
 import InviteCodeForm from "@/app/coach/invite-code-form";
 import { publicAppUrl, inviteLink } from "@/lib/appUrl";
@@ -805,6 +806,12 @@ export default async function CoachSettingsPage() {
             Save notification settings
           </SubmitButton>
         </ActionForm>
+        <div className="border-t border-slate-200 pt-3">
+          <p className="mb-2 text-sm font-semibold text-slate-700">
+            Push notifications
+          </p>
+          <PushSubscribeToggle />
+        </div>
       </SettingsSection>
 
       {/* (g) Public profile. */}
