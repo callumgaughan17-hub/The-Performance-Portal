@@ -25,6 +25,10 @@ export type ProfileRow = {
    * Stripe — lesson/package money goes to that account, not the
    * platform. Pupils never have one. */
   stripe_account_id?: string | null;
+  /** Public profile photo URL (schema-coach-photo.sql). Null until
+   * the coach uploads one in Coach Settings. Shown on the public
+   * coach page and to the coach's pupils. */
+  photo_url?: string | null;
 };
 
 /** The signed-in user + their profile row, or null.

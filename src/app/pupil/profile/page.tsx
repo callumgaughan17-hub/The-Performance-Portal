@@ -37,7 +37,7 @@ export default async function PupilProfilePage() {
       ? safeQuery(
           supabase
             .from("profiles")
-            .select("full_name, email, launch_monitor")
+            .select("full_name, email, launch_monitor, photo_url")
             .eq("id", pupil.coach_id)
             .single(),
         )
@@ -52,7 +52,7 @@ export default async function PupilProfilePage() {
         .maybeSingle(),
     ),
   ]);
-  const coach = coachRes.data as { full_name: string | null; email: string; launch_monitor?: string | null } | null;
+  const coach = coachRes.data as { full_name: string | null; email: string; launch_monitor?: string | null; photo_url?: string | null } | null;
   const goals = goalsRes.data as { current_handicap: number | null } | null;
   const isPaid = pupil.pupil_tier === "paid";
 
@@ -99,18 +99,27 @@ export default async function PupilProfilePage() {
 
       <section className="card space-y-3">
         <SectionHeading>Your coach &amp; plan</SectionHeading>
-        <p className="text-sm text-slate-600">
-          Coach:{" "}
-          <span className="font-semibold text-slate-900">
-            {coach ? (coach.full_name ?? coach.email) : "Not joined a coach yet"}
-          </span>
-          {coach ? (
-            <>
-              <br />
-              <span className="text-slate-500">{coach.email}</span>
-            </>
+        <div className="flex items-center gap-3">
+          {coach?.photo_url ? (
+            <img
+              src={coach.photo_url}
+              alt=""
+              className="h-12 w-12 shrink-0 rounded-full object-cover"
+            />
           ) : null}
-        </p>
+          <p className="text-sm text-slate-600">
+            Coach:{" "}
+            <span className="font-semibold text-slate-900">
+              {coach ? (coach.full_name ?? coach.email) : "Not joined a coach yet"}
+            </span>
+            {coach ? (
+              <>
+                <br />
+                <span className="text-slate-500">{coach.email}</span>
+              </>
+            ) : null}
+          </p>
+        </div>
         <p className="text-sm text-slate-600">
           Plan:{" "}
           <span

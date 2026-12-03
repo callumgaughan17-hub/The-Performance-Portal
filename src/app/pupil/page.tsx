@@ -36,7 +36,7 @@ export default async function PupilDashboard() {
   const coach = profile.coach_id
     ? await supabase
         .from("profiles")
-        .select("full_name, email")
+        .select("full_name, email, photo_url")
         .eq("id", profile.coach_id)
         .single()
         .then((r) => r.data)
@@ -211,11 +211,24 @@ export default async function PupilDashboard() {
       <section className="card space-y-3">
         <SectionHeading>Your coach</SectionHeading>
         {coach ? (
-          <p className="text-sm text-slate-600">
-            <strong>{coach.full_name ?? coach.email}</strong>
-            <br />
-            <span className="text-slate-500">{coach.email}</span>
-          </p>
+          <div className="flex items-center gap-3">
+            {coach.photo_url ? (
+              <img
+                src={coach.photo_url}
+                alt=""
+                className="h-12 w-12 shrink-0 rounded-full object-cover"
+              />
+            ) : (
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-teal-600 text-xl font-bold text-white">
+                {(coach.full_name ?? coach.email).trim().charAt(0).toUpperCase() || "C"}
+              </span>
+            )}
+            <p className="text-sm text-slate-600">
+              <strong>{coach.full_name ?? coach.email}</strong>
+              <br />
+              <span className="text-slate-500">{coach.email}</span>
+            </p>
+          </div>
         ) : (
           <>
             <p className="text-sm text-slate-600">

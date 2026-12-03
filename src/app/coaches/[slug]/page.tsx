@@ -58,9 +58,17 @@ export default async function CoachPage({ params }: Props) {
 
       <section className="card space-y-3">
         <div className="flex items-start gap-3">
-          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-teal-600 text-2xl font-bold text-white">
-            {name.trim().charAt(0).toUpperCase() || "C"}
-          </span>
+          {coach.photo_url ? (
+            <img
+              src={coach.photo_url}
+              alt={`${name} — profile photo`}
+              className="h-20 w-20 shrink-0 rounded-full object-cover"
+            />
+          ) : (
+            <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-teal-600 text-3xl font-bold text-white">
+              {name.trim().charAt(0).toUpperCase() || "C"}
+            </span>
+          )}
           <div>
             <h1 className="font-display text-3xl font-bold leading-tight text-slate-900">
               {name}

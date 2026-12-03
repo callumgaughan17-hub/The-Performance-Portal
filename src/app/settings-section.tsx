@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
 
 /** One collapsible section of the coach Settings page — tap the
     heading and the section opens/closes like a dropdown, so the
-    page isn't nine fully-expanded sections long. Diary hours is
-    open by default; the rest start collapsed. Toggles are
-    independent: opening one never closes another.
+    page isn't nine fully-expanded sections long. Everything starts
+    collapsed. Toggles are independent: opening one never closes
+    another.
     The heading keeps the SectionHeading look (Playfair serif +
     emerald-to-gold bar) with a chevron that rotates when open.
     The content is rendered only while open, and the button is a

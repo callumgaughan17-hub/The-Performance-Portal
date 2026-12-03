@@ -35,6 +35,7 @@ import {
 import { ActionForm } from "@/app/action-form";
 import { SubmitButton } from "@/app/submit-button";
 import SettingsSection from "@/app/settings-section";
+import PhotoUploadForm from "@/app/coach/settings/photo-upload-form";
 import EmptyState from "@/app/empty-state";
 import InviteCodeForm from "@/app/coach/invite-code-form";
 import { publicAppUrl, inviteLink } from "@/lib/appUrl";
@@ -69,10 +70,11 @@ const WEEKDAYS: { n: number; label: string }[] = [
  * page; every section here already renders an empty state when
  * its data is null, so a failed request degrades instead.
  *
- * The profile columns Settings writes (club, bio, email_notify_*,
- * public_page, public_slug) only exist once
- * supabase/schema-settings.sql and
- * supabase/schema-public-coach-pages.sql have been run, so
+ * The profile columns Settings writes (club, bio, photo_url,
+ * email_notify_*, public_page, public_slug) only exist once
+ * supabase/schema-settings.sql,
+ * supabase/schema-public-coach-pages.sql and
+ * supabase/schema-coach-photo.sql have been run, so
  * the page reads profiles with select("*") and treats a missing
  * column as its default — it renders before the SQL is run.
  */
@@ -85,6 +87,9 @@ function safeQuery<T>(
 type CoachProfileExtras = {
   club?: string | null;
   bio?: string | null;
+  /** Profile photo URL (schema-coach-photo.sql). Undefined until
+   * that SQL has been run; read as "no photo" then. */
+  photo_url?: string | null;
   email_notify_bookings?: boolean | null;
   email_notify_payments?: boolean | null;
   email_notify_reminders?: boolean | null;
@@ -227,7 +232,7 @@ export default async function CoachSettingsPage() {
         to one monitor, so scores from different systems never mix.
         Pupils keep their own system; changing yours does not
         rewrite theirs. */}
-      <SettingsSection title="Tracking system" defaultOpen contentClassName="space-y-3 pt-3">
+      <SettingsSection title="Tracking system" contentClassName="space-y-3 pt-3">
         <p className="text-sm text-slate-600">
           Which launch monitor do you coach with? Your Test Area and
           leaderboards show the tests for this system. Currently:{" "}
@@ -256,7 +261,7 @@ export default async function CoachSettingsPage() {
       </SettingsSection>
 
       {/* (a) Diary hours — 12 hourly slots, 08:00–19:00 starts. */}
-      <SettingsSection title="Diary hours" defaultOpen contentClassName="space-y-4 pt-4">
+      <SettingsSection title="Diary hours" contentClassName="space-y-4 pt-4">
         <p className="text-sm text-slate-600">
           Tick the hours you offer each day. Lessons are 60 minutes,
           starting on the hour from 8:00am — the last lesson starts at
@@ -803,6 +808,10 @@ export default async function CoachSettingsPage() {
         <p className="text-sm text-slate-600">
           This is what your pupils see about you.
         </p>
+        <PhotoUploadForm
+          photoUrl={profile.photo_url ?? null}
+          name={profile.full_name ?? ""}
+        />
         <ActionForm action={savePublicProfile} className="space-y-3" savedMessage="Profile saved.">
           <div>
             <label className="label" htmlFor="settings-full-name">Display name</label>

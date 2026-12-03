@@ -33,6 +33,20 @@ function CoachInitial({ name }: { name: string }) {
   );
 }
 
+/** Coach photo when one is set, initials avatar otherwise. */
+function CoachAvatar({ coach }: { coach: PublicCoach }) {
+  if (coach.photo_url) {
+    return (
+      <img
+        src={coach.photo_url}
+        alt=""
+        className="h-12 w-12 shrink-0 rounded-full object-cover"
+      />
+    );
+  }
+  return <CoachInitial name={coach.full_name ?? "Golf coach"} />;
+}
+
 export default async function CoachesPage() {
   const coaches = await listPublicCoaches();
   const allPackages = await listPublicPackages();
@@ -96,7 +110,7 @@ export default async function CoachesPage() {
                 className="card block space-y-3"
               >
                 <span className="flex items-start gap-3">
-                  <CoachInitial name={name} />
+                  <CoachAvatar coach={coach} />
                   <span>
                     <span className="block font-display text-2xl font-bold leading-tight text-slate-900">
                       {name}

@@ -215,6 +215,169 @@ export async function savePublicPage(
   return { ok: true };
 }
 
+/* ------------------------------------------------------------------ */
+/* Coach profile photo (schema-coach-photo.sql)                        */
+/* ------------------------------------------------------------------ */
+
+const COACH_PHOTO_BUCKET = "coach-photos";
+const COACH_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+const COACH_PHOTO_MIMES = ["image/jpeg", "image/png", "image/webp"] as const;
+type CoachPhotoMime = (typeof COACH_PHOTO_MIMES)[number];
+const COACH_PHOTO_EXT: Record<CoachPhotoMime, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+
+/**
+ * Step 1 of a coach photo upload: validate the file (image only,
+ * max 5 MB) and mint a signed upload URL. The browser uploads the
+ * file straight to Supabase Storage, then calls saveCoachPhoto
+ * (step 2). Same signed-upload pattern as getSwingUploadUrl
+ * (actions-stage2.ts). The path is stable per coach —
+ * <coach_id>/photo.<ext> — so re-uploading replaces the photo and
+ * the public URL never changes.
+ */
+export async function getCoachPhotoUploadUrl(input: {
+  fileName: string;
+  mime: string;
+  sizeBytes: number;
+}): Promise<{ token: string; path: string }> {
+  const session = await requireCoach();
+  if (!session) {
+    throw new Error("Only coaches can do that. Sign in as a coach first.");
+  }
+  if (!(COACH_PHOTO_MIMES as readonly string[]).includes(input.mime)) {
+    throw new Error("Choose a JPG, PNG or WebP photo.");
+  }
+  if (input.sizeBytes > COACH_PHOTO_MAX_BYTES) {
+    throw new Error(
+      `That photo is ${(input.sizeBytes / (1024 * 1024)).toFixed(1)} MB — the limit is 5 MB. Pick a smaller one.`,
+    );
+  }
+  const ext = COACH_PHOTO_EXT[input.mime as CoachPhotoMime];
+  const path = `${session.userId}/photo.${ext}`;
+  const admin = createAdminClient();
+  const { data, error } = await admin.storage
+    .from(COACH_PHOTO_BUCKET)
+    .createSignedUploadUrl(path);
+  if (error || !data) {
+    throw new Error(error?.message ?? "Could not start the upload. Try again.");
+  }
+  return { token: data.token, path: data.path };
+}
+
+/** Revalidate every surface that shows the coach's photo. */
+async function revalidateCoachPhoto(
+  admin: ReturnType<typeof createAdminClient>,
+  coachId: string,
+) {
+  revalidatePath("/coach/settings");
+  revalidatePath("/coaches");
+  revalidatePath("/pupil");
+  const { data } = await admin
+    .from("profiles")
+    .select("public_slug")
+    .eq("id", coachId)
+    .single();
+  const slug = (data as { public_slug: string | null } | null)?.public_slug;
+  if (slug) revalidatePath(`/coaches/${slug}`);
+}
+
+/**
+ * Step 2 of a coach photo upload: save the public URL of the file
+ * just uploaded to profiles.photo_url. The path must be the
+ * coach's own stable photo path — a path for anyone else is
+ * refused. Any previous extension of the same photo is tidied
+ * away best-effort, so the bucket never keeps a stale copy.
+ */
+export async function saveCoachPhoto(photoPath: string): Promise<SettingsResult> {
+  const session = await requireCoach();
+  if (!session) return notCoach();
+  const valid = (["jpg", "png", "webp"] as const).some(
+    (ext) => photoPath === `${session.userId}/photo.${ext}`,
+  );
+  if (!valid) {
+    return {
+      ok: false,
+      error: "That photo path doesn't look right — try uploading again.",
+    };
+  }
+  const admin = createAdminClient();
+  const stale = (["jpg", "png", "webp"] as const)
+    .filter((ext) => photoPath !== `${session.userId}/photo.${ext}`)
+    .map((ext) => `${session.userId}/photo.${ext}`);
+  try {
+    await admin.storage.from(COACH_PHOTO_BUCKET).remove(stale);
+  } catch {
+    // Best effort only — a stale copy is invisible, never fatal.
+  }
+  const { data } = admin.storage
+    .from(COACH_PHOTO_BUCKET)
+    .getPublicUrl(photoPath);
+  const { error } = await admin
+    .from("profiles")
+    .update({ photo_url: data.publicUrl })
+    .eq("id", session.userId);
+  if (error) {
+    if (/photo_url/.test(error.message)) {
+      return {
+        ok: false,
+        error: "Profile photos are still being set up — try again shortly.",
+      };
+    }
+    return { ok: false, error: error.message };
+  }
+  await revalidateCoachPhoto(admin, session.userId);
+  return { ok: true };
+}
+
+/**
+ * Remove the coach's profile photo: delete the file from storage
+ * (best effort) and clear profiles.photo_url. The public page and
+ * directory fall back to the initials avatar.
+ */
+export async function removeCoachPhoto(): Promise<SettingsResult> {
+  const session = await requireCoach();
+  if (!session) return notCoach();
+  const admin = createAdminClient();
+  const { data: profile } = await admin
+    .from("profiles")
+    .select("photo_url")
+    .eq("id", session.userId)
+    .single();
+  const url = (profile as { photo_url: string | null } | null)?.photo_url;
+  if (url) {
+    const marker = `/${COACH_PHOTO_BUCKET}/`;
+    const idx = url.indexOf(marker);
+    if (idx >= 0) {
+      const path = url.slice(idx + marker.length).split("?")[0];
+      if (path.startsWith(`${session.userId}/`)) {
+        try {
+          await admin.storage.from(COACH_PHOTO_BUCKET).remove([path]);
+        } catch {
+          // Best effort only — the column clear below is what matters.
+        }
+      }
+    }
+  }
+  const { error } = await admin
+    .from("profiles")
+    .update({ photo_url: null })
+    .eq("id", session.userId);
+  if (error) {
+    if (/photo_url/.test(error.message)) {
+      return {
+        ok: false,
+        error: "Profile photos are still being set up — try again shortly.",
+      };
+    }
+    return { ok: false, error: error.message };
+  }
+  await revalidateCoachPhoto(admin, session.userId);
+  return { ok: true };
+}
+
 /** First free slug for a name: callum-gaughan, then
  * callum-gaughan-2, callum-gaughan-3, … */
 async function mintPublicSlug(
