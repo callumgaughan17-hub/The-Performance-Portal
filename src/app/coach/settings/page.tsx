@@ -774,8 +774,10 @@ export default async function CoachSettingsPage() {
       {/* (f) Notifications. */}
       <SettingsSection title="Notifications" contentClassName="space-y-3 pt-3">
         <p className="text-sm text-slate-600">
-          In-app notifications always arrive in your Inbox — these
-          switches only control whether you also get the email copy.
+          In-app notifications always arrive in your Inbox. The
+          switches below control whether you also get the email copy —
+          push notifications are separate, and you can turn them on
+          below.
         </p>
         <ActionForm action={saveNotificationPrefs} className="space-y-2" savedMessage="Notification settings saved.">
           <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
@@ -811,6 +813,10 @@ export default async function CoachSettingsPage() {
             Push notifications
           </p>
           <PushSubscribeToggle />
+          <p className="mt-1 text-xs text-slate-500">
+            Push takes effect as soon as you tick the box — you do not
+            need to press Save notification settings.
+          </p>
         </div>
       </SettingsSection>
 
