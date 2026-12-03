@@ -22,6 +22,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://www.theperformanceportal.co.uk"),
   title: "The Performance Portal — TPP",
   description:
     "Coach & Client Hub: swing video, drills, Trackman Combine, Targets & Goals, booking, messaging and Rewards.",
