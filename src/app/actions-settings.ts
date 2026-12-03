@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { isLaunchMonitor } from "@/lib/launch-monitor";
+import { slugifyName } from "@/lib/public-coaches";
 
 /**
  * Coach settings actions (/coach/settings).
@@ -141,6 +142,97 @@ export async function saveNotificationPrefs(
   if (error) return { ok: false, error: error.message };
   revalidatePath("/coach/settings");
   return { ok: true };
+}
+
+/**
+ * Coach switches their public coach page on or off
+ * (schema-public-coach-pages.sql). OFF by default — nobody gets a
+ * public page unless they switch it on. Turning it on mints a
+ * stable slug from their display name (callum-gaughan, then
+ * callum-gaughan-2 if taken); the slug never changes when the name
+ * does, so the public URL stays put. Turning it off hides the page
+ * but keeps the slug, so switching back on restores the same URL.
+ * A coach with no display name yet must add one first (Public
+ * profile section above).
+ */
+export async function savePublicPage(
+  _prev: SettingsResult,
+  fd: FormData,
+): Promise<SettingsResult> {
+  const session = await requireCoach();
+  if (!session) return notCoach();
+  const on = fd.get("public_page") === "on";
+  const admin = createAdminClient();
+  const { data: profile, error: readError } = await admin
+    .from("profiles")
+    .select("full_name, public_page, public_slug")
+    .eq("id", session.userId)
+    .single();
+  if (readError || !profile) {
+    if (/public_page|public_slug/.test(readError?.message ?? "")) {
+      return {
+        ok: false,
+        error: "Public coach pages are still being set up — try again shortly.",
+      };
+    }
+    return {
+      ok: false,
+      error: readError?.message ?? "Could not load your profile.",
+    };
+  }
+  const row = profile as {
+    full_name: string | null;
+    public_page: boolean | null;
+    public_slug: string | null;
+  };
+  let slug = row.public_slug ?? null;
+  if (on && !slug) {
+    if (!row.full_name?.trim()) {
+      return {
+        ok: false,
+        error:
+          "Add your display name first (Public profile above), then switch your page on.",
+      };
+    }
+    slug = await mintPublicSlug(admin, row.full_name);
+  }
+  const { error } = await admin
+    .from("profiles")
+    .update({ public_page: on, public_slug: slug })
+    .eq("id", session.userId);
+  if (error) {
+    if (/public_page|public_slug/.test(error.message)) {
+      return {
+        ok: false,
+        error: "Public coach pages are still being set up — try again shortly.",
+      };
+    }
+    return { ok: false, error: error.message };
+  }
+  revalidatePath("/coach/settings");
+  revalidatePath("/coaches");
+  if (slug) revalidatePath(`/coaches/${slug}`);
+  return { ok: true };
+}
+
+/** First free slug for a name: callum-gaughan, then
+ * callum-gaughan-2, callum-gaughan-3, … */
+async function mintPublicSlug(
+  admin: ReturnType<typeof createAdminClient>,
+  fullName: string,
+): Promise<string> {
+  const base = slugifyName(fullName);
+  let slug = base;
+  for (let n = 2; n <= 99; n++) {
+    const { data } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("public_slug", slug)
+      .limit(1);
+    if (!data?.length) return slug;
+    slug = `${base}-${n}`;
+  }
+  return `${base}-${Date.now()}`;
 }
 
 /**

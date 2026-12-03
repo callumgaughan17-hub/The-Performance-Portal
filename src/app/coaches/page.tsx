@@ -1,0 +1,137 @@
+export const dynamic = "force-dynamic";
+
+import Link from "next/link";
+import type { Metadata } from "next";
+import {
+  listPublicCoaches,
+  listPublicPackages,
+  type PublicCoach,
+} from "@/lib/public-coaches";
+import { effectivePackages } from "@/lib/pricing";
+import { fmtPence } from "@/lib/booking";
+
+export const metadata: Metadata = {
+  title: "Golf Coaches | The Performance Portal",
+  description:
+    "Find a golf coach on The Performance Portal — swing video feedback, drills, Trackman Combine tests and goals, in one place.",
+};
+
+/** Short bio excerpt for a directory card. */
+function excerpt(bio: string | null, max = 140): string | null {
+  if (!bio) return null;
+  const text = bio.trim();
+  if (!text) return null;
+  return text.length > max ? `${text.slice(0, max).trimEnd()}…` : text;
+}
+
+/** Initials avatar — same look as the sign-up cards on the home page. */
+function CoachInitial({ name }: { name: string }) {
+  return (
+    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-teal-600 text-xl font-bold text-white">
+      {name.trim().charAt(0).toUpperCase() || "C"}
+    </span>
+  );
+}
+
+export default async function CoachesPage() {
+  const coaches = await listPublicCoaches();
+  const allPackages = await listPublicPackages();
+
+  // Cheapest visible package per coach, for the "from £X" line.
+  const fromPrice = new Map<string, number>();
+  for (const coach of coaches) {
+    const rows = allPackages.filter(
+      (p) => p.coach_id === null || p.coach_id === coach.id,
+    );
+    const visible = effectivePackages(rows).filter((p) => p.active);
+    if (visible.length) {
+      const cheapest = visible[0];
+      if (cheapest) fromPrice.set(coach.id, cheapest.price_pence);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <section>
+        <h1 className="font-display text-3xl font-bold leading-tight text-masters-800">
+          Find your coach
+        </h1>
+        <p className="mt-2 text-sm leading-6 text-slate-600">
+          Golf coaches on The Performance Portal — swing video feedback,
+          drills, Combine tests and goals, in one place. Pick a coach to
+          see their packages and join them.
+        </p>
+      </section>
+
+      {!coaches.length ? (
+        <section className="card">
+          <h2 className="font-semibold text-masters-800">
+            No coaches listed yet
+          </h2>
+          <p className="mt-1 text-sm leading-6 text-slate-600">
+            No coach has switched their public page on yet — check back
+            soon.
+          </p>
+          <p className="mt-3 text-sm leading-6 text-slate-600">
+            Are you a coach?{" "}
+            <Link
+              href="/sign-up?role=coach"
+              className="font-semibold text-masters-700 underline"
+            >
+              Sign up
+            </Link>{" "}
+            and switch your public page on from Coach Settings.
+          </p>
+        </section>
+      ) : (
+        <section className="space-y-3 md:grid md:grid-cols-2 md:gap-4 md:space-y-0">
+          {coaches.map((coach: PublicCoach) => {
+            const name = coach.full_name ?? "Golf coach";
+            const price = fromPrice.get(coach.id);
+            const bio = excerpt(coach.bio);
+            return (
+              <Link
+                key={coach.id}
+                href={`/coaches/${coach.public_slug}`}
+                className="card block space-y-3"
+              >
+                <span className="flex items-start gap-3">
+                  <CoachInitial name={name} />
+                  <span>
+                    <span className="block font-display text-2xl font-bold leading-tight text-slate-900">
+                      {name}
+                    </span>
+                    {coach.club ? (
+                      <span className="mt-0.5 block text-sm text-slate-600">
+                        {coach.club}
+                      </span>
+                    ) : null}
+                  </span>
+                </span>
+                {bio ? (
+                  <span className="block text-sm leading-6 text-slate-600">
+                    {bio}
+                  </span>
+                ) : null}
+                <span className="flex items-center justify-between gap-2 text-sm">
+                  {price !== undefined ? (
+                    <span className="font-semibold text-masters-700">
+                      Lessons from {fmtPence(price)}
+                    </span>
+                  ) : (
+                    <span className="text-slate-500">
+                      Packages on request
+                    </span>
+                  )}
+                  <span className="font-semibold text-gold">
+                    View coach →
+                  </span>
+                </span>
+              </Link>
+            );
+          })}
+        </section>
+      )}
+    </div>
+  );
+}

@@ -16,6 +16,7 @@ import {
 import { effectivePackages } from "@/lib/pricing";
 import {
   savePublicProfile,
+  savePublicPage,
   saveNotificationPrefs,
   saveLaunchMonitor,
   removePupil,
@@ -68,8 +69,10 @@ const WEEKDAYS: { n: number; label: string }[] = [
  * page; every section here already renders an empty state when
  * its data is null, so a failed request degrades instead.
  *
- * The profile columns Settings writes (club, bio, email_notify_*)
- * only exist once supabase/schema-settings.sql has been run, so
+ * The profile columns Settings writes (club, bio, email_notify_*,
+ * public_page, public_slug) only exist once
+ * supabase/schema-settings.sql and
+ * supabase/schema-public-coach-pages.sql have been run, so
  * the page reads profiles with select("*") and treats a missing
  * column as its default — it renders before the SQL is run.
  */
@@ -85,6 +88,10 @@ type CoachProfileExtras = {
   email_notify_bookings?: boolean | null;
   email_notify_payments?: boolean | null;
   email_notify_reminders?: boolean | null;
+  /** Public coach page (schema-public-coach-pages.sql). Undefined
+   * until that SQL has been run; read as "off" then. */
+  public_page?: boolean | null;
+  public_slug?: string | null;
 };
 
 /** The four reward triggers, in the order they appear in Settings
@@ -831,6 +838,41 @@ export default async function CoachSettingsPage() {
           </div>
           <SubmitButton className="btn-gold" pendingLabel="Saving…">
             Save profile
+          </SubmitButton>
+        </ActionForm>
+      </SettingsSection>
+
+      {/* (g2) Public coach page — anyone on the internet can see it. */}
+      <SettingsSection title="Public coach page" contentClassName="space-y-3 pt-3">
+        <p className="text-sm text-slate-600">
+          Your public page at /coaches — anyone can see it without
+          signing in. It shows your name, club, bio and lesson
+          packages, with a button to join you as a pupil. It never
+          shows your email, your pupils, or your diary. Off by
+          default: nobody gets a public page unless they switch it on.
+        </p>
+        {profile.public_page && profile.public_slug ? (
+          <p className="rounded-xl bg-gold-soft px-3 py-2 text-sm text-slate-700">
+            Your public page is live:{" "}
+            <Link
+              href={`/coaches/${profile.public_slug}`}
+              className="font-semibold text-masters-700 underline"
+            >
+              {publicAppUrl()}/coaches/{profile.public_slug}
+            </Link>
+          </p>
+        ) : null}
+        <ActionForm action={savePublicPage} className="space-y-3" savedMessage="Public page setting saved.">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+            <input
+              type="checkbox"
+              name="public_page"
+              defaultChecked={profile.public_page ?? false}
+            />
+            Show my public coach page
+          </label>
+          <SubmitButton className="btn-primary" pendingLabel="Saving…">
+            Save public page setting
           </SubmitButton>
         </ActionForm>
       </SettingsSection>
