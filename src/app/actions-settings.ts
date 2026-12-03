@@ -57,9 +57,16 @@ export async function savePublicProfile(
   if (!session) return notCoach();
   const fullName = str(fd, "full_name");
   const club = str(fd, "club");
+  const location = str(fd, "location");
   const bio = str(fd, "bio");
   if (!fullName) {
     return { ok: false, error: "Add your display name first." };
+  }
+  if (location.length > 100) {
+    return {
+      ok: false,
+      error: "Keep your location to 100 characters or fewer.",
+    };
   }
   if (bio.length > 500) {
     return {
@@ -70,11 +77,13 @@ export async function savePublicProfile(
   const admin = createAdminClient();
   const { error } = await admin
     .from("profiles")
-    .update({ full_name: fullName, club, bio })
+    .update({ full_name: fullName, club, location, bio })
     .eq("id", session.userId);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/coach/settings");
   revalidatePath("/coach");
+  revalidatePath("/coaches");
+  revalidatePath("/pupil");
   return { ok: true };
 }
 

@@ -37,7 +37,7 @@ export default async function PupilProfilePage() {
       ? safeQuery(
           supabase
             .from("profiles")
-            .select("full_name, email, launch_monitor, photo_url")
+            .select("full_name, email, launch_monitor, photo_url, location")
             .eq("id", pupil.coach_id)
             .single(),
         )
@@ -52,7 +52,7 @@ export default async function PupilProfilePage() {
         .maybeSingle(),
     ),
   ]);
-  const coach = coachRes.data as { full_name: string | null; email: string; launch_monitor?: string | null; photo_url?: string | null } | null;
+  const coach = coachRes.data as { full_name: string | null; email: string; launch_monitor?: string | null; photo_url?: string | null; location?: string | null } | null;
   const goals = goalsRes.data as { current_handicap: number | null } | null;
   const isPaid = pupil.pupil_tier === "paid";
 
@@ -116,6 +116,12 @@ export default async function PupilProfilePage() {
               <>
                 <br />
                 <span className="text-slate-500">{coach.email}</span>
+                {coach.location?.trim() ? (
+                  <>
+                    <br />
+                    <span className="text-slate-500">{coach.location.trim()}</span>
+                  </>
+                ) : null}
               </>
             ) : null}
           </p>

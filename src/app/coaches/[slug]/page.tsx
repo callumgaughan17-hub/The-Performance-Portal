@@ -76,6 +76,24 @@ export default async function CoachPage({ params }: Props) {
             {coach.club ? (
               <p className="mt-0.5 text-sm text-slate-600">{coach.club}</p>
             ) : null}
+            {coach.location?.trim() ? (
+              <p className="mt-0.5 flex items-center gap-1 text-sm text-slate-600">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-3.5 w-3.5 shrink-0"
+                  aria-hidden="true"
+                >
+                  <path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11Z" />
+                  <circle cx="12" cy="10" r="2.5" />
+                </svg>
+                {coach.location.trim()}
+              </p>
+            ) : null}
             <p className="mt-1 flex flex-wrap gap-2 text-xs font-bold">
               <span className="rounded-full bg-white/15 px-3 py-1.5 text-masters-800 ring-1 ring-masters-200">
                 {launchMonitorLabel(coach.launch_monitor)}

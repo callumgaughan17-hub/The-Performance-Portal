@@ -70,11 +70,12 @@ const WEEKDAYS: { n: number; label: string }[] = [
  * page; every section here already renders an empty state when
  * its data is null, so a failed request degrades instead.
  *
- * The profile columns Settings writes (club, bio, photo_url,
- * email_notify_*, public_page, public_slug) only exist once
- * supabase/schema-settings.sql,
- * supabase/schema-public-coach-pages.sql and
- * supabase/schema-coach-photo.sql have been run, so
+ * The profile columns Settings writes (club, location, bio,
+ * photo_url, email_notify_*, public_page, public_slug) only exist
+ * once supabase/schema-settings.sql,
+ * supabase/schema-public-coach-pages.sql,
+ * supabase/schema-coach-photo.sql and
+ * supabase/schema-coach-location.sql have been run, so
  * the page reads profiles with select("*") and treats a missing
  * column as its default — it renders before the SQL is run.
  */
@@ -86,6 +87,9 @@ function safeQuery<T>(
 
 type CoachProfileExtras = {
   club?: string | null;
+  /** Where the coach is based (schema-coach-location.sql).
+   * Undefined until that SQL has been run; read as empty then. */
+  location?: string | null;
   bio?: string | null;
   /** Profile photo URL (schema-coach-photo.sql). Undefined until
    * that SQL has been run; read as "no photo" then. */
@@ -834,6 +838,17 @@ export default async function CoachSettingsPage() {
             />
           </div>
           <div>
+            <label className="label" htmlFor="settings-location">Location</label>
+            <input
+              id="settings-location"
+              name="location"
+              className="input"
+              maxLength={100}
+              placeholder="e.g. Rotherham, South Yorkshire"
+              defaultValue={profile.location ?? ""}
+            />
+          </div>
+          <div>
             <label className="label" htmlFor="settings-bio">Short bio (max 500 characters)</label>
             <textarea
               id="settings-bio"
@@ -855,7 +870,7 @@ export default async function CoachSettingsPage() {
       <SettingsSection title="Public coach page" contentClassName="space-y-3 pt-3">
         <p className="text-sm text-slate-600">
           Your public page at /coaches — anyone can see it without
-          signing in. It shows your name, club, bio and lesson
+          signing in. It shows your name, club, location, bio and lesson
           packages, with a button to join you as a pupil. It never
           shows your email, your pupils, or your diary. Off by
           default: nobody gets a public page unless they switch it on.

@@ -30,6 +30,8 @@ export type PublicCoach = {
   invite_code: string | null;
   /** Coach's public profile photo URL — null until they upload one. */
   photo_url: string | null;
+  /** Where the coach is based (e.g. "Rotherham, South Yorkshire") — null until they enter one. */
+  location: string | null;
 };
 
 /** One row of the public_coach_packages view. */
@@ -46,7 +48,7 @@ export type PublicPackage = {
 };
 
 const COACH_COLUMNS =
-  "id, full_name, public_slug, club, bio, years_playing, launch_monitor, invite_code, photo_url";
+  "id, full_name, public_slug, club, bio, years_playing, launch_monitor, invite_code, photo_url, location";
 
 const PACKAGE_COLUMNS =
   "id, coach_id, name, price_pence, lessons_count, duration_days, blurb, includes, active";
