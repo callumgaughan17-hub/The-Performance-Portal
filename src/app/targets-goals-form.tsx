@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useEffect, useRef } from "react";
 import { useFormState } from "react-dom";
 import {
   saveTargetsGoals,
@@ -7,6 +8,47 @@ import {
 } from "@/app/actions-stage2";
 import { SavedNote } from "@/app/saved-note";
 import { SubmitButton } from "@/app/submit-button";
+
+/**
+ * A textarea that grows taller as text is typed (and shrinks back
+ * when text is deleted), so long text is never cut off sideways
+ * the way a single-line input cuts it off. Resizes on mount too,
+ * so an existing long value shows in full when the page loads.
+ * Height is capped so a very long entry scrolls instead of
+ * growing without limit. Pure JS sizing (no `field-sizing:
+ * content`) so it works in Safari on iPhone inside the PWA.
+ */
+const AUTOGROW_MAX_PX = 320;
+
+function AutoGrowTextarea(
+  props: React.TextareaHTMLAttributes<HTMLTextAreaElement>,
+) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const resize = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, AUTOGROW_MAX_PX)}px`;
+    el.style.overflowY =
+      el.scrollHeight > AUTOGROW_MAX_PX ? "auto" : "hidden";
+  }, []);
+  useEffect(() => {
+    resize();
+  }, [resize]);
+  const { onInput, style, ...rest } = props;
+  return (
+    <textarea
+      {...rest}
+      ref={ref}
+      rows={2}
+      onInput={(e) => {
+        resize();
+        onInput?.(e);
+      }}
+      style={{ resize: "none", ...style }}
+    />
+  );
+}
 
 export type TargetsGoalsValues = {
   current_handicap: number | null;
@@ -85,7 +127,7 @@ export function TargetsGoalsForm(props: {
         <label className="label" htmlFor="focus">
           Current focus
         </label>
-        <input
+        <AutoGrowTextarea
           id="focus"
           name="focus"
           className="input"
