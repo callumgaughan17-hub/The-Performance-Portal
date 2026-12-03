@@ -12,6 +12,11 @@
  *
  * The recipient's email address is read from their profiles row —
  * never typed in by the caller.
+ *
+ * One exception is structural, not caller-dependent: the
+ * "message" kind NEVER emails — chat messages get an in-app row
+ * + push only. Even a future caller that forgets skipEmail cannot
+ * email a message (see neverEmail in createNotification).
  */
 import { createAdminClient } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/email";
@@ -32,7 +37,8 @@ export type NotificationKind =
   | "tier_cancelled"
   | "lesson_note"
   | "trial_ending"
-  | "trial_ended";
+  | "trial_ended"
+  | "message";
 
 /**
  * Which email_notify_* column gates a coach notification kind.
@@ -57,13 +63,13 @@ function coachEmailPrefFor(kind: NotificationKind): string | null {
 
 /**
  * Which page a push notification opens when tapped, for this
- * notification kind and recipient. There is no "message" kind —
- * messages do not create notification rows — so every kind here
- * is one of the NotificationKind values above.
+ * notification kind and recipient.
  */
 function pushUrlFor(kind: NotificationKind, role: "coach" | "pupil"): string {
   const base = role === "coach" ? "/coach" : "/pupil";
   switch (kind) {
+    case "message":
+      return `${base}/messages`;
     case "booking_made":
     case "booking_cancelled":
     case "lesson_reminder":
@@ -102,6 +108,11 @@ export async function createNotification(input: {
   skipEmail?: boolean;
 }): Promise<{ id: number | null; emailStatus: string }> {
   const admin = createAdminClient();
+  // The "message" kind NEVER emails — chat messages get an in-app
+  // row + push only, so a chatty thread never spams anyone's
+  // inbox. Structural (not caller-dependent): even a future caller
+  // that forgets skipEmail cannot email a message.
+  const neverEmail = input.kind === "message";
   // Who is this for, and what email do we send it to?
   let emailTo: string | null = null;
   // Coach recipients: honour their email prefs (Settings). The
@@ -204,8 +215,9 @@ export async function createNotification(input: {
     return { id: row.id, emailStatus: "muted" };
   }
 
-  if (input.skipEmail || !emailTo) {
-    const status = input.skipEmail ? "not_configured" : "failed";
+  if (input.skipEmail || neverEmail || !emailTo) {
+    const status =
+      input.skipEmail || neverEmail ? "not_configured" : "failed";
     await admin
       .from("notifications")
       .update({ email_status: status })
