@@ -10,8 +10,11 @@ import {
 } from "@/app/actions-voiceover";
 import {
   ANNOTATION_COLORS,
+  ANNOTATION_SHAPES,
+  drawStrokeOnCanvas,
   parseAnnotation,
   type Stroke,
+  type StrokeShape,
 } from "@/lib/annotation";
 import {
   formatVoiceoverTime,
@@ -43,10 +46,15 @@ const SPEEDS = [1, 0.5, 0.25] as const;
  * Restart both keeps the two videos together).
  *
  * The coach also gets drawing: pause the video, draw swing-plane
- * lines straight onto the frame (gold / red / blue / white), undo,
- * clear, and save. The drawing is stored as overlay data (strokes +
- * the video time it was drawn at) — the video file is never
- * re-encoded — and the pupil sees it on their own Swings page.
+ * lines straight onto the frame (gold / red / blue / white) —
+ * freehand, or a straight line, circle, rectangle or arrow dragged
+ * between two points — undo, clear, and save. The drawing is stored
+ * as overlay data (strokes + the video time it was drawn at) — the
+ * video file is never re-encoded — and the pupil sees it on their
+ * own Swings page. The video can also go full screen (a CSS
+ * overlay, so the drawing layer stays on top — the phone's native
+ * video player would hide it) and the coach can draw on the big
+ * picture from there, which is what makes it usable on a phone.
  *
  * And a synced voice-over: the coach records their voice while the
  * swing plays (pausing to talk over a frozen frame, or talking past
@@ -89,6 +97,10 @@ export function SwingPlayer({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const drawingRef = useRef<Stroke | null>(null);
+  // In-progress shape stroke (line/circle/rect/arrow): held in a
+  // ref and previewed live while dragging, committed to `strokes`
+  // only on pointer up — the saved strokes are never mutated.
+  const previewRef = useRef<Stroke | null>(null);
   // True once the Infinity/NaN duration workaround below has run
   // for the current video — reset when the video changes.
   const durationFixedRef = useRef(false);
@@ -141,6 +153,12 @@ export function SwingPlayer({
 
   const [toolsOpen, setToolsOpen] = useState(false);
   const [drawMode, setDrawMode] = useState(false);
+  // Drawing tool: freehand, or a two-point shape.
+  const [tool, setTool] = useState<StrokeShape>("free");
+  // CSS fullscreen (a fixed overlay, not the native video player
+  // — the native player hides the canvas, so drawing in it would
+  // be impossible). Works in the installed PWA on iPhone.
+  const [fullscreen, setFullscreen] = useState(false);
   const [color, setColor] = useState(ANNOTATION_COLORS[0].value);
   const [strokes, setStrokes] = useState<Stroke[]>(() => parseAnnotation(annotationJson).strokes);
   const [savedTime, setSavedTime] = useState<number | null>(() => parseAnnotation(annotationJson).time);
@@ -249,6 +267,11 @@ export function SwingPlayer({
     }
   }
 
+  // The drawing canvas exists when the tools are open, or when
+  // the video is full screen (a pupil sees the saved drawing big,
+  // a coach draws on it from the fullscreen toolbar).
+  const canvasVisible = toolsOpen || fullscreen;
+
   const redraw = useCallback((list: Stroke[]) => {
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
@@ -261,33 +284,39 @@ export function SwingPlayer({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.clearRect(0, 0, w, h);
-    for (const s of list) {
-      if (s.points.length === 0) continue;
-      ctx.strokeStyle = s.color;
-      ctx.lineWidth = s.width;
-      ctx.lineJoin = "round";
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      s.points.forEach((p, i) => {
-        if (i === 0) ctx.moveTo(p.x * w, p.y * h);
-        else ctx.lineTo(p.x * w, p.y * h);
-      });
-      ctx.stroke();
-    }
+    for (const s of list) drawStrokeOnCanvas(ctx, s, w, h);
   }, []);
 
   // Redraw whenever the tools open, the strokes change, the
-  // comparison changes, or the player is resized (e.g. phone
-  // rotated) — the canvas is sized to its wrapper each time.
+  // comparison changes, the player goes full screen, or the player
+  // is resized (e.g. phone rotated) — the canvas is sized to its
+  // wrapper each time, so entering fullscreen (which changes the
+  // wrapper size without a window resize) is covered here.
   useEffect(() => {
-    if (toolsOpen) redraw(strokes);
-  }, [toolsOpen, strokes, compareKey, redraw]);
+    if (canvasVisible) redraw(strokes);
+  }, [canvasVisible, strokes, compareKey, redraw]);
   useEffect(() => {
-    if (!toolsOpen) return;
+    if (!canvasVisible) return;
     const onResize = () => redraw(strokes);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
-  }, [toolsOpen, strokes, redraw]);
+  }, [canvasVisible, strokes, redraw]);
+
+  // Fullscreen housekeeping: stop the page behind scrolling, and
+  // let Escape close it.
+  useEffect(() => {
+    if (!fullscreen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFullscreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [fullscreen]);
 
   // Keep both videos at the chosen speed.
   useEffect(() => {
@@ -313,28 +342,68 @@ export function SwingPlayer({
       // kill the handler before the stroke was even created.
     }
     videoRef.current?.pause();
-    const stroke: Stroke = { color, width: 4, points: [pointerPoint(e)] };
-    drawingRef.current = stroke;
-    setStrokes((prev) => [...prev, stroke]);
+    const start = pointerPoint(e);
+    if (tool === "free") {
+      const stroke: Stroke = { color, width: 4, points: [start] };
+      drawingRef.current = stroke;
+      setStrokes((prev) => [...prev, stroke]);
+    } else {
+      // Shape tool: hold the two-point stroke in a ref and preview
+      // it live — it only joins the saved strokes on pointer up.
+      previewRef.current = {
+        shape: tool,
+        color,
+        width: 4,
+        points: [start, start],
+      };
+      redraw([...strokes, previewRef.current]);
+    }
   }
 
   function onPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
-    const current = drawingRef.current;
-    if (!drawMode || !current) return;
-    current.points.push(pointerPoint(e));
-    redraw([...strokes.slice(0, -1), current]);
+    if (!drawMode) return;
+    if (tool === "free") {
+      const current = drawingRef.current;
+      if (!current) return;
+      current.points.push(pointerPoint(e));
+      redraw([...strokes.slice(0, -1), current]);
+    } else {
+      const preview = previewRef.current;
+      if (!preview) return;
+      preview.points = [preview.points[0], pointerPoint(e)];
+      redraw([...strokes, preview]);
+    }
   }
 
   function onPointerUp() {
-    drawingRef.current = null;
-    // Sync the mutated stroke into state.
-    setStrokes((prev) => [...prev]);
+    if (tool === "free") {
+      drawingRef.current = null;
+      // Sync the mutated stroke into state.
+      setStrokes((prev) => [...prev]);
+      return;
+    }
+    const preview = previewRef.current;
+    previewRef.current = null;
+    if (!preview) return;
+    const [a, b] = preview.points;
+    // An accidental tap is not a shape — drop it rather than
+    // saving a dot.
+    if (Math.hypot(b.x - a.x, b.y - a.y) < 0.01) {
+      redraw(strokes);
+      return;
+    }
+    setStrokes((prev) => [...prev, preview]);
+    redraw([...strokes, preview]);
   }
 
   function onPointerCancel() {
     // iOS can cancel a touch stream (e.g. when it decides the
     // gesture is a scroll) — drop the in-progress stroke.
     drawingRef.current = null;
+    if (previewRef.current) {
+      previewRef.current = null;
+      redraw(strokes);
+    }
   }
 
   async function onSaveDrawing() {
@@ -364,6 +433,81 @@ export function SwingPlayer({
     videoRef.current.currentTime = savedTime;
     videoRef.current.pause();
     setScrub(savedTime);
+  }
+
+  // The coach's drawing controls — draw toggle, tool picker,
+  // colours, undo, clear, save. Used in the DRAW section and,
+  // with the dark variant, in the fullscreen toolbar so the coach
+  // can draw on the big picture without leaving fullscreen.
+  function drawControls(dark = false) {
+    const idleBtn = dark
+      ? "border border-white/40 text-white"
+      : "border border-slate-300 text-slate-800";
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-pressed={drawMode}
+          onClick={() => setDrawMode((v) => !v)}
+          className={`rounded-full px-3 py-1 text-sm font-bold ${
+            drawMode ? "bg-amber-400 text-stone-900" : idleBtn
+          }`}
+        >
+          {drawMode ? "Drawing on — tap the video" : "Start drawing"}
+        </button>
+        {ANNOTATION_SHAPES.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            aria-label={`Draw with the ${t.label.toLowerCase()} tool`}
+            aria-pressed={tool === t.value}
+            onClick={() => setTool(t.value)}
+            className={`rounded-full px-3 py-1 text-sm font-bold ${
+              tool === t.value ? "bg-amber-400 text-stone-900" : idleBtn
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+        {ANNOTATION_COLORS.map((c) => (
+          <button
+            key={c.value}
+            type="button"
+            aria-label={`Draw in ${c.label.toLowerCase()}`}
+            aria-pressed={color === c.value}
+            onClick={() => setColor(c.value)}
+            className={`h-8 w-8 rounded-full ring-2 ${
+              color === c.value ? "ring-slate-900" : "ring-black/10"
+            }`}
+            style={{ backgroundColor: c.value }}
+          />
+        ))}
+        <button
+          type="button"
+          disabled={strokes.length === 0}
+          onClick={() => setStrokes((prev) => prev.slice(0, -1))}
+          className={`rounded-full px-3 py-1 text-sm font-medium disabled:opacity-50 ${idleBtn}`}
+        >
+          Undo
+        </button>
+        <button
+          type="button"
+          disabled={strokes.length === 0}
+          onClick={() => setStrokes([])}
+          className={`rounded-full px-3 py-1 text-sm font-medium disabled:opacity-50 ${idleBtn}`}
+        >
+          Clear
+        </button>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={onSaveDrawing}
+          className="rounded-full bg-masters-700 px-3 py-1 text-sm font-semibold text-white disabled:opacity-50"
+        >
+          {saving ? "Saving…" : "Save drawing"}
+        </button>
+      </div>
+    );
   }
 
   /* ---------------------------------------------------------------- */
@@ -790,64 +934,110 @@ export function SwingPlayer({
   return (
     <div>
       <div className={compareSwing ? "grid gap-2 bg-black/5 p-2 sm:grid-cols-2" : ""}>
-        <div ref={wrapRef} className="relative">
-          {videoUrl ? (
-            <video
-              ref={videoRef}
-              src={videoUrl}
-              controls={!drawMode && !voPlaying}
-              playsInline
+        {/* Fullscreen is a CSS overlay, not the native video
+            player: the native player hides the canvas, so drawing
+            in it would be impossible. The overlay is a fixed flex
+            box; the video box inside keeps its 16:9 aspect and is
+            capped at 177.78vh wide so it never overflows a
+            landscape phone screen. The canvas lives inside the
+            video box, so the drawing always lines up with the
+            picture — normal size or full screen. */}
+        <div
+          className={
+            fullscreen
+              ? "fixed inset-0 z-50 flex items-center justify-center bg-black"
+              : "contents"
+          }
+        >
+          <div
+            ref={wrapRef}
+            className={`relative aspect-video w-full ${
+              fullscreen ? "max-w-[177.78vh]" : ""
+            }`}
+          >
+            {videoUrl ? (
+              <video
+                ref={videoRef}
+                src={videoUrl}
+                controls={!drawMode && !voPlaying}
+                playsInline
+                preload="metadata"
+                aria-label={`Swing video: ${title}`}
+                onLoadedMetadata={onVideoMetadata}
+                onDurationChange={onDurationChange}
+                onTimeUpdate={(e) => {
+                  setScrub(e.currentTarget.currentTime);
+                  lastVideoTimeRef.current = e.currentTarget.currentTime;
+                }}
+                onPlay={() => recVideoEvent(true)}
+                onPause={() => recVideoEvent(false)}
+                onSeeked={recVideoSeek}
+                onEnded={() => recVideoEvent(false)}
+                className="aspect-video w-full bg-black object-contain"
+              />
+            ) : (
+              <div className="flex aspect-video w-full flex-col items-center justify-center bg-slate-50 px-4 text-center">
+                <p className="font-display text-lg text-masters-800">No video here yet</p>
+                <p className="text-sm text-slate-500">
+                  This swing was recorded without a video file.
+                </p>
+              </div>
+            )}
+            {canvasVisible && videoUrl ? (
+              <canvas
+                ref={canvasRef}
+                aria-label={`Drawing layer for ${title}`}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={onPointerCancel}
+                className={`absolute inset-0 h-full w-full ${
+                  drawMode ? "cursor-crosshair touch-none" : "pointer-events-none"
+                }`}
+              />
+            ) : null}
+            {strokes.length > 0 && !toolsOpen && !videoToolsLocked && !fullscreen ? (
+              <span className="absolute left-2 top-2 rounded-full bg-black/60 px-2.5 py-1 text-xs font-bold text-white">
+                ✎ Coach&apos;s drawing on this swing — open Video tools to see it
+              </span>
+            ) : null}
+            {videoUrl && !fullscreen ? (
+              <button
+                type="button"
+                aria-label="Watch full screen"
+                onClick={() => setFullscreen(true)}
+                className="absolute right-2 top-2 z-10 rounded-full bg-black/60 px-2.5 py-1 text-xs font-bold text-white"
+              >
+                ⛶ Full screen
+              </button>
+            ) : null}
+            {/* Hidden audio element for the voice-over. The source is
+                set from displayVoUrl (take blob URL, else the saved
+                take's signed URL) by the effect above. */}
+            <audio
+              ref={audioRef}
               preload="metadata"
-              aria-label={`Swing video: ${title}`}
-              onLoadedMetadata={onVideoMetadata}
-              onDurationChange={onDurationChange}
-              onTimeUpdate={(e) => {
-                setScrub(e.currentTarget.currentTime);
-                lastVideoTimeRef.current = e.currentTarget.currentTime;
-              }}
-              onPlay={() => recVideoEvent(true)}
-              onPause={() => recVideoEvent(false)}
-              onSeeked={recVideoSeek}
-              onEnded={() => recVideoEvent(false)}
-              className="aspect-video w-full bg-black object-contain"
+              aria-label={`Coach's voice-over for ${title}`}
+              onTimeUpdate={onAudioTimeUpdate}
+              onEnded={onAudioEnded}
+              className="hidden"
             />
-          ) : (
-            <div className="flex aspect-video w-full flex-col items-center justify-center bg-slate-50 px-4 text-center">
-              <p className="font-display text-lg text-masters-800">No video here yet</p>
-              <p className="text-sm text-slate-500">
-                This swing was recorded without a video file.
-              </p>
+          </div>
+          {fullscreen ? (
+            <div className="absolute inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-2 bg-black/70 px-3 py-2">
+              {isCoach ? drawControls(true) : null}
+              <button
+                type="button"
+                onClick={() => setFullscreen(false)}
+                className="rounded-full border border-white/40 px-3 py-1 text-sm font-semibold text-white"
+              >
+                ✕ Exit full screen
+              </button>
+              {saveMsg ? (
+                <span className="text-xs font-medium text-emerald-300">{saveMsg}</span>
+              ) : null}
             </div>
-          )}
-          {toolsOpen && videoUrl ? (
-            <canvas
-              ref={canvasRef}
-              aria-label={`Drawing layer for ${title}`}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerCancel}
-              className={`absolute inset-0 h-full w-full ${
-                drawMode ? "cursor-crosshair touch-none" : "pointer-events-none"
-              }`}
-            />
           ) : null}
-          {strokes.length > 0 && !toolsOpen && !videoToolsLocked ? (
-            <span className="absolute left-2 top-2 rounded-full bg-black/60 px-2.5 py-1 text-xs font-bold text-white">
-              ✎ Coach&apos;s drawing on this swing — open Video tools to see it
-            </span>
-          ) : null}
-          {/* Hidden audio element for the voice-over. The source is
-              set from displayVoUrl (take blob URL, else the saved
-              take's signed URL) by the effect above. */}
-          <audio
-            ref={audioRef}
-            preload="metadata"
-            aria-label={`Coach's voice-over for ${title}`}
-            onTimeUpdate={onAudioTimeUpdate}
-            onEnded={onAudioEnded}
-            className="hidden"
-          />
         </div>
 
         {compareSwing ? (
@@ -998,60 +1188,15 @@ export function SwingPlayer({
               <p className="text-xs font-bold tracking-wide text-slate-500">DRAW ON THE SWING</p>
               {isCoach ? (
                 <>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      aria-pressed={drawMode}
-                      onClick={() => setDrawMode((v) => !v)}
-                      className={`rounded-full px-3 py-1 text-sm font-bold ${
-                        drawMode
-                          ? "bg-amber-400 text-stone-900"
-                          : "border border-slate-300 text-slate-800"
-                      }`}
-                    >
-                      {drawMode ? "Drawing on — tap the video" : "Start drawing"}
-                    </button>
-                    {ANNOTATION_COLORS.map((c) => (
-                      <button
-                        key={c.value}
-                        type="button"
-                        aria-label={`Draw in ${c.label.toLowerCase()}`}
-                        aria-pressed={color === c.value}
-                        onClick={() => setColor(c.value)}
-                        className={`h-8 w-8 rounded-full ring-2 ${
-                          color === c.value ? "ring-slate-900" : "ring-black/10"
-                        }`}
-                        style={{ backgroundColor: c.value }}
-                      />
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => setStrokes((prev) => prev.slice(0, -1))}
-                      className="rounded-full border border-slate-300 px-3 py-1 text-sm font-medium text-slate-800"
-                    >
-                      Undo line
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStrokes([])}
-                      className="rounded-full border border-slate-300 px-3 py-1 text-sm font-medium text-slate-800"
-                    >
-                      Clear
-                    </button>
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={onSaveDrawing}
-                      className="rounded-full bg-masters-700 px-3 py-1 text-sm font-semibold text-white disabled:opacity-50"
-                    >
-                      {saving ? "Saving…" : "Save drawing"}
-                    </button>
-                  </div>
+                  {drawControls()}
                   <p className="mt-1 text-xs leading-5 text-slate-500">
-                    Draw swing-plane lines, circles and checkpoints straight onto the
-                    frame — pause the video where you want it first, then draw. The
-                    pupil sees exactly what you saved, and a saved drawing keeps
-                    this video safe from the 6-month tidy-up.
+                    Pick a tool — freehand, line, circle, rectangle or
+                    arrow — then drag on the video to draw it. Pause
+                    the video where you want it first. Tap Full screen
+                    on the video to draw on the big picture on your
+                    phone. The pupil sees exactly what you saved, and
+                    a saved drawing keeps this video safe from the
+                    6-month tidy-up.
                   </p>
                 </>
               ) : (

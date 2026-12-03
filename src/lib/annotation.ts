@@ -8,15 +8,35 @@
  * looking at when they drew it. It is stored as JSON in
  * swings.annotation_json (the column already exists from Stage 2).
  *
+ * A stroke is either freehand (a polyline of points) or a shape:
+ * line, circle, rectangle or arrow. Shape strokes carry exactly
+ * two points — start and end (for a circle, opposite corners of
+ * its bounding box). The `shape` field is optional and defaults
+ * to "free", so every drawing saved before shapes existed still
+ * parses and renders exactly as before.
+ *
  * Two shapes are accepted when reading:
  *  - the Stage 5 shape: { strokes: Stroke[], time: number | null }
  *  - the prototype's legacy shape: a bare Stroke[] array
  * (the Muse prototype stored the array on its own).
  */
 
+export type StrokeShape = "free" | "line" | "circle" | "rect" | "arrow";
+
+/** The drawing tools, in picker order. */
+export const ANNOTATION_SHAPES: Array<{ value: StrokeShape; label: string }> = [
+  { value: "free", label: "✎ Freehand" },
+  { value: "line", label: "╱ Line" },
+  { value: "circle", label: "○ Circle" },
+  { value: "rect", label: "▭ Rectangle" },
+  { value: "arrow", label: "→ Arrow" },
+];
+
 export type Stroke = {
   color: string;
   width: number;
+  /** "free" when absent — every pre-shapes drawing has no field. */
+  shape?: StrokeShape;
   points: Array<{ x: number; y: number }>;
 };
 
@@ -48,20 +68,32 @@ function isFiniteNumber(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v);
 }
 
+const SHAPES: StrokeShape[] = ["free", "line", "circle", "rect", "arrow"];
+
 function parseStroke(raw: unknown): Stroke | null {
   if (!raw || typeof raw !== "object") return null;
   const s = raw as Record<string, unknown>;
   if (typeof s.color !== "string") return null;
   if (!ANNOTATION_COLORS.some((c) => c.value === s.color)) return null;
   if (!Array.isArray(s.points)) return null;
+  // Unknown shape values fall back to freehand — an old or
+  // hand-edited payload never breaks the render.
+  const shape: StrokeShape =
+    typeof s.shape === "string" && (SHAPES as string[]).includes(s.shape)
+      ? (s.shape as StrokeShape)
+      : "free";
   const width = isFiniteNumber(s.width)
     ? Math.min(
         ANNOTATION_LIMITS.maxWidth,
         Math.max(ANNOTATION_LIMITS.minWidth, s.width),
       )
     : 4;
+  // Shape strokes need exactly two points (start + end); freehand
+  // takes as many as it is given, up to the cap.
+  const maxPoints =
+    shape === "free" ? ANNOTATION_LIMITS.maxPointsPerStroke : 2;
   const points = s.points
-    .slice(0, ANNOTATION_LIMITS.maxPointsPerStroke)
+    .slice(0, maxPoints)
     .filter(
       (p): p is { x: number; y: number } =>
         !!p &&
@@ -75,7 +107,87 @@ function parseStroke(raw: unknown): Stroke | null {
     )
     .map((p) => ({ x: p.x, y: p.y }));
   if (!points.length) return null;
-  return { color: s.color, width, points };
+  if (shape !== "free" && points.length !== 2) return null;
+  return { color: s.color, width, shape, points };
+}
+
+/** Render one stroke onto a canvas context. `w`/`h` are the
+ * canvas pixel size; points are normalised 0–1, so the same
+ * stroke lines up at any player size (including fullscreen). */
+export function drawStrokeOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  s: Stroke,
+  w: number,
+  h: number,
+): void {
+  if (s.points.length === 0) return;
+  ctx.strokeStyle = s.color;
+  ctx.lineWidth = s.width;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  const shape = s.shape ?? "free";
+  if (shape === "free") {
+    ctx.beginPath();
+    s.points.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(p.x * w, p.y * h);
+      else ctx.lineTo(p.x * w, p.y * h);
+    });
+    ctx.stroke();
+    return;
+  }
+  if (s.points.length < 2) return;
+  const [a, b] = s.points;
+  const x0 = a.x * w;
+  const y0 = a.y * h;
+  const x1 = b.x * w;
+  const y1 = b.y * h;
+  if (shape === "line" || shape === "arrow") {
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+    if (shape === "arrow") {
+      // Arrowhead at the end point, sized to the canvas so it
+      // stays visible at any player size.
+      const ang = Math.atan2(y1 - y0, x1 - x0);
+      const head = Math.max(10, Math.min(w, h) * 0.045);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(
+        x1 - head * Math.cos(ang - Math.PI / 7),
+        y1 - head * Math.sin(ang - Math.PI / 7),
+      );
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(
+        x1 - head * Math.cos(ang + Math.PI / 7),
+        y1 - head * Math.sin(ang + Math.PI / 7),
+      );
+      ctx.stroke();
+    }
+    return;
+  }
+  if (shape === "rect") {
+    ctx.strokeRect(
+      Math.min(x0, x1),
+      Math.min(y0, y1),
+      Math.abs(x1 - x0),
+      Math.abs(y1 - y0),
+    );
+    return;
+  }
+  if (shape === "circle") {
+    ctx.beginPath();
+    ctx.ellipse(
+      (x0 + x1) / 2,
+      (y0 + y1) / 2,
+      Math.abs(x1 - x0) / 2,
+      Math.abs(y1 - y0) / 2,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.stroke();
+  }
 }
 
 /** Parse annotation JSON defensively — anything unrecognised
