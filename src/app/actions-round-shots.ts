@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
 import { canLogRound } from "@/lib/tiers";
-import { SHOT_CLUBS } from "@/lib/practice";
+import { reconcileHoleFromShots, SHOT_CLUBS } from "@/lib/practice";
 
 /* ------------------------------------------------------------------ */
 /* Phase 2 — shot-by-shot rounds (round_shots table)                   */
@@ -176,6 +176,14 @@ export async function saveRoundShot(
       .update({ hole_par: holePar, hole_length_yards: holeLength })
       .eq("round_id", roundId)
       .eq("hole_number", hole);
+    // Shots are the source of truth for a finished hole — bring
+    // the hole row (and the round totals) in line. Best effort:
+    // a reconcile failure never fails the shot save.
+    try {
+      await reconcileHoleFromShots(admin, roundId, hole);
+    } catch (e) {
+      console.error("hole reconcile failed:", e instanceof Error ? e.message : e);
+    }
     revalidateShotPaths();
     return { ok: true, savedLabel: `Hole ${hole} updated` };
   }
@@ -212,6 +220,14 @@ export async function saveRoundShot(
     .update({ hole_par: holePar, hole_length_yards: holeLength })
     .eq("round_id", roundId)
     .eq("hole_number", hole);
+  // Shots are the source of truth for a finished hole — bring the
+  // hole row (and the round totals) in line. Best effort: a
+  // reconcile failure never fails the shot save.
+  try {
+    await reconcileHoleFromShots(admin, roundId, hole);
+  } catch (e) {
+    console.error("hole reconcile failed:", e instanceof Error ? e.message : e);
+  }
   revalidateShotPaths();
   return { ok: true, savedLabel: `Hole ${hole}, shot ${nextNumber} saved` };
 }
@@ -227,7 +243,7 @@ export async function deleteRoundShot(fd: FormData): Promise<RoundShotResult> {
   const admin = createAdminClient();
   const { data: shot } = await admin
     .from("round_shots")
-    .select("id, round_id")
+    .select("id, round_id, hole_number")
     .eq("id", shotId)
     .single();
   if (!shot) return { ok: false, error: "That shot was not found." };
@@ -241,6 +257,14 @@ export async function deleteRoundShot(fd: FormData): Promise<RoundShotResult> {
   if (!pupil) return { ok: false, error: "That shot is not yours to delete." };
   const { error } = await admin.from("round_shots").delete().eq("id", shotId);
   if (error) return { ok: false, error: missingTableMessage(error) };
+  // The hole may now be unfinished — its row keeps the last
+  // reconciled values (best available) until the shots are
+  // finished again. Best effort, as above.
+  try {
+    await reconcileHoleFromShots(admin, shot.round_id, shot.hole_number);
+  } catch (e) {
+    console.error("hole reconcile failed:", e instanceof Error ? e.message : e);
+  }
   revalidateShotPaths();
   return { ok: true };
 }

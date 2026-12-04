@@ -6,9 +6,10 @@ import Link from "next/link";
 import { deleteRoundShot, saveRoundShot, type RoundShotResult } from "@/app/actions-round-shots";
 import { SubmitButton } from "@/app/submit-button";
 import SectionHeading from "@/app/section-heading";
+import { prefillForShot, ShotFields, type ShotDraft } from "@/app/shot-form";
 import { handicapLabel, SgBenchmarkToggle, useSgBenchmark } from "@/app/sg-benchmark-toggle";
 import { fmtHcp } from "@/lib/combine";
-import { formatSg, SHOT_CLUBS, shotsByHole, type RoundShotRow } from "@/lib/practice";
+import { formatSg, shotsByHole, type RoundShotRow } from "@/lib/practice";
 import {
   defaultHoleLength,
   roundShotSG,
@@ -31,47 +32,6 @@ import {
  * same engine as the Performance page. The handicap benchmark is
  * modelled (see strokes-gained.ts).
  */
-
-const LIES = [
-  { value: "tee", label: "Tee" },
-  { value: "fairway", label: "Fairway" },
-  { value: "rough", label: "Rough" },
-  { value: "sand", label: "Sand" },
-  { value: "recovery", label: "Recovery" },
-  { value: "green", label: "Green" },
-] as const;
-
-type Prefill = {
-  club: string;
-  startDistance: string;
-  startLie: string;
-  finishDistance: string;
-  holePar: number;
-  holeLength: string;
-};
-
-function prefillFor(holeShots: RoundShotRow[], holePar: number, holeLength: number | null): Prefill {
-  if (holeShots.length === 0) {
-    return {
-      club: holePar === 3 ? "7 Iron" : "Driver",
-      startDistance: String(holeLength ?? defaultHoleLength(holePar)),
-      startLie: "tee",
-      finishDistance: "",
-      holePar,
-      holeLength: holeLength != null ? String(holeLength) : "",
-    };
-  }
-  const prev = holeShots[holeShots.length - 1];
-  const onGreen = prev.finish_distance_yards <= 20 && prev.finish_distance_yards > 0;
-  return {
-    club: onGreen ? "Putter" : "7 Iron",
-    startDistance: String(prev.finish_distance_yards),
-    startLie: onGreen ? "green" : "fairway",
-    finishDistance: "",
-    holePar,
-    holeLength: holeLength != null ? String(holeLength) : "",
-  };
-}
 
 export default function ShotEntry({
   round,
@@ -110,7 +70,9 @@ export default function ShotEntry({
   const holePar = holeShots[0]?.hole_par ?? 4;
   const holeLength = holeShots[0]?.hole_length_yards ?? null;
 
-  const [form, setForm] = useState<Prefill>(() => prefillFor(holeShots, holePar, holeLength));
+  const [form, setForm] = useState<ShotDraft>(() =>
+    prefillForShot(holeShots, holePar, holeLength),
+  );
   const [holedOut, setHoledOut] = useState(false);
 
   // Re-prefill whenever the hole changes, an edit starts, or a save
@@ -127,7 +89,7 @@ export default function ShotEntry({
       });
       setHoledOut(editing.finish_distance_yards <= 0);
     } else {
-      setForm(prefillFor(holeShots, holePar, holeLength));
+      setForm(prefillForShot(holeShots, holePar, holeLength));
       setHoledOut(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -314,140 +276,35 @@ export default function ShotEntry({
         <input type="hidden" name="hole_number" value={hole} />
         {editing ? <input type="hidden" name="shot_id" value={editing.id} /> : null}
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="label" htmlFor="hole-par">Par</label>
-            <select
-              id="hole-par"
-              name="hole_par"
-              className="input"
-              value={form.holePar}
-              onChange={(e) => {
-                const par = Number(e.target.value);
-                setForm((f) => ({
-                  ...f,
-                  holePar: par,
-                  // A new tee shot follows the par: reset its start
-                  // distance and club when par changes.
-                  ...(holeShots.length === 0
-                    ? {
-                        club: par === 3 ? "7 Iron" : "Driver",
-                        startDistance: String(form.holeLength || defaultHoleLength(par)),
-                      }
-                    : {}),
-                }));
-              }}
-            >
-              <option value={3}>Par 3</option>
-              <option value={4}>Par 4</option>
-              <option value={5}>Par 5</option>
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor="hole-length">
-              Hole length (optional)
-            </label>
-            <input
-              id="hole-length"
-              name="hole_length_yards"
-              type="number"
-              inputMode="numeric"
-              min={50}
-              max={700}
-              className="input"
-              placeholder={`${defaultHoleLength(form.holePar)} if blank`}
-              value={form.holeLength}
-              onChange={(e) => {
-                const v = e.target.value;
-                setForm((f) => ({
-                  ...f,
-                  holeLength: v,
-                  ...(holeShots.length === 0 && v !== ""
-                    ? { startDistance: v }
-                    : {}),
-                }));
-              }}
-            />
-          </div>
-          <div>
-            <label className="label" htmlFor="shot-club">Club</label>
-            <select
-              id="shot-club"
-              name="club"
-              className="input"
-              value={form.club}
-              onChange={(e) => setForm((f) => ({ ...f, club: e.target.value }))}
-            >
-              {SHOT_CLUBS.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor="shot-start-lie">Started from</label>
-            <select
-              id="shot-start-lie"
-              name="start_lie"
-              className="input"
-              value={form.startLie}
-              onChange={(e) => setForm((f) => ({ ...f, startLie: e.target.value }))}
-            >
-              {LIES.map((l) => (
-                <option key={l.value} value={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor="shot-start">Start distance (yds)</label>
-            <input
-              id="shot-start"
-              name="start_distance_yards"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={700}
-              step="0.5"
-              className="input"
-              required
-              value={form.startDistance}
-              onChange={(e) => setForm((f) => ({ ...f, startDistance: e.target.value }))}
-            />
-          </div>
-          <div>
-            <label className="label" htmlFor="shot-finish">Finish distance (yds)</label>
-            <input
-              id="shot-finish"
-              name="finish_distance_yards"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={700}
-              step="0.5"
-              className="input"
-              required
-              disabled={holedOut}
-              value={holedOut ? "0" : form.finishDistance}
-              onChange={(e) => setForm((f) => ({ ...f, finishDistance: e.target.value }))}
-              placeholder="Yards from the pin"
-            />
-            {/* Disabled inputs are not submitted — carry the 0. */}
-            {holedOut ? <input type="hidden" name="finish_distance_yards" value="0" /> : null}
-          </div>
-        </div>
-
-        <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-          <input
-            type="checkbox"
-            checked={holedOut}
-            onChange={(e) => setHoledOut(e.target.checked)}
-            className="h-4 w-4 accent-masters-600"
-          />
-          Holed out — this shot finished the hole
-        </label>
+        {/* The same shot fields as the scorecard and entry form. */}
+        <ShotFields
+          draft={form}
+          onDraftChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+          onParChange={(par) => {
+            setForm((f) => ({
+              ...f,
+              holePar: par,
+              // A new tee shot follows the par: reset its start
+              // distance and club when par changes.
+              ...(holeShots.length === 0
+                ? {
+                    club: par === 3 ? "7 Iron" : "Driver",
+                    startDistance: String(form.holeLength || defaultHoleLength(par)),
+                  }
+                : {}),
+            }));
+          }}
+          onHoleLengthChange={(v) => {
+            setForm((f) => ({
+              ...f,
+              holeLength: v,
+              ...(holeShots.length === 0 && v !== "" ? { startDistance: v } : {}),
+            }));
+          }}
+          holedOut={holedOut}
+          onHoledOutChange={setHoledOut}
+          idPrefix="shot"
+        />
 
         <p className="text-xs text-slate-500">
           Tee strokes gained uses the hole length above (or the par

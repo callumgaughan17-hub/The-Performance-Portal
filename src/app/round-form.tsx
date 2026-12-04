@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useFormState } from "react-dom";
 import { logRound, type Stage6Result } from "@/app/actions-stage6";
+import { PendingHoleShots, type PendingShot } from "@/app/hole-shots";
 import { SubmitButton } from "@/app/submit-button";
 import { deriveGir, formatSg, sgPuttingStyle } from "@/lib/practice";
 
@@ -14,9 +15,15 @@ import { deriveGir, formatSg, sgPuttingStyle } from "@/lib/practice";
  *
  * "Hole by hole" is a scorecard: 18 holes, or 9 with a front/back
  * choice. Per hole: par (defaults to 4), score, putts, fairway
- * buttons (disabled on par 3s), penalties. GIR is derived per hole
- * (green reached in score − putts strokes, GIR when that is ≤
- * par − 2) and shown as a badge you can tap to override. Totals
+ * buttons (disabled on par 3s), penalties. Score starts at par;
+ * putts start BLANK and must be entered on every hole — 0 is a
+ * valid entry (holed out from off the green, say), so blank and
+ * 0 are told apart and a blank putts field blocks the save. GIR
+ * is derived per hole (green reached in score − putts strokes,
+ * GIR when that is ≤ par − 2) and shown as a badge you can tap
+ * to override. Each hole also takes its shots inline (optional):
+ * they save with the round, and once a hole's shots are finished
+ * (holed out) its score and putts come from the shots. Totals
  * are worked out live from the holes and shown above the card;
  * the server re-works them out from the holes on save, so the
  * totals row can never disagree with the scorecard.
@@ -24,9 +31,13 @@ import { deriveGir, formatSg, sgPuttingStyle } from "@/lib/practice";
 export default function RoundForm({
   pupilId,
   pupilLabel,
+  handicap,
 }: {
   pupilId: string;
   pupilLabel: string;
+  /** The pupil's stored handicap — drives the SG benchmark on the
+   *  inline shots. Null when unset (benchmark falls back to scratch). */
+  handicap?: number | null;
 }) {
   const [formKey, setFormKey] = useState(0);
   return (
@@ -34,6 +45,7 @@ export default function RoundForm({
       key={formKey}
       pupilId={pupilId}
       pupilLabel={pupilLabel}
+      handicap={handicap ?? null}
       onReset={() => setFormKey((k) => k + 1)}
     />
   );
@@ -45,7 +57,8 @@ type HoleEntry = {
   hole: number;
   par: number;
   score: number;
-  putts: number;
+  /** null = not entered yet (blank on the form — blocks the save). */
+  putts: number | null;
   fairway: Fairway;
   penalties: number;
   /** null = use the derived GIR; true/false = tapped override. */
@@ -57,7 +70,7 @@ function makeHoles(count: number, start: number): HoleEntry[] {
     hole: start + i,
     par: 4,
     score: 4,
-    putts: 2,
+    putts: null,
     fairway: null,
     penalties: 0,
     girOverride: null,
@@ -65,16 +78,21 @@ function makeHoles(count: number, start: number): HoleEntry[] {
 }
 
 function girOf(h: HoleEntry): boolean {
-  return h.girOverride ?? deriveGir(h.par, h.score, h.putts);
+  if (h.girOverride != null) return h.girOverride;
+  // GIR cannot be derived until the putts are entered.
+  if (h.putts == null) return false;
+  return deriveGir(h.par, h.score, h.putts);
 }
 
 function RoundFormInner({
   pupilId,
   pupilLabel,
+  handicap,
   onReset,
 }: {
   pupilId: string;
   pupilLabel: string;
+  handicap: number | null;
   onReset: () => void;
 }) {
   const [state, action] = useFormState<Stage6Result, FormData>(logRound, {
@@ -84,37 +102,81 @@ function RoundFormInner({
   const [holes, setHoles] = useState("18");
   const [holeStart, setHoleStart] = useState(1);
   const [entries, setEntries] = useState<HoleEntry[]>(() => makeHoles(18, 1));
+  /** Shots entered inline per hole, not saved until the round is. */
+  const [pendingShots, setPendingShots] = useState<Record<number, PendingShot[]>>({});
+  const [expandedShotsHole, setExpandedShotsHole] = useState<number | null>(null);
+  const tempIdRef = useRef(1);
+  /** Client-side save block (blank putts) — the server re-checks. */
+  const [clientError, setClientError] = useState<string | null>(null);
 
   const holeCount = Number(holes);
 
   const totals = useMemo(() => {
     const gross = entries.reduce((s, h) => s + h.score, 0);
     const par = entries.reduce((s, h) => s + h.par, 0);
-    const putts = entries.reduce((s, h) => s + h.putts, 0);
+    const putts = entries.reduce((s, h) => s + (h.putts ?? 0), 0);
+    const puttsMissing = entries.filter((h) => h.putts == null).length;
     const gir = entries.filter(girOf).length;
     const inPlay = entries.filter((h) => h.par !== 3).length;
     const hit = entries.filter((h) => h.fairway === "hit").length;
-    return { gross, par, putts, gir, inPlay, hit, vsPar: gross - par };
+    return { gross, par, putts, puttsMissing, gir, inPlay, hit, vsPar: gross - par };
   }, [entries]);
+
+  /** Pending shots as the server expects them (`shots_json`). */
+  const shotsJson = useMemo(
+    () =>
+      JSON.stringify(
+        Object.entries(pendingShots).flatMap(([holeNumber, shots]) =>
+          shots.map((s) => ({
+            hole_number: Number(holeNumber),
+            club: s.club,
+            start_distance_yards: s.start_distance_yards,
+            start_lie: s.start_lie,
+            finish_distance_yards: s.finish_distance_yards,
+            hole_par: s.hole_par,
+            hole_length_yards: s.hole_length_yards,
+          })),
+        ),
+      ),
+    [pendingShots],
+  );
 
   function changeHoles(next: string, start: number) {
     setHoles(next);
     setHoleStart(start);
     setEntries(makeHoles(Number(next), start));
+    setPendingShots({});
+    setExpandedShotsHole(null);
   }
 
   function updateHole(index: number, patch: Partial<HoleEntry>) {
+    setClientError(null);
     setEntries((prev) =>
       prev.map((h, i) => {
         if (i !== index) return h;
         const next = { ...h, ...patch };
         // Putts can never be more than the score on the hole.
-        if (next.putts > next.score) next.putts = next.score;
+        if (next.putts != null && next.putts > next.score) next.putts = next.score;
         // No fairway in play on a par 3.
         if (next.par === 3) next.fairway = null;
         return next;
       }),
     );
+  }
+
+  function addPendingShot(holeNumber: number, shot: Omit<PendingShot, "tempId">) {
+    const tempId = tempIdRef.current++;
+    setPendingShots((prev) => ({
+      ...prev,
+      [holeNumber]: [...(prev[holeNumber] ?? []), { ...shot, tempId }],
+    }));
+  }
+
+  function removePendingShot(holeNumber: number, tempId: number) {
+    setPendingShots((prev) => ({
+      ...prev,
+      [holeNumber]: (prev[holeNumber] ?? []).filter((s) => s.tempId !== tempId),
+    }));
   }
 
   if (state.ok) {
@@ -135,7 +197,23 @@ function RoundFormInner({
   }
 
   return (
-    <form action={action} className="card space-y-3">
+    <form
+      action={action}
+      className="card space-y-3"
+      onSubmit={(e) => {
+        // Putts must be entered on every hole — blank blocks the
+        // save (0 is valid and passes). The server re-checks.
+        if (mode === "holes") {
+          const missing = entries.filter((h) => h.putts == null).length;
+          if (missing > 0) {
+            e.preventDefault();
+            setClientError(
+              `Enter the putts on every hole before saving — ${missing} hole${missing === 1 ? " is" : "s are"} still blank. 0 counts (for example holed out from off the green).`,
+            );
+          }
+        }
+      }}
+    >
       <h2 className="font-display text-xl text-masters-800">
         Add a round for {pupilLabel}
       </h2>
@@ -311,14 +389,19 @@ function RoundFormInner({
               })),
             )}
           />
+          <input type="hidden" name="shots_json" value={shotsJson} />
           <div className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-800">
             Gross {totals.gross} ({totals.vsPar > 0 ? "+" : ""}
-            {totals.vsPar} vs par {totals.par}) · Putts {totals.putts} · GIR{" "}
+            {totals.vsPar} vs par {totals.par}) · Putts {totals.putts}
+            {totals.puttsMissing > 0 ? ` (${totals.puttsMissing} to enter)` : ""} · GIR{" "}
             {totals.gir}/{holeCount} · Fairways {totals.hit}/{totals.inPlay} · SG
-            putting {formatSg(sgPuttingStyle(totals.putts, holeCount))}
+            putting{" "}
+            {totals.puttsMissing > 0
+              ? "—"
+              : formatSg(sgPuttingStyle(totals.putts, holeCount))}
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
+            <table className="w-full min-w-[640px] text-sm">
               <thead>
                 <tr className="text-left text-xs font-bold tracking-wide text-slate-500">
                   <th className="py-1 pr-2">Hole</th>
@@ -327,13 +410,16 @@ function RoundFormInner({
                   <th className="py-1 pr-2">Putts</th>
                   <th className="py-1 pr-2">Fairway</th>
                   <th className="py-1 pr-2">Pen.</th>
-                  <th className="py-1">GIR</th>
+                  <th className="py-1 pr-2">GIR</th>
+                  <th className="py-1">Shots</th>
                 </tr>
               </thead>
               <tbody>
                 {entries.map((h, i) => {
                   const gir = girOf(h);
-                  return (
+                  const holeShots = pendingShots[h.hole] ?? [];
+                  const shotsExpanded = expandedShotsHole === h.hole;
+                  return [
                     <tr key={h.hole} className="border-t border-slate-100">
                       <td className="py-1.5 pr-2 font-semibold text-slate-900">{h.hole}</td>
                       <td className="py-1.5 pr-2">
@@ -370,10 +456,14 @@ function RoundFormInner({
                           min={0}
                           max={6}
                           className="input w-14 px-1 py-1 text-center"
-                          value={h.putts}
-                          onChange={(e) =>
-                            updateHole(i, { putts: Math.max(0, Number(e.target.value) || 0) })
-                          }
+                          value={h.putts ?? ""}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            updateHole(i, {
+                              putts:
+                                raw === "" ? null : Math.max(0, Number(raw) || 0),
+                            });
+                          }}
                         />
                       </td>
                       <td className="py-1.5 pr-2">
@@ -424,7 +514,7 @@ function RoundFormInner({
                           }
                         />
                       </td>
-                      <td className="py-1.5">
+                      <td className="py-1.5 pr-2">
                         <button
                           type="button"
                           aria-label={`Green in regulation, hole ${h.hole} — tap to change`}
@@ -442,15 +532,48 @@ function RoundFormInner({
                           {gir ? "GIR" : "—"}
                         </button>
                       </td>
-                    </tr>
-                  );
+                      <td className="py-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedShotsHole(shotsExpanded ? null : h.hole)
+                          }
+                          aria-expanded={shotsExpanded}
+                          className="text-xs font-semibold text-masters-700 underline"
+                        >
+                          {holeShots.length > 0
+                            ? `Shots (${holeShots.length}) ${shotsExpanded ? "▾" : "▸"}`
+                            : `+ Shots ${shotsExpanded ? "▾" : "▸"}`}
+                        </button>
+                      </td>
+                    </tr>,
+                    shotsExpanded ? (
+                      <tr key={`${h.hole}-shots`}>
+                        <td colSpan={8} className="bg-slate-50 px-3 py-3">
+                          <PendingHoleShots
+                            hole={h.hole}
+                            holePar={h.par}
+                            holeLength={holeShots[0]?.hole_length_yards ?? null}
+                            shots={holeShots}
+                            handicap={handicap}
+                            onAdd={(shot) => addPendingShot(h.hole, shot)}
+                            onRemove={(tempId) => removePendingShot(h.hole, tempId)}
+                          />
+                        </td>
+                      </tr>
+                    ) : null,
+                  ];
                 })}
               </tbody>
             </table>
           </div>
           <p className="text-xs text-slate-500">
-            Score and putts start at par and 2 — change what differs. GIR
-            is worked out from score and putts; tap it to override. The
+            Score starts at par — change what differs. Putts start blank:
+            enter them on every hole (0 counts, for example holed out
+            from off the green). GIR is worked out from score and putts;
+            tap it to override. Tap “Shots” on a hole to add its shots
+            with the round — once a hole&apos;s shots are finished
+            (holed out), its score and putts come from the shots. The
             totals above update as you go.
           </p>
         </>
@@ -470,6 +593,9 @@ function RoundFormInner({
         benchmark — 32 putts for 18 holes, 16 for 9. It is a simple
         benchmark comparison, not official Strokes Gained.
       </p>
+      {clientError ? (
+        <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{clientError}</p>
+      ) : null}
       {state.error ? (
         <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>
       ) : null}

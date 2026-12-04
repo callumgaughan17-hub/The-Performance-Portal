@@ -18,6 +18,7 @@ import {
   fetchRoundShots,
   holesByRound,
   shotCountsByRound,
+  shotsByRound,
   shotsBySession,
 } from "@/lib/practice";
 
@@ -61,6 +62,15 @@ export default async function PupilPracticePage() {
     supabase,
     (rounds ?? []).map((r) => (r as RoundRow).id),
   );
+  // The pupil's stored handicap — drives the SG benchmark on the
+  // scorecard's inline shots and in the entry form.
+  const { data: goals } = await supabase
+    .from("targets_goals")
+    .select("current_handicap")
+    .eq("pupil_id", session.userId)
+    .single();
+  const handicap =
+    (goals as { current_handicap: number | null } | null)?.current_handicap ?? null;
   // Imported practice sessions: [] when the practice_sessions /
   // practice_shots tables do not exist yet
   // (schema-practice-import.sql not run) — the panel renders empty.
@@ -131,8 +141,11 @@ export default async function PupilPracticePage() {
             shotCounts={shotCountsByRound(shots)}
             shotsBase="/pupil/practice/shots"
             holesByRound={holesByRound(holes)}
+            shotsByRound={shotsByRound(shots)}
+            pupilId={session.userId}
+            handicap={handicap}
           />
-          <RoundForm pupilId={session.userId} pupilLabel={pupilLabel} />
+          <RoundForm pupilId={session.userId} pupilLabel={pupilLabel} handicap={handicap} />
         </>
       ) : (
         <section className="card">

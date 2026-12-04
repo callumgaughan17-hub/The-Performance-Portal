@@ -229,11 +229,130 @@ export function shotsByHole(shots: RoundShotRow[]): Map<number, RoundShotRow[]> 
   return new Map([...map.entries()].sort((a, b) => a[0] - b[0]));
 }
 
+/** Shots of each round, keyed by round id. */
+export function shotsByRound(shots: RoundShotRow[]): Map<number, RoundShotRow[]> {
+  const map = new Map<number, RoundShotRow[]>();
+  for (const s of shots) {
+    const list = map.get(s.round_id) ?? [];
+    list.push(s);
+    map.set(s.round_id, list);
+  }
+  return map;
+}
+
 /** How many shots a round has, keyed by round id (for the "Shots (n)" links). */
 export function shotCountsByRound(shots: RoundShotRow[]): Record<number, number> {
   const counts: Record<number, number> = {};
   for (const s of shots) counts[s.round_id] = (counts[s.round_id] ?? 0) + 1;
   return counts;
+}
+
+/* ------------------------------------------------------------------ */
+/* Shots as the source of truth for a hole                             */
+/* ------------------------------------------------------------------ */
+
+/** A hole row derived from its shots — null when the hole has no
+ *  shots, or its last shot was not holed out (unfinished): the
+ *  hand-entered hole row stands until the hole is finished.
+ *
+ *  score = shot count. putts = shots struck from the green, or
+ *  with the putter (a putt from the fringe counts). GIR: the ball
+ *  was on the green in regulation — the first shot struck from
+ *  the green arrived there in (shot number − 1) strokes, so GIR
+ *  when that is ≤ par − 2; a one-shot hole-out is a GIR too.
+ *  Fairway and penalties are NOT derivable from shots (shots
+ *  record distance from the pin, not where the ball finished
+ *  sideways), so they stay hand-entered on the hole row. */
+export type DerivedHoleFromShots = {
+  score: number;
+  putts: number;
+  gir: boolean;
+  par: number;
+};
+
+export function deriveHoleFromShots(shots: RoundShotRow[]): DerivedHoleFromShots | null {
+  if (shots.length === 0) return null;
+  const ordered = [...shots].sort((a, b) => a.shot_number - b.shot_number);
+  const last = ordered[ordered.length - 1];
+  if (!last || last.finish_distance_yards > 0) return null;
+  const par = ordered[0]?.hole_par ?? 4;
+  const putts = ordered.filter(
+    (s) => s.start_lie === "green" || s.club === "Putter",
+  ).length;
+  const firstOnGreen = ordered.find((s) => s.start_lie === "green");
+  const gir =
+    ordered.length === 1 ||
+    (firstOnGreen != null && firstOnGreen.shot_number - 1 <= par - 2);
+  return { score: ordered.length, putts, gir, par };
+}
+
+/**
+ * Recompute a round's totals from its hole rows (gross, par, GIR,
+ * putts, fairways, SG-style putting) and store them on the round.
+ * Returns false when the round has no hole rows, or fewer than its
+ * hole count — totals-only rounds are left exactly as they are.
+ */
+export async function recomputeRoundTotals(
+  supabase: SupabaseClient,
+  roundId: number,
+): Promise<boolean> {
+  const { data: round } = await supabase
+    .from("rounds")
+    .select("id, holes")
+    .eq("id", roundId)
+    .single();
+  if (!round) return false;
+  const holes = await fetchRoundHoles(supabase, [roundId]);
+  if (holes.length !== round.holes) return false;
+  const inPlay = holes.filter((h) => h.par !== 3);
+  const { error } = await supabase
+    .from("rounds")
+    .update({
+      gross_score: holes.reduce((s, h) => s + h.score, 0),
+      par: holes.reduce((s, h) => s + h.par, 0),
+      gir: holes.filter((h) => h.gir).length,
+      putts: holes.reduce((s, h) => s + h.putts, 0),
+      fairways_hit: inPlay.filter((h) => h.fairway === "hit").length,
+      fairways_total: inPlay.length,
+      sg_putting: sgPuttingStyle(
+        holes.reduce((s, h) => s + h.putts, 0),
+        round.holes,
+      ),
+    })
+    .eq("id", roundId);
+  return !error;
+}
+
+/**
+ * Bring one hole row in line with its shots: where the hole is
+ * finished (holed out), the hole's score, putts, GIR and par come
+ * from the shots, and the round totals are recomputed from the
+ * holes. Where the hole is unfinished or has no shots, nothing
+ * changes. Returns false when nothing was updated. Best effort —
+ * callers catch errors and never fail a shot save over it.
+ */
+export async function reconcileHoleFromShots(
+  supabase: SupabaseClient,
+  roundId: number,
+  holeNumber: number,
+): Promise<boolean> {
+  const shots = await fetchRoundShots(supabase, [roundId]);
+  const derived = deriveHoleFromShots(
+    shots.filter((s) => s.hole_number === holeNumber),
+  );
+  if (!derived) return false;
+  const { error } = await supabase
+    .from("round_holes")
+    .update({
+      score: derived.score,
+      putts: derived.putts,
+      gir: derived.gir,
+      par: derived.par,
+    })
+    .eq("round_id", roundId)
+    .eq("hole_number", holeNumber);
+  if (error) return false;
+  return recomputeRoundTotals(supabase, roundId);
 }
 
 /* ------------------------------------------------------------------ */

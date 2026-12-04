@@ -5,7 +5,13 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
 import { maybeIssueCoffeeReward } from "@/lib/rewards";
 import { canLogRound, drillUsableForTier } from "@/lib/tiers";
-import { PRACTICE_FEELS, sgPuttingStyle, todayIso } from "@/lib/practice";
+import {
+  PRACTICE_FEELS,
+  reconcileHoleFromShots,
+  sgPuttingStyle,
+  SHOT_CLUBS,
+  todayIso,
+} from "@/lib/practice";
 
 /* ------------------------------------------------------------------ */
 /* Stage 6 — practice logging + on-course rounds                       */
@@ -186,7 +192,16 @@ export async function deletePracticeLog(fd: FormData): Promise<Stage6Result> {
  * the holes on the server, never trusted from the client, the
  * round row is inserted, then the hole rows — and if the hole
  * insert fails the round row is deleted again, so a round is
- * never left half-saved.
+ * never left half-saved. The same save can carry shots
+ * (`shots_json`, one per shot, grouped by hole): they are
+ * validated like the standalone shot form, inserted after the
+ * holes, and each finished hole is then reconciled from its
+ * shots — score and putts from the shots, not the typed values.
+ *
+ * Putts must be entered on every hole (blank is not a save): 0
+ * is a valid entry, e.g. holed out from off the green, so blank
+ * and 0 are told apart — a missing putts value is rejected
+ * here, never silently read as 0.
  */
 export async function logRound(
   _prev: Stage6Result,
@@ -249,7 +264,16 @@ export async function logRound(
       }
       const par = Number(h.par);
       const score = Number(h.score);
-      const putts = Number(h.putts);
+      // Putts start blank on the form and must be entered: a
+      // missing value is rejected, never read as 0 (0 itself is
+      // valid — holed out from off the green, say).
+      if (h.putts == null || typeof h.putts !== "number" || !Number.isInteger(h.putts)) {
+        return {
+          ok: false,
+          error: `Hole ${holeNumber}: enter the putts — 0 counts (for example holed out from off the green).`,
+        };
+      }
+      const putts = h.putts;
       const penalties = Number(h.penalties ?? 0);
       if (![3, 4, 5].includes(par)) {
         return { ok: false, error: `Hole ${holeNumber}: par should be 3, 4 or 5.` };
@@ -281,6 +305,96 @@ export async function logRound(
       });
     }
     holeRows = rows;
+  }
+
+  // Shots entered with the round (hole-by-hole mode only): same
+  // validation as the standalone shot form — club, lie and
+  // distances per shot, hole within the round. Shot numbers are
+  // assigned server-side, per hole, in the order sent.
+  const SHOT_LIES = ["tee", "fairway", "rough", "sand", "recovery", "green"] as const;
+  type ShotRowInput = {
+    hole_number: number;
+    club: string;
+    start_distance_yards: number;
+    start_lie: string;
+    finish_distance_yards: number;
+    hole_par: number;
+    hole_length_yards: number | null;
+  };
+  let shotRows: ShotRowInput[] | null = null;
+  if (holeRows) {
+    const shotsRaw = str(fd, "shots_json");
+    if (shotsRaw !== "") {
+      let parsedShots: unknown;
+      try {
+        parsedShots = JSON.parse(shotsRaw);
+      } catch {
+        return { ok: false, error: "The shots did not save — try again." };
+      }
+      if (!Array.isArray(parsedShots)) {
+        return { ok: false, error: "The shots did not save — try again." };
+      }
+      const expectedHoles = new Set(holeRows.map((h) => h.hole_number));
+      const perHoleCounts = new Map<number, number>();
+      const rows: ShotRowInput[] = [];
+      for (const raw of parsedShots) {
+        const s = raw as Record<string, unknown>;
+        const holeNumber = Number(s.hole_number);
+        if (!expectedHoles.has(holeNumber)) {
+          return { ok: false, error: "The shots did not save — try again." };
+        }
+        const club = String(s.club ?? "");
+        if (!(SHOT_CLUBS as readonly string[]).includes(club)) {
+          return { ok: false, error: `Hole ${holeNumber}: pick a club for every shot.` };
+        }
+        const startLie = String(s.start_lie ?? "");
+        if (!(SHOT_LIES as readonly string[]).includes(startLie)) {
+          return { ok: false, error: `Hole ${holeNumber}: pick where each shot started from.` };
+        }
+        const start = Number(s.start_distance_yards);
+        const finish = Number(s.finish_distance_yards);
+        if (
+          !Number.isFinite(start) || start < 0 || start > 700 ||
+          !Number.isFinite(finish) || finish < 0 || finish > 700
+        ) {
+          return {
+            ok: false,
+            error: `Hole ${holeNumber}: shot distances should be between 0 and 700 yards.`,
+          };
+        }
+        const holePar = Number(s.hole_par);
+        if (![3, 4, 5].includes(holePar)) {
+          return { ok: false, error: `Hole ${holeNumber}: par should be 3, 4 or 5.` };
+        }
+        const lengthRaw = s.hole_length_yards;
+        const holeLength =
+          lengthRaw == null || lengthRaw === "" ? null : Number(lengthRaw);
+        if (
+          holeLength != null &&
+          (!Number.isFinite(holeLength) || holeLength < 50 || holeLength > 700)
+        ) {
+          return {
+            ok: false,
+            error: `Hole ${holeNumber}: hole length should be between 50 and 700 yards.`,
+          };
+        }
+        const count = (perHoleCounts.get(holeNumber) ?? 0) + 1;
+        if (count > 15) {
+          return { ok: false, error: `Hole ${holeNumber} already has 15 shots — that is the limit.` };
+        }
+        perHoleCounts.set(holeNumber, count);
+        rows.push({
+          hole_number: holeNumber,
+          club,
+          start_distance_yards: start,
+          start_lie: startLie,
+          finish_distance_yards: finish,
+          hole_par: holePar,
+          hole_length_yards: holeLength,
+        });
+      }
+      shotRows = rows;
+    }
   }
 
   const gross = holeRows
@@ -356,6 +470,38 @@ export async function logRound(
             ? "Hole-by-hole rounds need the database update first — run supabase/schema-round-holes.sql in Supabase, then save again."
             : holesError.message,
       };
+    }
+  }
+  if (shotRows && shotRows.length > 0) {
+    const perHole = new Map<number, number>();
+    const { error: shotsError } = await admin.from("round_shots").insert(
+      shotRows.map((s) => {
+        const n = (perHole.get(s.hole_number) ?? 0) + 1;
+        perHole.set(s.hole_number, n);
+        return { ...s, round_id: round.id, shot_number: n };
+      }),
+    );
+    if (shotsError) {
+      // Same rule as the holes: never leave a round half-saved.
+      await admin.from("rounds").delete().eq("id", round.id);
+      return {
+        ok: false,
+        error:
+          shotsError.message.includes("does not exist") ||
+          shotsError.message.includes("relation")
+            ? "Shot logging needs the database update first — run supabase/schema-round-shots.sql in Supabase, then save again."
+            : shotsError.message,
+      };
+    }
+    // Shots are the source of truth for a finished hole: update
+    // those hole rows from the shots, then the round totals.
+    // Best effort — the round and shots already saved.
+    for (const holeNumber of new Set(shotRows.map((s) => s.hole_number))) {
+      try {
+        await reconcileHoleFromShots(admin, round.id, holeNumber);
+      } catch (e) {
+        console.error("hole reconcile failed:", e instanceof Error ? e.message : e);
+      }
     }
   }
   revalidatePath("/pupil/practice");

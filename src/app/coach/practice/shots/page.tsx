@@ -6,9 +6,11 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import ShotEntry from "@/app/shot-entry";
 import EmptyState from "@/app/empty-state";
-import { fetchRoundShots, type RoundRow, type RoundShotRow } from "@/lib/practice";
+import { fetchRoundHoles, fetchRoundShots, type RoundRow, type RoundShotRow } from "@/lib/practice";
 
-/** Coach shot entry — add shots to one of a pupil's rounds, hole by hole. */
+/** Coach shot entry — add shots to one of a pupil's rounds, hole by hole.
+ *  Totals-only rounds only: a round saved hole by hole redirects
+ *  to its scorecard, where its shots live inline. */
 export default async function CoachRoundShotsPage({
   searchParams,
 }: {
@@ -38,12 +40,16 @@ export default async function CoachRoundShotsPage({
     );
   }
 
+  // Holed rounds take their shots inline in the scorecard — this
+  // page is only the route for totals-only rounds.
+  const holes = await fetchRoundHoles(supabase, [r.id]);
+  if (holes.length > 0) redirect(`/coach/practice?pupil=${r.pupil_id}`);
+
   const { data: pupil } = await supabase
     .from("profiles")
     .select("id, full_name, email, pupil_tier")
     .eq("id", r.pupil_id)
-    .single();
-  const p = pupil as { id: string; full_name: string | null; email: string; pupil_tier: string } | null;
+    .single();  const p = pupil as { id: string; full_name: string | null; email: string; pupil_tier: string } | null;
   const isPaid = p?.pupil_tier === "paid";
   const shots: RoundShotRow[] = await fetchRoundShots(supabase, [r.id]);
   const { data: goals } = await supabase

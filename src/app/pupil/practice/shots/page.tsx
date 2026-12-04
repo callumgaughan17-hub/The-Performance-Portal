@@ -6,9 +6,11 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import ShotEntry from "@/app/shot-entry";
 import EmptyState from "@/app/empty-state";
-import { fetchRoundShots, type RoundRow, type RoundShotRow } from "@/lib/practice";
+import { fetchRoundHoles, fetchRoundShots, type RoundRow, type RoundShotRow } from "@/lib/practice";
 
-/** Pupil shot entry — add shots to one of your own rounds, hole by hole. */
+/** Pupil shot entry — add shots to one of your own rounds, hole by hole.
+ *  Totals-only rounds only: a round saved hole by hole redirects
+ *  to its scorecard, where its shots live inline. */
 export default async function PupilRoundShotsPage({
   searchParams,
 }: {
@@ -38,6 +40,11 @@ export default async function PupilRoundShotsPage({
       </div>
     );
   }
+
+  // Holed rounds take their shots inline in the scorecard — this
+  // page is only the route for totals-only rounds.
+  const holes = await fetchRoundHoles(supabase, [r.id]);
+  if (holes.length > 0) redirect("/pupil/practice");
 
   const isPaid = session.profile.pupil_tier === "paid";
   const shots: RoundShotRow[] = await fetchRoundShots(supabase, [r.id]);

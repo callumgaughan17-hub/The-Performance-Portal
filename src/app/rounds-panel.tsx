@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { deleteRound } from "@/app/actions-stage6";
+import RoundScorecard from "@/app/round-scorecard";
 import { SubmitButton } from "@/app/submit-button";
 import {
   formatSg,
@@ -8,6 +9,7 @@ import {
   summariseRoundHoles,
   type RoundHoleRow,
   type RoundRow,
+  type RoundShotRow,
 } from "@/lib/practice";
 
 /**
@@ -17,9 +19,11 @@ import {
  * scaling per-hole rates to 18 holes, so the numbers stay
  * comparable — the footnote says so. Rounds saved hole by hole
  * show their scorecard (front/back totals, par 3/4/5 splits,
- * 3-putts, fairway miss side); rounds saved as totals only —
- * every round logged before hole-by-hole entry — display exactly
- * as they always have.
+ * 3-putts, fairway miss side) with per-hole strokes gained and
+ * inline shot entry on every hole row; rounds saved as totals
+ * only — every round logged before hole-by-hole entry — display
+ * exactly as they always have, with the standalone shots page
+ * as their only shot route.
  */
 export default function RoundsPanel({
   rounds,
@@ -27,6 +31,9 @@ export default function RoundsPanel({
   shotCounts,
   shotsBase,
   holesByRound: holesByRoundProp,
+  shotsByRound: shotsByRoundProp,
+  pupilId,
+  handicap,
 }: {
   rounds: RoundRow[];
   canDelete: boolean;
@@ -36,6 +43,12 @@ export default function RoundsPanel({
   shotsBase?: string;
   /** Hole rows per round id, for rounds saved hole by hole. */
   holesByRound?: Map<number, RoundHoleRow[]>;
+  /** Shot rows per round id, for the inline scorecard shots. */
+  shotsByRound?: Map<number, RoundShotRow[]>;
+  /** The pupil the rounds belong to — shots save against them. */
+  pupilId: string;
+  /** The pupil's stored handicap — drives the SG benchmark. */
+  handicap?: number | null;
 }) {
   const sorted = rounds
     .slice()
@@ -132,8 +145,6 @@ export default function RoundsPanel({
             {sorted.map((r) => {
               const holes = holesByRoundProp?.get(r.id) ?? [];
               const summary = holes.length > 0 ? summariseRoundHoles(holes) : null;
-              const frontCount = holes.filter((h) => h.hole_number <= 9).length;
-              const backCount = holes.filter((h) => h.hole_number > 9).length;
               return (
               <li key={r.id} className="py-3">
                 <div className="flex items-baseline justify-between gap-2">
@@ -164,107 +175,19 @@ export default function RoundsPanel({
                   </p>
                 ) : null}
                 {summary ? (
-                  <details className="mt-2">
-                    <summary className="cursor-pointer text-sm font-semibold text-masters-700 underline">
-                      Hole by hole
-                    </summary>
-                    <div className="mt-2 overflow-x-auto">
-                      <table className="w-full min-w-[420px] text-sm">
-                        <thead>
-                          <tr className="text-left text-xs font-bold tracking-wide text-slate-500">
-                            <th className="py-1 pr-2">Hole</th>
-                            <th className="py-1 pr-2">Par</th>
-                            <th className="py-1 pr-2">Score</th>
-                            <th className="py-1 pr-2">Putts</th>
-                            <th className="py-1 pr-2">GIR</th>
-                            <th className="py-1 pr-2">Fairway</th>
-                            <th className="py-1">Pen.</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {holes.map((h) => (
-                            <tr key={h.hole_number} className="border-t border-slate-100">
-                              <td className="py-1 pr-2 font-semibold">{h.hole_number}</td>
-                              <td className="py-1 pr-2">{h.par}</td>
-                              <td className="py-1 pr-2 font-semibold">
-                                {h.score}
-                                <span className="font-normal text-slate-500">
-                                  {" "}
-                                  ({h.score - h.par > 0 ? "+" : ""}
-                                  {h.score - h.par})
-                                </span>
-                              </td>
-                              <td className="py-1 pr-2">{h.putts}</td>
-                              <td className="py-1 pr-2">{h.gir ? "✓" : "—"}</td>
-                              <td className="py-1 pr-2">
-                                {h.par === 3
-                                  ? "—"
-                                  : h.fairway === "hit"
-                                    ? "Hit"
-                                    : h.fairway === "left"
-                                      ? "Left"
-                                      : h.fairway === "right"
-                                        ? "Right"
-                                        : "—"}
-                              </td>
-                              <td className="py-1">{h.penalties > 0 ? h.penalties : "—"}</td>
-                            </tr>
-                          ))}
-                          {frontCount > 0 && backCount > 0 ? (
-                            <>
-                              <tr className="border-t border-slate-200 font-semibold">
-                                <td className="py-1 pr-2">Out</td>
-                                <td className="py-1 pr-2">{summary.front.par}</td>
-                                <td className="py-1 pr-2">
-                                  {summary.front.gross} (
-                                  {summary.front.gross - summary.front.par > 0 ? "+" : ""}
-                                  {summary.front.gross - summary.front.par})
-                                </td>
-                                <td className="py-1 pr-2">{summary.front.putts}</td>
-                                <td className="py-1 pr-2">
-                                  {summary.front.gir}/{frontCount}
-                                </td>
-                                <td className="py-1 pr-2" colSpan={2} />
-                              </tr>
-                              <tr className="border-t border-slate-200 font-semibold">
-                                <td className="py-1 pr-2">In</td>
-                                <td className="py-1 pr-2">{summary.back.par}</td>
-                                <td className="py-1 pr-2">
-                                  {summary.back.gross} (
-                                  {summary.back.gross - summary.back.par > 0 ? "+" : ""}
-                                  {summary.back.gross - summary.back.par})
-                                </td>
-                                <td className="py-1 pr-2">{summary.back.putts}</td>
-                                <td className="py-1 pr-2">
-                                  {summary.back.gir}/{backCount}
-                                </td>
-                                <td className="py-1 pr-2" colSpan={2} />
-                              </tr>
-                            </>
-                          ) : null}
-                        </tbody>
-                      </table>
-                    </div>
-                    <p className="mt-2 text-sm text-slate-600">
-                      {([3, 4, 5] as const)
-                        .map((par) => {
-                          const b = summary.byPar[par];
-                          if (b.holes === 0) return null;
-                          const avgScore = (b.gross / b.holes).toFixed(1);
-                          const girPct = Math.round((b.gir / b.holes) * 100);
-                          const fw =
-                            par === 3
-                              ? null
-                              : ` · Fairways ${b.fairwaysHit}/${b.fairwaysInPlay}`;
-                          return `Par ${par}s: ${avgScore} avg over ${b.holes} hole${b.holes === 1 ? "" : "s"} · GIR ${girPct}%${fw ?? ""}`;
-                        })
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  </details>
+                  <RoundScorecard
+                    round={r}
+                    holes={holes}
+                    shots={shotsByRoundProp?.get(r.id) ?? []}
+                    pupilId={pupilId}
+                    handicap={handicap ?? null}
+                  />
                 ) : null}
                 {r.note ? <p className="mt-0.5 text-sm text-slate-700">{r.note}</p> : null}
-                {shotsBase ? (
+                {/* The standalone shots page is only the route for
+                    totals-only rounds (no hole rows): holed rounds
+                    take their shots inline in the scorecard above. */}
+                {shotsBase && holes.length === 0 ? (
                   <p className="mt-1">
                     <Link
                       href={`${shotsBase}?round=${r.id}`}
