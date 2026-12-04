@@ -15,6 +15,9 @@ import { CombinePanel } from "@/app/combine-panel";
 import CombineImportForm from "@/app/combine-import-form";
 import CombineCsvForm from "@/app/combine-csv-form";
 import ManualCombineForm from "@/app/manual-combine-form";
+import { PuttingTestPanel } from "@/app/putting-test-panel";
+import PuttingTestForm from "@/app/putting-test-form";
+import { fetchPuttingTests, type PuttingTestRow } from "@/lib/putting-test";
 import { TargetsGoalsForm } from "@/app/targets-goals-form";
 
 /** Pupil Test Area — own tests, SG-style view, Targets & Goals. */
@@ -38,6 +41,10 @@ export default async function PupilCombinePage({
     .select("*")
     .eq("pupil_id", session.userId)
     .single();
+  // Putting tests: [] when the putting_tests table does not exist
+  // yet (schema-putting-tests.sql not run) — the panel renders
+  // its empty state.
+  const puttingTests: PuttingTestRow[] = await fetchPuttingTests(supabase, session.userId);
   // The pupil's system (their own, else their coach's) decides
   // which test the manual form defaults to and whether the
   // Trackman import applies.
@@ -92,6 +99,27 @@ export default async function PupilCombinePage({
         handicap={g?.current_handicap ?? null}
         viewerId={session.userId}
       />
+
+      <section className="space-y-3">
+        <h2 className="font-display text-2xl font-bold text-masters-800">Putting test</h2>
+        <p className="text-sm text-slate-500">
+          Foot by foot, 3 to 20 feet — the Combine does not test
+          putting, so this is the measured putting figure the
+          Performance page falls back to.
+        </p>
+        <PuttingTestPanel
+          tests={puttingTests}
+          limited={!isPaid}
+          handicap={g?.current_handicap ?? null}
+          viewerId={session.userId}
+          planHref="/pupil/plan"
+        />
+        <PuttingTestForm
+          pupilId={session.userId}
+          pupilLabel={session.profile.full_name ?? "you"}
+          asCoach={false}
+        />
+      </section>
 
       {showsTrackmanImport(mySystem) ? (
         <>

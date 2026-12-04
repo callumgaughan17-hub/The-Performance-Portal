@@ -7,6 +7,10 @@ import { createNotification } from "@/lib/notify";
 import { maybeIssueCoffeeReward, maybeIssueGoalReward } from "@/lib/rewards";
 import { checkinsUsedSinceLesson, drillUsableForTier } from "@/lib/tiers";
 import { YARDAGES } from "@/lib/combine";
+import {
+  PUTTING_TEST_DISTANCES,
+  PUTTING_TEST_PUTTS_PER_DISTANCE,
+} from "@/lib/strokes-gained";
 import { isTestSource, type TestSourceId } from "@/lib/launch-monitor";
 import { PRICING } from "@/lib/pricing";
 import {
@@ -571,6 +575,111 @@ export async function addCombine(fd: FormData) {
   if (error) throw new Error(error.message);
   revalidatePath("/coach/test-area");
   revalidatePath("/pupil/test-area");
+}
+
+/* ------------------------------------------------------------------ */
+/* Putting test — foot by foot (5 putts at 3/5/8/10/15/20 ft).       */
+/* Makes are stored per distance; the SG figures are computed from   */
+/* them (puttingTestSG), never stored. Coach form posts here          */
+/* directly (like addCombine, above); the pupil form uses the        */
+/* result-object action below (like saveManualCombineAsPupil).       */
+/* ------------------------------------------------------------------ */
+
+/** Makes per distance from a form — every distance required,
+ *  whole putts 0–5. Returns the makes map or an error message. */
+function puttingMakes(fd: FormData): { makes: Record<string, number> } | { error: string } {
+  const makes: Record<string, number> = {};
+  for (const d of PUTTING_TEST_DISTANCES) {
+    const raw = str(fd, `makes_${d}`);
+    if (raw === "") return { error: `Enter the makes at ${d}ft — 0 counts.` };
+    const v = Number(raw);
+    if (!Number.isInteger(v) || v < 0 || v > PUTTING_TEST_PUTTS_PER_DISTANCE) {
+      return { error: `Makes at ${d}ft should be a whole number between 0 and 5.` };
+    }
+    makes[String(d)] = v;
+  }
+  return { makes };
+}
+
+export async function addPuttingTest(fd: FormData) {
+  const session = await requireCoach();
+  const pupilId = str(fd, "pupil_id");
+  const pupil = await getScopedPupil(pupilId, session);
+  if (!pupil) throw new Error("That pupil is not one of yours.");
+  const testDate = str(fd, "test_date");
+  if (!testDate) throw new Error("Enter the test date.");
+  const parsed = puttingMakes(fd);
+  if ("error" in parsed) throw new Error(parsed.error);
+  const admin = createAdminClient();
+  const { error } = await admin.from("putting_tests").insert({
+    pupil_id: pupil.id,
+    coach_id: session.userId,
+    test_date: testDate,
+    makes_json: parsed.makes,
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/coach/test-area");
+  revalidatePath("/pupil/test-area");
+}
+
+export type PuttingTestSave = {
+  ok: boolean;
+  error?: string;
+  savedDate?: string;
+};
+
+export async function savePuttingTestAsPupil(
+  _prev: PuttingTestSave,
+  fd: FormData,
+): Promise<PuttingTestSave> {
+  // 10 s for all database work in this save — see withDbTimeout.
+  const deadline = Date.now() + 10_000;
+  let session: Awaited<ReturnType<typeof getSessionProfile>>;
+  let pupil: Awaited<ReturnType<typeof getScopedPupil>>;
+  try {
+    session = await withDbTimeout(getSessionProfile(), deadline, "checking your sign-in");
+    if (!session) return { ok: false, error: "Sign in first." };
+    if (session.profile.role !== "pupil") {
+      return { ok: false, error: "Only pupils can add a putting test by hand. Sign in as a pupil first." };
+    }
+    pupil = await withDbTimeout(
+      getScopedPupil(session.userId, session),
+      deadline,
+      "finding your pupil record",
+    );
+    if (!pupil) return { ok: false, error: "That pupil record was not found. Sign in again." };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
+  }
+  const testDate = str(fd, "test_date");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(testDate)) {
+    return { ok: false, error: "Enter the test date." };
+  }
+  const parsed = puttingMakes(fd);
+  if ("error" in parsed) return { ok: false, error: parsed.error };
+  const coachId = pupil.coach_id;
+  if (!coachId) {
+    return { ok: false, error: "Join your coach first (you need an invite code) before saving a putting test." };
+  }
+  try {
+    const admin = createAdminClient();
+    const insertResult = await withDbTimeout(
+      Promise.resolve(admin.from("putting_tests").insert({
+        pupil_id: pupil.id,
+        coach_id: coachId,
+        test_date: testDate,
+        makes_json: parsed.makes,
+      })),
+      deadline,
+      "saving the putting test",
+    );
+    if (insertResult.error) return { ok: false, error: insertResult.error.message };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
+  }
+  revalidatePath("/coach/test-area");
+  revalidatePath("/pupil/test-area");
+  return { ok: true, savedDate: testDate };
 }
 
 /* ------------------------------------------------------------------ */

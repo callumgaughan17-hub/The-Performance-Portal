@@ -9,6 +9,13 @@ import {
 } from "@/lib/strokes-gained";
 import type { CombineRow } from "@/lib/combine";
 import {
+  parseMakes,
+  type PuttingTestRow,
+} from "@/lib/putting-test";
+import {
+  puttingTestSG,
+} from "@/lib/strokes-gained";
+import {
   lastPracticedLabel,
   practiceStreak,
   roundAverages,
@@ -41,6 +48,9 @@ export function buildPerformanceData(args: {
   goalHandicap: number | null;
   limited: boolean;
   tests: CombineRow[];
+  /** Putting tests, oldest first — the latest one's overall SG is
+   *  the putting fallback, ahead of the 32-putt assumption. */
+  puttingTests: PuttingTestRow[];
   rounds: RoundRow[];
   shots: RoundShotRow[];
   logs: PracticeLogRow[];
@@ -133,6 +143,23 @@ export function buildPerformanceData(args: {
       puttingBase == null || puttingLoss == null ? null : puttingBase - puttingLoss,
   };
 
+  // Putting test fallback: the LATEST putting test's overall SG
+  // per putt, under each benchmark — a real measurement, so it
+  // outranks the 32-putt assumption below. Null when no putting
+  // test exists yet.
+  const latestPutting = (args.puttingTests ?? []).slice(-1)[0] ?? null;
+  const puttingTestSg = {
+    scratch: latestPutting
+      ? puttingTestSG(parseMakes(latestPutting.makes_json), "scratch").overall
+      : null,
+    tour: latestPutting
+      ? puttingTestSG(parseMakes(latestPutting.makes_json), "tour").overall
+      : null,
+    handicap: latestPutting
+      ? puttingTestSG(parseMakes(latestPutting.makes_json), "handicap", args.handicap).overall
+      : null,
+  };
+
   return {
     pupilName: args.pupilName,
     dashboardHref: args.dashboardHref,
@@ -150,6 +177,8 @@ export function buildPerformanceData(args: {
       handicap: averageCombineSGPerShot(historyHandicap),
     },
     puttingSgPer18: puttingByBenchmark,
+    puttingTestSg,
+    puttingTestDate: latestPutting?.test_date ?? null,
     roundSg: {
       scratch: rollingScratch,
       tour: rollingTour,

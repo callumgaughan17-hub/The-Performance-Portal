@@ -80,6 +80,11 @@ export type PerformanceData = {
   approachSgPerShot: SgByBenchmark;
   /** Rolling SG putting per 18 holes over recent rounds. */
   puttingSgPer18: SgByBenchmark;
+  /** Latest putting test's overall SG per putt (estimated), or null
+   *  when no putting test exists yet. A real measurement — it
+   *  outranks the 32-putt fallback below. */
+  puttingTestSg: SgByBenchmark;
+  puttingTestDate: string | null;
   /** Rolling per-18 SG by category over the last 5 rounds with
    *  shots, or null when no round has shots yet. */
   roundSg: Record<
@@ -166,11 +171,20 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
     roundSg?.approach ?? null,
     data.approachSgPerShot[benchmark],
   );
-  // Putting: proper shot-by-shot SG when rounds have shots, else
+  // Putting: shot-by-shot SG when rounds have shots, then the
+  // putting test — a real measurement beats an assumption — then
   // the 32-putt benchmark comparison the rounds page already used
   // (handicap-adjusted when the benchmark is My handicap).
   const putting = roundSg?.putting ?? null;
-  const puttingFallback = putting == null ? data.puttingSgPer18[benchmark] : null;
+  const puttingTest = putting == null ? data.puttingTestSg[benchmark] : null;
+  const puttingFallback =
+    putting == null && puttingTest == null ? data.puttingSgPer18[benchmark] : null;
+  const puttingSource: "rounds" | "putting test" | "32-putt comparison" =
+    putting != null
+      ? "rounds"
+      : puttingTest != null
+        ? "putting test"
+        : "32-putt comparison";
   // The heading must follow the numbers: "Where you lose shots"
   // is only honest when some category is actually losing. When
   // every category is gaining, the same list runs weakest first
@@ -179,7 +193,7 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
     roundSg?.tee ?? null,
     approach.value,
     roundSg?.around ?? null,
-    putting ?? puttingFallback,
+    putting ?? puttingTest ?? puttingFallback,
   ];
   const anyLosing = shownCategoryValues.some((v) => v != null && v < 0);
   const latest = data.tests[data.tests.length - 1] ?? null;
@@ -222,11 +236,19 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
           : "Approach is holding its own in the Combine",
       );
     }
-    if (puttingFallback != null) {
+    // When rounds have shots, putting reads from them; otherwise
+    // the putting test is the read (a real measurement), ahead of
+    // the 32-putt assumption.
+    const puttingRead = puttingTest ?? puttingFallback;
+    if (puttingRead != null) {
       leakBits.push(
-        puttingFallback < 0
-          ? "putting is costing strokes on the course"
-          : "putting is holding its own on the course",
+        puttingRead < 0
+          ? puttingTest != null
+            ? "putting is costing strokes in the putting test"
+            : "putting is costing strokes on the course"
+          : puttingTest != null
+            ? "putting is holding its own in the putting test"
+            : "putting is holding its own on the course",
       );
     }
   }
@@ -321,11 +343,17 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
                 <span className="w-36 shrink-0 font-medium text-slate-700">
                   Putting{" "}
                   <span className="font-normal text-slate-500">
-                    {putting != null ? "(rounds, per 18)" : "(rounds, per round)"}
+                    {puttingSource === "rounds"
+                      ? "(rounds, per 18)"
+                      : puttingSource === "putting test"
+                        ? "(putting test, per putt)"
+                        : "(rounds, per round)"}
                   </span>
                 </span>
                 {putting != null ? (
                   <SgBar value={putting} scale={25} />
+                ) : puttingTest != null ? (
+                  <SgBar value={puttingTest} scale={50} />
                 ) : puttingFallback != null ? (
                   <SgBar value={puttingFallback} scale={22} />
                 ) : (
@@ -348,7 +376,9 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
               5 rounds with shots, scaled to 18 holes, so they compare
               directly. Approach falls back to the Combine average (per
               shot, estimated) until shot-by-shot rounds exist; putting
-              falls back to the 32-putt benchmark comparison
+              falls back to the putting test (estimated) when there are
+              no shot-by-shot rounds, then to the 32-putt benchmark
+              comparison
               {benchmark === "handicap"
                 ? ", adjusted for the handicap (a 15 handicap is expected to take about 2 more putts per round than scratch)"
                 : ""}
@@ -603,7 +633,8 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
         same tables: tee strokes gained is estimated from the hole
         length (the par default — 160/400/530 yards — unless a length
         was typed in), and a finish within 20 yards counts as on the
-        green. Putting without shot data uses the 32-putt benchmark
+        green. Putting without shot data uses the putting test when
+        there is one (estimated), otherwise the 32-putt benchmark
         (16 for 9 holes), the same as the rounds page.
       </p>
     </div>

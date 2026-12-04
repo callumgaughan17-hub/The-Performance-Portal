@@ -6,6 +6,7 @@ import { getSessionProfile } from "@/lib/stage2";
 import type { CombineRow } from "@/lib/combine";
 import type { PracticeLogRow, RoundRow } from "@/lib/practice";
 import { fetchRoundShots } from "@/lib/practice";
+import { fetchPuttingTests } from "@/lib/putting-test";
 import PerformanceView from "@/app/performance-view";
 import { buildPerformanceData } from "@/app/performance-data";
 
@@ -66,6 +67,10 @@ export default async function PupilPerformancePage() {
     rounds: (rounds ?? []) as RoundRow[],
     shots,
     logs: (logs ?? []) as PracticeLogRow[],
+    // Putting tests: [] when the putting_tests table does not exist
+    // yet (schema-putting-tests.sql not run) — the putting fallback
+    // then stays the 32-putt comparison.
+    puttingTests: await fetchPuttingTests(supabase, session.userId),
   });
 
   return <PerformanceView data={data} />;

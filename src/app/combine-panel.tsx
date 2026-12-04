@@ -284,7 +284,8 @@ export function CombinePanel({
               figure is the average per shot across its yardages, so
               one yardage can be negative while the area average is
               positive. Short game and putting are entered by hand —
-              skills tests do not test putting.
+              the Combine does not test putting, so take the putting
+              test below for a measured putting figure instead.
             </p>
             <SgBars combine={shown} benchmark={benchmark} handicap={handicap ?? null} />
           </section>

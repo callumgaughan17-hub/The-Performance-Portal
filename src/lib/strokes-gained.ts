@@ -489,6 +489,98 @@ export function averageCombineSGPerShot(history: CombineTestSG[]): number | null
   return known.reduce((s, h) => s + h.sgPerShot, 0) / known.length;
 }
 
+/* ------------------------------------------------------------------ */
+/* Putting test — foot by foot, 5 putts per distance                  */
+/*                                                                     */
+/* Broadie's expected-putts tables, already in this file and          */
+/* verified against his published figures (see header): Tour          */
+/* 3ft 1.05, 5ft 1.23, 8ft 1.50, 10ft 1.61, 15ft 1.78, 20ft 1.87      */
+/* (whygolf.com, "PGA Tour averages from ShotLink data, 2004 to      */
+/* 2012, as published by Mark Broadie in Every Shot Counts");         */
+/* scratch 3ft 1.07, 5ft 1.34, 8ft 1.60, 10ft 1.68, 15ft 1.81,        */
+/* 20ft 1.89 (certusgolf.com, "the values Mark Broadie published     */
+/* in Every Shot Counts"). The scratch values here come from the      */
+/* same SCRATCH_PUTTS table above, interpolated between its rows     */
+/* per the stated rule — so 5ft reads 1.32 and 15ft reads 1.79       */
+/* here, a touch under Certus's published 1.34 / 1.81 rows (the      */
+/* table has no 5ft or 15ft row). That ≤0.03 gap is the price of     */
+/* sharing one table with the rest of the engine; it is not worth    */
+/* a second table that would move every other putting figure.        */
+/*                                                                     */
+/* A made putt costs 1 putt, a miss costs 2 (the putt + the          */
+/* tap-in), so SG per attempt is E(d) − actual. The overall figure    */
+/* is the mean across the six bands — the same mean-of-bands          */
+/* convention as the Combine's SG per shot. Against a handicap,      */
+/* the putting allowance is added to the expectation and split        */
+/* across the hole's putts, exactly as roundShotSG does for           */
+/* on-course putts (a made putt takes the whole allowance, a         */
+/* missed putt half of it). The figure is an ESTIMATE: it comes      */
+/* from a 5-putt sample at each distance, not a full round — the     */
+/* UI labels it so wherever it appears.                               */
+/* ------------------------------------------------------------------ */
+
+/** Putting-test distances (feet), in test order. */
+export const PUTTING_TEST_DISTANCES = [3, 5, 8, 10, 15, 20] as const;
+/** Putts taken at each distance. */
+export const PUTTING_TEST_PUTTS_PER_DISTANCE = 5;
+
+export type PuttingTestBand = {
+  distance: number;
+  makes: number;
+  attempts: number;
+  /** Broadie's expected putts from this distance (benchmark table). */
+  expectedPutts: number;
+  /** SG per putt in this band (mean over the attempts). */
+  sgPerPutt: number;
+};
+
+export type PuttingTestSG = {
+  bands: PuttingTestBand[];
+  /** Mean SG per putt across the bands. Null when no band has data. */
+  overall: number | null;
+  makes: number;
+  attempts: number;
+};
+
+export function puttingTestSG(
+  makes: Record<number, number>,
+  benchmark: Benchmark,
+  handicap: number | null = null,
+): PuttingTestSG {
+  const base: Benchmark = benchmark === "handicap" ? "scratch" : benchmark;
+  const allowance =
+    benchmark === "handicap" ? handicapAllowances(handicap).puttingPerHole : 0;
+  const bands: PuttingTestBand[] = [];
+  let totalMakes = 0;
+  for (const d of PUTTING_TEST_DISTANCES) {
+    const m = Math.max(
+      0,
+      Math.min(
+        PUTTING_TEST_PUTTS_PER_DISTANCE,
+        Math.floor(makes[d] ?? 0),
+      ),
+    );
+    const expected = expectedPutts(d, base);
+    const attempts = PUTTING_TEST_PUTTS_PER_DISTANCE;
+    // Per attempt: made → E + allowance − 1; missed → E + allowance/2 − 2.
+    const madeSg = expected + allowance - 1;
+    const missedSg = expected + allowance / 2 - 2;
+    const sgPerPutt = (m * madeSg + (attempts - m) * missedSg) / attempts;
+    bands.push({ distance: d, makes: m, attempts, expectedPutts: expected, sgPerPutt });
+    totalMakes += m;
+  }
+  const overall =
+    bands.length > 0
+      ? bands.reduce((s, b) => s + b.sgPerPutt, 0) / bands.length
+      : null;
+  return {
+    bands,
+    overall,
+    makes: totalMakes,
+    attempts: bands.length * PUTTING_TEST_PUTTS_PER_DISTANCE,
+  };
+}
+
 /**
  * Expected score for a round against the pupil's handicap:
  * par + handicap over 18 holes, par + handicap/2 over 9.

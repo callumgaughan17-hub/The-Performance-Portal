@@ -118,7 +118,7 @@ function ManualCombineFormInner({
             <input name="sg_short_game" type="number" step="0.1" className="input mt-1" placeholder="0" />
           </label>
           <label className="block text-xs font-medium text-slate-600">
-            Putting (by hand — skills tests don&apos;t test it)
+            Putting (by hand — or take the putting test below)
             <input name="sg_putting" type="number" step="0.1" className="input mt-1" placeholder="—" />
           </label>
         </div>

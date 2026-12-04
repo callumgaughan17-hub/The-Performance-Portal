@@ -15,6 +15,9 @@ import {
 import { CombinePanel } from "@/app/combine-panel";
 import CombineImportForm from "@/app/combine-import-form";
 import CombineCsvForm from "@/app/combine-csv-form";
+import { PuttingTestPanel } from "@/app/putting-test-panel";
+import PuttingTestForm from "@/app/putting-test-form";
+import { fetchPuttingTests, type PuttingTestRow } from "@/lib/putting-test";
 import { addCombine } from "@/app/actions-stage2";
 import { TargetsGoalsForm } from "@/app/targets-goals-form";
 import { SubmitButton } from "@/app/submit-button";
@@ -69,6 +72,12 @@ export default async function CoachCombinePage({
         potential_note: string;
         focus: string;
       } | null };
+  // Putting tests: [] when the putting_tests table does not exist
+  // yet (schema-putting-tests.sql not run) — the panel renders
+  // its empty state, as the Combine panel does for combines.
+  const puttingTests: PuttingTestRow[] = pupil
+    ? await fetchPuttingTests(supabase, pupil.id)
+    : [];
 
   return (
     <div className="space-y-5">
@@ -126,6 +135,26 @@ export default async function CoachCombinePage({
                 handicap={goals?.current_handicap ?? null}
                 viewerId={session.userId}
               />
+
+              <section className="space-y-3">
+                <h2 className="font-display text-2xl font-bold text-masters-800">Putting test</h2>
+                <p className="text-sm text-slate-500">
+                  Foot by foot, 3 to 20 feet — the Combine does not
+                  test putting, so this is the measured putting
+                  figure the Performance page falls back to.
+                </p>
+                <PuttingTestPanel
+                  tests={puttingTests}
+                  limited={false}
+                  handicap={goals?.current_handicap ?? null}
+                  viewerId={session.userId}
+                />
+                <PuttingTestForm
+                  pupilId={pupil.id}
+                  pupilLabel={pupil.full_name ?? pupil.email}
+                  asCoach
+                />
+              </section>
 
               {/* The Trackman link import and TPS CSV only apply to
                 Trackman (and mixed/unset, where Trackman may be one
@@ -225,7 +254,7 @@ export default async function CoachCombinePage({
                       <input name="sg_short_game" type="number" step="0.1" className="input mt-1" placeholder="0" />
                     </label>
                     <label className="block text-xs font-medium text-slate-600">
-                      Putting (by hand — skills tests don&apos;t test it)
+                      Putting (by hand — or take the putting test below)
                       <input name="sg_putting" type="number" step="0.1" className="input mt-1" placeholder="—" />
                     </label>
                   </div>
