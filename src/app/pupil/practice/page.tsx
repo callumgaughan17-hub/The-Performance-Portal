@@ -10,6 +10,7 @@ import PracticeImportForm from "@/app/practice-import-form";
 import PracticeSessionsPanel from "@/app/practice-sessions-panel";
 import RoundForm from "@/app/round-form";
 import RoundsPanel from "@/app/rounds-panel";
+import SettingsSection from "@/app/settings-section";
 import type { RoundRow } from "@/lib/practice";
 import type { DrillRow } from "@/lib/round-drills";
 import {
@@ -17,7 +18,12 @@ import {
   fetchPracticeShots,
   fetchRoundHoles,
   fetchRoundShots,
+  formatSg,
   holesByRound,
+  lastPracticedLabel,
+  practiceStreak,
+  roundAverages,
+  sessionsThisWeek,
   shotCountsByRound,
   shotsByRound,
   shotsBySession,
@@ -86,6 +92,26 @@ export default async function PupilPracticePage() {
     .map((a) => a.drill_id);
   const pupilLabel = session.profile.full_name ?? session.profile.email;
   const isPaid = session.profile.pupil_tier === "paid";
+  // Header summaries for the collapsed boxes — the same numbers the
+  // panels show inside, so nothing hides when a box is closed.
+  const logViews = (logs ?? []) as PracticeLogView[];
+  const latestRoundDate = ((rounds ?? []) as RoundRow[])[0]?.round_date ?? null;
+  const streak = practiceStreak(logViews);
+  const thisWeekCount = sessionsThisWeek(logViews);
+  const historySummary = isPaid
+    ? [
+        streak > 0 ? `🔥 ${streak}-day streak` : null,
+        `${thisWeekCount} this week`,
+        lastPracticedLabel(logViews, latestRoundDate),
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : `${thisWeekCount} practice session${thisWeekCount === 1 ? "" : "s"} this week`;
+  const avg = roundAverages((rounds ?? []) as RoundRow[]);
+  const roundsSummary =
+    (rounds ?? []).length === 0 || !avg
+      ? "No rounds logged yet"
+      : `${avg.rounds} rounds · vs Par ${avg.vsPar > 0 ? "+" : ""}${avg.vsPar.toFixed(1)} · SG putting ${formatSg(avg.sgPuttingPer18)}`;
   // Stage 9 — Free pupils log against basic drills only (the form
   // still offers "General practice"); the server refuses non-basic
   // drills too, so this list is only the early filter.
@@ -119,60 +145,95 @@ export default async function PupilPracticePage() {
         </Link>
       </p>
 
-      <PracticeLogForm
-        pupilId={session.userId}
-        pupilLabel={pupilLabel}
-        drills={formDrills}
-        uncompletedDrillIds={uncompletedDrillIds}
-      />
+      <SettingsSection title="Log a practice session" defaultOpen>
+        <PracticeLogForm
+          pupilId={session.userId}
+          pupilLabel={pupilLabel}
+          drills={formDrills}
+          uncompletedDrillIds={uncompletedDrillIds}
+          bare
+        />
+      </SettingsSection>
 
-      <PracticeHistory
-        pupilName={pupilLabel}
-        logs={(logs ?? []) as PracticeLogView[]}
-        coachView={false}
-        canDelete
-        limited={!isPaid}
-        latestRoundDate={((rounds ?? []) as RoundRow[])[0]?.round_date ?? null}
-      />
+      <SettingsSection
+        title="Practice history"
+        summary={historySummary}
+        // Free pupils only ever see the 2-line summary — it stays
+        // visible by starting this box open for them.
+        defaultOpen={!isPaid}
+      >
+        <PracticeHistory
+          pupilName={pupilLabel}
+          logs={logViews}
+          coachView={false}
+          canDelete
+          limited={!isPaid}
+          latestRoundDate={latestRoundDate}
+          bare
+        />
+      </SettingsSection>
 
       {isPaid ? (
         <>
-          <RoundsPanel
-            rounds={(rounds ?? []) as RoundRow[]}
-            canDelete
-            shotCounts={shotCountsByRound(shots)}
-            shotsBase="/pupil/practice/shots"
-            holesByRound={holesByRound(holes)}
-            shotsByRound={shotsByRound(shots)}
-            pupilId={session.userId}
-            handicap={handicap}
-            viewerId={session.userId}
-            drills={(drills ?? []) as DrillRow[]}
-            drillsHref="/pupil/drills"
-            pupilLabel={pupilLabel}
-          />
-          <RoundForm pupilId={session.userId} pupilLabel={pupilLabel} handicap={handicap} viewerId={session.userId} />
+          <SettingsSection title="Rounds" summary={roundsSummary}>
+            <RoundsPanel
+              rounds={(rounds ?? []) as RoundRow[]}
+              canDelete
+              shotCounts={shotCountsByRound(shots)}
+              shotsBase="/pupil/practice/shots"
+              holesByRound={holesByRound(holes)}
+              shotsByRound={shotsByRound(shots)}
+              pupilId={session.userId}
+              handicap={handicap}
+              viewerId={session.userId}
+              drills={(drills ?? []) as DrillRow[]}
+              drillsHref="/pupil/drills"
+              pupilLabel={pupilLabel}
+            />
+          </SettingsSection>
+          <SettingsSection title="Add a round" summary="Quick totals / Hole by hole">
+            <RoundForm pupilId={session.userId} pupilLabel={pupilLabel} handicap={handicap} viewerId={session.userId} bare />
+          </SettingsSection>
         </>
       ) : (
-        <section className="card">
-          <h2 className="font-display text-xl text-masters-800">On-course rounds</h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Logging rounds — score vs par, greens, fairways, putts and
-            Strokes Gained-style putting — is a Paid feature. Your
-            Combine score above still updates on Free.
-          </p>
-          <Link href="/pupil/plan" className="btn-primary mt-3">
-            See your plan — upgrade to Paid (£12/month)
-          </Link>
-        </section>
+        <>
+          <SettingsSection title="Rounds" summary={roundsSummary}>
+            <p className="text-sm text-slate-600">
+              Logging rounds — score vs par, greens, fairways, putts and
+              Strokes Gained-style putting — is a Paid feature. Your
+              Combine score above still updates on Free.
+            </p>
+            <Link href="/pupil/plan" className="btn-primary mt-3">
+              See your plan — upgrade to Paid (£12/month)
+            </Link>
+          </SettingsSection>
+          <SettingsSection title="Add a round" summary="Quick totals / Hole by hole">
+            <p className="text-sm text-slate-600">
+              Adding rounds is a Paid feature — upgrade to log a round
+              and track score vs par, greens, fairways, putts and
+              Strokes Gained-style putting.
+            </p>
+            <Link href="/pupil/plan" className="btn-primary mt-3">
+              See your plan — upgrade to Paid (£12/month)
+            </Link>
+          </SettingsSection>
+        </>
       )}
 
-      <PracticeSessionsPanel
-        sessions={importedSessions}
-        shotsBySession={shotsBySession(importedShots)}
-        canDelete
-      />
-      <PracticeImportForm pupilId={session.userId} pupilLabel={pupilLabel} />
+      <SettingsSection
+        title="Imported sessions"
+        summary={`${importedSessions.length} imported sessions`}
+      >
+        <PracticeSessionsPanel
+          sessions={importedSessions}
+          shotsBySession={shotsBySession(importedShots)}
+          canDelete
+          bare
+        />
+      </SettingsSection>
+      <SettingsSection title="Import a practice session">
+        <PracticeImportForm pupilId={session.userId} pupilLabel={pupilLabel} bare />
+      </SettingsSection>
     </div>
   );
 }

@@ -266,7 +266,7 @@ export default async function CoachSettingsPage() {
       </SettingsSection>
 
       {/* (a) Diary hours — 12 hourly slots, 08:00–19:00 starts. */}
-      <SettingsSection title="Diary hours" contentClassName="space-y-4 pt-4">
+      <SettingsSection id="diary-hours" title="Diary hours" contentClassName="space-y-4 pt-4">
         <p className="text-sm text-slate-600">
           Tick the hours you offer each day. Lessons are 60 minutes,
           starting on the hour from 8:00am — the last lesson starts at
@@ -355,7 +355,7 @@ export default async function CoachSettingsPage() {
       </SettingsSection>
 
       {/* (c) Prices & packages. */}
-      <SettingsSection title="Prices & packages" contentClassName="space-y-4 pt-4">
+      <SettingsSection id="prices-packages" title="Prices & packages" contentClassName="space-y-4 pt-4">
         <ActionForm action={saveLessonPrice} className="space-y-2" savedMessage="Price saved.">
           <label className="label" htmlFor="settings-single-price">Single lesson price — in pence (4500 = £45)</label>
           <div className="flex gap-2">

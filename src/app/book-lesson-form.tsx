@@ -35,14 +35,20 @@ export function BookLessonForm(props: {
   /** Pupil side only: booking is disabled at 0 until a package is bought. */
   totalLeft?: number;
   children?: React.ReactNode;
+  /** Inside a SettingsSection the box is the card and the heading,
+      so the form renders bare (no .card wrapper, no own heading).
+      Default off — every other caller keeps the card. */
+  bare?: boolean;
 }) {
   const [state, action] = useFormState<Stage3Result, FormData>(bookLesson, {
     ok: false,
   });
   const noCredits = props.totalLeft != null && props.totalLeft <= 0;
   return (
-    <form action={action} className="card space-y-4">
-      <h2 className="font-display text-xl text-masters-800">Book a lesson</h2>
+    <form action={action} className={props.bare ? "space-y-4" : "card space-y-4"}>
+      {props.bare ? null : (
+        <h2 className="font-display text-xl text-masters-800">Book a lesson</h2>
+      )}
       {props.pupils ? (
         <div>
           <label className="label" htmlFor="book-pupil">

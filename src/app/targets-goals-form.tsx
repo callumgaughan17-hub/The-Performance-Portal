@@ -70,16 +70,22 @@ export function TargetsGoalsForm(props: {
   pupilLabel: string;
   goals: TargetsGoalsValues | null;
   showPotentialNote?: boolean;
+  /** Inside a SettingsSection the box is the card and the heading,
+      so the form renders bare (no .card wrapper, no own heading).
+      Default off — every other caller keeps the card. */
+  bare?: boolean;
 }) {
   const [state, action] = useFormState<TargetsGoalsResult, FormData>(
     saveTargetsGoals,
     { ok: false },
   );
   return (
-    <form action={action} className="card space-y-3">
-      <h2 className="font-display text-xl text-masters-800">
-        Targets &amp; Goals — {props.pupilLabel}
-      </h2>
+    <form action={action} className={props.bare ? "space-y-3" : "card space-y-3"}>
+      {props.bare ? null : (
+        <h2 className="font-display text-xl text-masters-800">
+          Targets &amp; Goals — {props.pupilLabel}
+        </h2>
+      )}
       <input type="hidden" name="pupil_id" value={props.pupilId} />
       <div className="grid grid-cols-2 gap-3">
         <div>

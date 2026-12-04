@@ -96,10 +96,15 @@ function PreviewShotTable({ preview }: { preview: ImportPreview }) {
 function PracticeImportFormInner({
   pupilId,
   pupilLabel,
+  bare = false,
   onReset,
 }: {
   pupilId: string;
   pupilLabel: string;
+  /** Inside a SettingsSection the box is the card and the heading,
+      so the form renders bare (no .card wrapper, no own heading).
+      Default off — every other caller keeps the card. */
+  bare?: boolean;
   onReset: () => void;
 }) {
   const [previewState, previewAction] = useFormState<PracticeImportPreview, FormData>(
@@ -118,8 +123,10 @@ function PracticeImportFormInner({
 
   if (saveState.ok) {
     return (
-      <section className="card">
-        <h2 className="font-display text-xl text-masters-800">Imported practice session</h2>
+      <section className={bare ? "" : "card"}>
+        {bare ? null : (
+          <h2 className="font-display text-xl text-masters-800">Imported practice session</h2>
+        )}
         <p className="mt-1 text-sm text-slate-600">
           Saved: {saveState.savedLabel} for {pupilLabel}.
         </p>
@@ -134,8 +141,10 @@ function PracticeImportFormInner({
     const summary = summarisePracticeShots(preview.shots);
     const dateDefault = preview.sessionDate ?? today;
     return (
-      <section className="card">
-        <h2 className="font-display text-xl text-masters-800">Check this session</h2>
+      <section className={bare ? "" : "card"}>
+        {bare ? null : (
+          <h2 className="font-display text-xl text-masters-800">Check this session</h2>
+        )}
         <p className="mt-1 text-sm text-slate-600">
           {sourceLabel(preview.source)} — {preview.shotCount} shots
           {preview.clubs.length ? ` (${preview.clubs.join(", ")})` : ""}
@@ -250,8 +259,10 @@ function PracticeImportFormInner({
   }
 
   return (
-    <section className="card">
-      <h2 className="font-display text-xl text-masters-800">Import a practice session</h2>
+    <section className={bare ? "" : "card"}>
+      {bare ? null : (
+        <h2 className="font-display text-xl text-masters-800">Import a practice session</h2>
+      )}
       <p className="mt-1 text-sm text-slate-600">
         Bring a launch-monitor session in for {pupilLabel} — paste a Trackman
         report link, or upload a CSV from FlightScope, SkyTrak, Foresight
@@ -324,10 +335,14 @@ function PracticeImportFormInner({
 export default function PracticeImportForm({
   pupilId,
   pupilLabel,
+  /** Inside a SettingsSection the box is the card and the heading —
+      see PracticeImportFormInner. Default off. */
+  bare = false,
 }: {
   pupilId: string;
   pupilLabel: string;
+  bare?: boolean;
 }) {
   const [key, setKey] = useState(0);
-  return <PracticeImportFormInner key={key} pupilId={pupilId} pupilLabel={pupilLabel} onReset={() => setKey((k) => k + 1)} />;
+  return <PracticeImportFormInner key={key} pupilId={pupilId} pupilLabel={pupilLabel} bare={bare} onReset={() => setKey((k) => k + 1)} />;
 }

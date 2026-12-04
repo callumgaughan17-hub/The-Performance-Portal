@@ -19,6 +19,10 @@ import { PuttingTestPanel } from "@/app/putting-test-panel";
 import PuttingTestForm from "@/app/putting-test-form";
 import { fetchPuttingTests, type PuttingTestRow } from "@/lib/putting-test";
 import { TargetsGoalsForm } from "@/app/targets-goals-form";
+import SettingsSection from "@/app/settings-section";
+import { parseMakes } from "@/lib/putting-test";
+import { puttingTestSG } from "@/lib/strokes-gained";
+import { formatSg } from "@/lib/practice";
 
 /** Pupil Test Area — own tests, SG-style view, Targets & Goals. */
 export default async function PupilCombinePage({
@@ -70,6 +74,23 @@ export default async function PupilCombinePage({
     potential_note: string;
     focus: string;
   } | null;
+  // Header summary for the collapsed Putting test box — the latest
+  // test's makes and SG per putt against scratch (the default
+  // benchmark the panel opens on; the panel's own toggle can switch
+  // it). Free pupils see makes only, so the SG part is Paid-only
+  // inside the panel — the header keeps the makes either way.
+  const latestPutting = puttingTests[puttingTests.length - 1] ?? null;
+  const latestPuttingSg = latestPutting
+    ? puttingTestSG(parseMakes(latestPutting.makes_json), "scratch", g?.current_handicap ?? null)
+    : null;
+  const puttingSummary = latestPutting
+    ? isPaid
+      ? `latest ${latestPuttingSg?.makes ?? 0}/30 · ${formatSg(latestPuttingSg?.overall)}/putt`
+      : `latest ${latestPuttingSg?.makes ?? 0}/30`
+    : "No putting test yet";
+  const goalsSummary = g
+    ? `Current ${fmtHcp(g.current_handicap)} → Goal ${fmtHcp(g.goal_handicap)}`
+    : "No goals set yet";
 
   return (
     <div className="space-y-5">
@@ -91,17 +112,18 @@ export default async function PupilCombinePage({
         </Link>
       </p>
 
-      <CombinePanel
-        tests={(tests ?? []) as CombineRow[]}
-        limited={!isPaid}
-        selectedId={Number.isFinite(selectedTestId) ? selectedTestId : null}
-        baseHref="/pupil/test-area"
-        handicap={g?.current_handicap ?? null}
-        viewerId={session.userId}
-      />
+      <SettingsSection title="Combine test" defaultOpen>
+        <CombinePanel
+          tests={(tests ?? []) as CombineRow[]}
+          limited={!isPaid}
+          selectedId={Number.isFinite(selectedTestId) ? selectedTestId : null}
+          baseHref="/pupil/test-area"
+          handicap={g?.current_handicap ?? null}
+          viewerId={session.userId}
+        />
+      </SettingsSection>
 
-      <section className="space-y-3">
-        <h2 className="font-display text-2xl font-bold text-masters-800">Putting test</h2>
+      <SettingsSection title="Putting test" summary={puttingSummary}>
         <p className="text-sm text-slate-500">
           Foot by foot, 3 to 20 feet — the Combine does not test
           putting, so this is the measured putting figure the
@@ -118,59 +140,39 @@ export default async function PupilCombinePage({
           pupilId={session.userId}
           pupilLabel={session.profile.full_name ?? "you"}
           asCoach={false}
+          bare
         />
-      </section>
+      </SettingsSection>
 
-      {showsTrackmanImport(mySystem) ? (
-        <>
-          <CombineImportForm pupilId={session.userId} pupilLabel="you" />
+      <SettingsSection title="Import a test">
+        {showsTrackmanImport(mySystem) ? (
+          <>
+            <CombineImportForm pupilId={session.userId} pupilLabel="you" bare />
 
-          <CombineCsvForm pupilId={session.userId} pupilLabel="you" />
-        </>
-      ) : (
-        <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
-          You test on{" "}
-          <span className="font-semibold">{launchMonitorLabel(mySystem)}</span> — add your tests
-          by hand below. The Trackman link import only applies to Trackman.
-        </p>
-      )}
-
-      <ManualCombineForm pupilId={session.userId} defaultSource={defaultTestSource(mySystem)} />
-
-      <section className="card space-y-3">
-        <h2 className="font-display text-xl text-masters-800">Targets &amp; Goals</h2>
-        {g ? (
-          <div className="space-y-2 text-sm">
-            <p>
-              Current handicap: <span className="font-semibold">{fmtHcp(g.current_handicap)}</span>
-              {" → "}Goal: <span className="font-semibold">{fmtHcp(g.goal_handicap)}</span>
-              {g.target_date ? ` by ${g.target_date}` : ""}
-            </p>
-            {g.focus ? (
-              <p>
-                Focus: <span className="font-semibold">{g.focus}</span>
-              </p>
-            ) : null}
-            {g.potential_note ? (
-              <p className="rounded-xl bg-masters-50 px-3 py-2 text-slate-700">
-                Coach&apos;s note on your potential: {g.potential_note}
-              </p>
-            ) : null}
-          </div>
+            <CombineCsvForm pupilId={session.userId} pupilLabel="you" bare />
+          </>
         ) : (
-          <p className="text-sm text-slate-500">
-            No goals set yet — your coach sets these with you after your
-            first skills test.
+          <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
+            You test on{" "}
+            <span className="font-semibold">{launchMonitorLabel(mySystem)}</span> — add your tests
+            by hand below. The Trackman link import only applies to Trackman.
           </p>
         )}
-      </section>
+      </SettingsSection>
 
-      <TargetsGoalsForm
-        pupilId={session.userId}
-        pupilLabel={session.profile.full_name ?? "you"}
-        goals={g}
-        showPotentialNote={false}
-      />
+      <SettingsSection title="Add a test by hand">
+        <ManualCombineForm pupilId={session.userId} defaultSource={defaultTestSource(mySystem)} bare />
+      </SettingsSection>
+
+      <SettingsSection title="Targets & Goals" summary={goalsSummary}>
+        <TargetsGoalsForm
+          pupilId={session.userId}
+          pupilLabel={session.profile.full_name ?? "you"}
+          goals={g}
+          showPotentialNote={false}
+          bare
+        />
+      </SettingsSection>
     </div>
   );
 }

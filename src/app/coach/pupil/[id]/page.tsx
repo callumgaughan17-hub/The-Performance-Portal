@@ -17,6 +17,7 @@ import {
   type PracticeLogRow,
 } from "@/lib/practice";
 import SectionHeading from "@/app/section-heading";
+import SettingsSection from "@/app/settings-section";
 
 /**
  * A Supabase query that never rejects — the safeQuery pattern from
@@ -155,6 +156,11 @@ export default async function CoachPupilProfilePage(props: {
     (a) => (a.created_at ?? "").slice(0, 10) >= mondayStr,
   );
   const weekDrillsDone = weekDrillRows.filter((a) => a.completed).length;
+  // Total usable credits left, for the collapsed Credits header.
+  const totalCreditsLeft = credits.reduce(
+    (sum, c) => sum + Math.max(0, c.lessons_total - c.lessons_used),
+    0,
+  );
 
   const rows: { label: string; value: string }[] = [
     { label: "Home club", value: details.home_club ?? "Not set" },
@@ -190,8 +196,16 @@ export default async function CoachPupilProfilePage(props: {
         </Link>
       </section>
 
-      <section className="card space-y-3">
-        <SectionHeading>Targets &amp; Goals</SectionHeading>
+      <SettingsSection
+        title="Targets &amp; Goals"
+        summary={
+          goals
+            ? `Current ${fmtHcp(goals.current_handicap)} → Goal ${fmtHcp(goals.goal_handicap)}`
+            : undefined
+        }
+        defaultOpen
+        contentClassName="space-y-3 pt-3"
+      >
         {goals ? (
           <div className="space-y-2 text-sm text-slate-600">
             <p>
@@ -220,10 +234,13 @@ export default async function CoachPupilProfilePage(props: {
             </Link>
           </div>
         )}
-      </section>
+      </SettingsSection>
 
-      <section className="card space-y-3">
-        <SectionHeading>Test Area</SectionHeading>
+      <SettingsSection
+        title="Test Area"
+        summary={latestCombine ? `Latest: ${latestCombine.total_score}` : undefined}
+        contentClassName="space-y-3 pt-3"
+      >
         {latestCombine ? (
           <div className="space-y-2 text-sm text-slate-600">
             <p>
@@ -239,10 +256,14 @@ export default async function CoachPupilProfilePage(props: {
         ) : (
           <p className="text-sm text-slate-600">No skills test yet.</p>
         )}
-      </section>
+      </SettingsSection>
 
-      <section className="card space-y-3">
-        <SectionHeading>Practice</SectionHeading>
+      <SettingsSection
+        title="Practice"
+        summary={`${weekSessions} session${weekSessions === 1 ? "" : "s"} this week`}
+        defaultOpen
+        contentClassName="space-y-3 pt-3"
+      >
         {logs.length > 0 ? (
           <div className="space-y-2 text-sm text-slate-600">
             <p>
@@ -254,17 +275,20 @@ export default async function CoachPupilProfilePage(props: {
               {weekSessions} session{weekSessions === 1 ? "" : "s"} this week
             </p>
             <p>{lastPracticedLabel(logs, latestRoundDate)}</p>
-            <Link href="/coach/practice" className="inline-block text-sm font-semibold text-masters-700 underline">
+            <Link href={`/coach/practice?pupil=${pupil.id}`} className="inline-block text-sm font-semibold text-masters-700 underline">
               See practice and rounds →
             </Link>
           </div>
         ) : (
           <p className="text-sm text-slate-600">No practice logged yet.</p>
         )}
-      </section>
+      </SettingsSection>
 
-      <section className="card space-y-3">
-        <SectionHeading>Drills</SectionHeading>
+      <SettingsSection
+        title="Drills"
+        summary={`${weekDrillsDone} of ${weekDrillRows.length} done this week`}
+        contentClassName="space-y-3 pt-3"
+      >
         {drillRows.length > 0 ? (
           <div className="space-y-2 text-sm">
             <p className="text-slate-600">
@@ -310,10 +334,13 @@ export default async function CoachPupilProfilePage(props: {
         ) : (
           <p className="text-sm text-slate-600">No drills assigned yet.</p>
         )}
-      </section>
+      </SettingsSection>
 
-      <section className="card space-y-3">
-        <SectionHeading>Credits</SectionHeading>
+      <SettingsSection
+        title="Credits"
+        summary={credits.length > 0 ? `${totalCreditsLeft} left` : undefined}
+        contentClassName="space-y-3 pt-3"
+      >
         {credits.length > 0 ? (
           <dl className="space-y-2 text-sm">
             {credits.map((c, i) => {
@@ -332,7 +359,7 @@ export default async function CoachPupilProfilePage(props: {
         ) : (
           <p className="text-sm text-slate-600">No lesson credits.</p>
         )}
-      </section>
+      </SettingsSection>
 
       <section className="card space-y-3">
         <SectionHeading>About this pupil</SectionHeading>

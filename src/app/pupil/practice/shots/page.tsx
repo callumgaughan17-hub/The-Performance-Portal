@@ -33,7 +33,12 @@ export default async function PupilRoundShotsPage({
   if (!r || r.pupil_id !== session.userId) {
     return (
       <div className="space-y-5">
-        <h1 className="font-display text-2xl font-bold text-masters-800">Round shots</h1>
+        <section className="flex items-center justify-between gap-3">
+          <h1 className="font-display text-2xl font-bold text-masters-800">Round shots</h1>
+          <Link href="/pupil" className="text-sm font-semibold text-masters-700 underline">
+            ← Dashboard
+          </Link>
+        </section>
         <EmptyState title="Round not found" ctaHref="/pupil/practice" ctaLabel="Back to practice & rounds">
           That round is not one of yours.
         </EmptyState>
@@ -58,7 +63,12 @@ export default async function PupilRoundShotsPage({
   if (!isPaid) {
     return (
       <div className="space-y-5">
-        <h1 className="font-display text-2xl font-bold text-masters-800">Round shots</h1>
+        <section className="flex items-center justify-between gap-3">
+          <h1 className="font-display text-2xl font-bold text-masters-800">Round shots</h1>
+          <Link href="/pupil" className="text-sm font-semibold text-masters-700 underline">
+            ← Dashboard
+          </Link>
+        </section>
         <section className="card space-y-3">
           <p className="font-display text-xl text-masters-800">
             Shot-by-shot rounds are a Paid feature
@@ -77,13 +87,20 @@ export default async function PupilRoundShotsPage({
   }
 
   return (
-    <ShotEntry
-      round={r}
-      shots={shots}
-      pupilId={session.userId}
-      backHref="/pupil/practice"
-      handicap={handicap}
-      viewerId={session.userId}
-    />
+    <div className="space-y-5">
+      <div className="flex justify-end">
+        <Link href="/pupil" className="text-sm font-semibold text-masters-700 underline">
+          ← Dashboard
+        </Link>
+      </div>
+      <ShotEntry
+        round={r}
+        shots={shots}
+        pupilId={session.userId}
+        backHref="/pupil/practice"
+        handicap={handicap}
+        viewerId={session.userId}
+      />
+    </div>
   );
 }

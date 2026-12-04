@@ -17,12 +17,17 @@ export default function PracticeLogForm({
   pupilLabel,
   drills,
   uncompletedDrillIds,
+  /** Inside a SettingsSection the box is the card and the heading,
+      so the form renders bare (no .card wrapper, no own heading).
+      Default off — every other caller keeps the card. */
+  bare = false,
 }: {
   pupilId: string;
   pupilLabel: string;
   drills: { id: number; title: string; is_basic: boolean }[];
   /** Drill ids the pupil has assigned but not ticked off this week. */
   uncompletedDrillIds: number[];
+  bare?: boolean;
 }) {
   // Remount the inner form after a save, so the success box clears.
   const [formKey, setFormKey] = useState(0);
@@ -33,6 +38,7 @@ export default function PracticeLogForm({
       pupilLabel={pupilLabel}
       drills={drills}
       uncompletedDrillIds={uncompletedDrillIds}
+      bare={bare}
       onReset={() => setFormKey((k) => k + 1)}
     />
   );
@@ -43,12 +49,14 @@ function PracticeLogFormInner({
   pupilLabel,
   drills,
   uncompletedDrillIds,
+  bare = false,
   onReset,
 }: {
   pupilId: string;
   pupilLabel: string;
   drills: { id: number; title: string; is_basic: boolean }[];
   uncompletedDrillIds: number[];
+  bare?: boolean;
   onReset: () => void;
 }) {
   const [state, action] = useFormState<Stage6Result, FormData>(logPractice, {
@@ -74,10 +82,12 @@ function PracticeLogFormInner({
   }
 
   return (
-    <form action={action} className="card space-y-3">
-      <h2 className="font-display text-xl text-masters-800">
-        Log a practice session — {pupilLabel}
-      </h2>
+    <form action={action} className={bare ? "space-y-3" : "card space-y-3"}>
+      {bare ? null : (
+        <h2 className="font-display text-xl text-masters-800">
+          Log a practice session — {pupilLabel}
+        </h2>
+      )}
       <input type="hidden" name="pupil_id" value={pupilId} />
       <div className="grid grid-cols-2 gap-3">
         <div>

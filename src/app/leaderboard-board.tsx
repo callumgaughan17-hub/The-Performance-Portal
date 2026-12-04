@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import SettingsSection from "@/app/settings-section";
 import {
   fmtImprovement,
   fmtScoreNum,
@@ -272,16 +273,21 @@ export default function LeaderboardBoard({
       ) : null}
 
       {offBoard.length > 0 ? (
-        <ul className="space-y-1.5">
-          {offBoard.map(({ pupil, note }) => (
-            <li key={pupil.id} className="flex items-center gap-3 px-1.5 text-sm text-slate-500">
-              <span>
-                <span className="font-medium text-slate-800">{pupil.full_name ?? pupil.email}</span>
-                {!isCoach && meId === pupil.id ? " (you)" : ""} — {note}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <SettingsSection
+          title={`${offBoard.length} pupil${offBoard.length === 1 ? "" : "s"} off the board`}
+          contentClassName="space-y-1.5 pt-3"
+        >
+          <ul className="space-y-1.5">
+            {offBoard.map(({ pupil, note }) => (
+              <li key={pupil.id} className="flex items-center gap-3 px-1.5 text-sm text-slate-500">
+                <span>
+                  <span className="font-medium text-slate-800">{pupil.full_name ?? pupil.email}</span>
+                  {!isCoach && meId === pupil.id ? " (you)" : ""} — {note}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </SettingsSection>
       ) : null}
 
       {isCoach && !award && confirmForm ? (
@@ -304,8 +310,10 @@ export default function LeaderboardBoard({
       ) : null}
 
       {pastAwards.length > 0 ? (
-        <section className="space-y-2">
-          <h2 className="font-display text-lg text-slate-800">Past winners</h2>
+        <SettingsSection
+          title={`Past winners — ${monthLabelOf(pastAwards[0].award.month)}`}
+          contentClassName="space-y-2 pt-3"
+        >
           <ul className="space-y-2">
             {pastAwards.map((a) => (
               <li key={a.award.id} className="card flex items-center gap-3 p-3.5">
@@ -344,7 +352,7 @@ export default function LeaderboardBoard({
               </li>
             ))}
           </ul>
-        </section>
+        </SettingsSection>
       ) : null}
     </div>
   );

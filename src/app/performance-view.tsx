@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import SectionHeading from "@/app/section-heading";
 import EmptyState from "@/app/empty-state";
+import SettingsSection from "@/app/settings-section";
 import { handicapLabel, SgBenchmarkToggle, useSgBenchmark } from "@/app/sg-benchmark-toggle";
 import { fmtHcp } from "@/lib/combine";
 import { formatSg } from "@/lib/practice";
@@ -328,12 +328,28 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
         </div>
       </section>
 
+      {/* Plain-English read — the headline conclusion — stays
+        outside the boxes, under the benchmark toggle. Suppressed
+        for Free pupils: the detail behind it is Paid. */}
+      {!data.limited ? (
+        <p className="text-sm text-slate-600">
+          {leakBits.length > 0
+            ? `${leakBits.join("; ")}.`
+            : "Add a Combine test or log a round and this card fills in."}
+          {roundSg ? ` (${roundSg.rounds} round${roundSg.rounds === 1 ? "" : "s"} with shots)` : ""}
+          {approach.source === "combine" && approach.value != null
+            ? " Approach is estimated from the Combine until shot-by-shot rounds exist."
+            : ""}
+        </p>
+      ) : null}
+
       {/* Where you lose shots — or gain the least, when every
         category is gaining (see anyLosing above). */}
-      <section className="card space-y-3">
-        <SectionHeading>
-          {anyLosing ? "Where you lose shots" : "Where you gain the least"}
-        </SectionHeading>
+      <SettingsSection
+        title={anyLosing ? "Where you lose shots" : "Where you gain the least"}
+        defaultOpen
+        contentClassName="space-y-3 pt-3"
+      >
         {data.limited ? (
           <PaidNotice planHref={data.planHref} what="Strokes gained detail" />
         ) : (
@@ -418,15 +434,6 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
                 ) : null}
               </li>
             </ul>
-            <p className="text-sm text-slate-600">
-              {leakBits.length > 0
-                ? `${leakBits.join("; ")}.`
-                : "Add a Combine test or log a round and this card fills in."}
-              {roundSg ? ` (${roundSg.rounds} round${roundSg.rounds === 1 ? "" : "s"} with shots)` : ""}
-              {approach.source === "combine" && approach.value != null
-                ? " Approach is estimated from the Combine until shot-by-shot rounds exist."
-                : ""}
-            </p>
             <p className="text-xs leading-5 text-slate-500">
               Against {against}.
               Shot-by-shot categories are the rolling average over the last
@@ -446,11 +453,18 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
             </p>
           </>
         )}
-      </section>
+      </SettingsSection>
 
       {/* Combine — strokes gained by yardage */}
-      <section className="card space-y-3">
-        <SectionHeading>Combine — strokes gained</SectionHeading>
+      <SettingsSection
+        title="Combine — strokes gained"
+        summary={
+          latest
+            ? `Latest: ${latest.totalScore > 0 ? latest.totalScore : "—"} · ${formatSg(latest.sgPerShot[benchmark])}/shot`
+            : undefined
+        }
+        contentClassName="space-y-3 pt-3"
+      >
         {data.limited ? (
           <>
             {latest ? (
@@ -562,11 +576,18 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
             </p>
           </>
         )}
-      </section>
+      </SettingsSection>
 
       {/* Rounds */}
-      <section className="card space-y-3">
-        <SectionHeading>Rounds</SectionHeading>
+      <SettingsSection
+        title="Rounds"
+        summary={
+          data.rounds.length > 0
+            ? `${data.rounds.length} round${data.rounds.length === 1 ? "" : "s"} · SG putting ${formatSg(data.puttingSgPer18[benchmark])}/18`
+            : "No rounds yet"
+        }
+        contentClassName="space-y-3 pt-3"
+      >
         {data.limited ? (
           <PaidNotice planHref={data.planHref} what="Logging rounds and SG putting trends" />
         ) : data.rounds.length === 0 ? (
@@ -649,11 +670,14 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
             </p>
           </>
         )}
-      </section>
+      </SettingsSection>
 
       {/* Practice */}
-      <section className="card space-y-3">
-        <SectionHeading>Practice</SectionHeading>
+      <SettingsSection
+        title="Practice"
+        summary={`Streak ${data.practice.streak}d · ${data.practice.sessionsThisWeek} this week`}
+        contentClassName="space-y-3 pt-3"
+      >
         <div className="grid grid-cols-3 gap-2 text-center">
           <div className="rounded-xl bg-slate-100 px-2 py-3">
             <p className="text-[11px] font-bold tracking-wide text-slate-500">THIS WEEK</p>
@@ -674,9 +698,10 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
             See practice &amp; rounds →
           </Link>
         </p>
-      </section>
+      </SettingsSection>
 
-      <p className="text-xs leading-5 text-slate-500">
+      <SettingsSection title="How these numbers are worked out" contentClassName="pt-3">
+        <p className="text-xs leading-5 text-slate-500">
         Benchmarks are Mark Broadie&apos;s expected-strokes tables — Scratch
         is the default, PGA Tour is the tougher comparison. &ldquo;My
         handicap&rdquo; is modelled, not measured: Broadie&apos;s published
@@ -693,7 +718,8 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
         green. Putting without shot data uses the putting test when
         there is one (estimated), otherwise the 32-putt benchmark
         (16 for 9 holes), the same as the rounds page.
-      </p>
+        </p>
+      </SettingsSection>
     </div>
   );
 }

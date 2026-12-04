@@ -10,6 +10,7 @@ import { DayPicker, BookingLists, type BookingRow } from "@/app/booking-ui";
 import { BookLessonForm } from "@/app/book-lesson-form";
 import { ActionForm } from "@/app/action-form";
 import { SubmitButton } from "@/app/submit-button";
+import SettingsSection from "@/app/settings-section";
 import {
   SLOT_TIMES,
   bookingDays,
@@ -148,6 +149,25 @@ export default async function PupilBookingsPage(props: {
   const totalLeft = credits
     .filter((c) => creditUsable(c))
     .reduce((sum, c) => sum + creditsLeft(c), 0);
+  const upcoming = bookings.filter(
+    (b) => b.status === "booked" && b.lesson_date >= todayIso,
+  );
+  const history = bookings.filter(
+    (b) => !(b.status === "booked" && b.lesson_date >= todayIso),
+  );
+  // A lesson in the next 7 days opens the Upcoming box — otherwise
+  // it starts collapsed like the other reference boxes.
+  const hasLessonSoon = upcoming.some(
+    (b) => b.lesson_date <= isoDay(new Date(Date.now() + 7 * 86400000)),
+  );
+  const creditsSummary =
+    credits.length === 0
+      ? "No credits yet"
+      : `${totalLeft} credit${totalLeft === 1 ? "" : "s"} left`;
+  const packagesSummary =
+    packages.length === 0
+      ? "No packages yet"
+      : `from ${fmtPence(packages[0].price_pence)} — ${packages.length} package${packages.length === 1 ? "" : "s"}`;
   // Paid plan cancelled at period end — surfaced here as well as
   // on the dashboard, profile and plan page, not just in the inbox.
   const plan = await getPlanView().catch(() => null);
@@ -192,6 +212,14 @@ export default async function PupilBookingsPage(props: {
         </p>
       ) : null}
 
+      {totalLeft <= 1 && credits.length > 0 ? (
+        <p className="card border-amber-300 bg-amber-50 text-sm font-semibold text-amber-800">
+          {totalLeft === 0
+            ? "You are out of lesson credits — buy a package below to book again."
+            : "You have 1 lesson credit left — buy your next package below so you can keep booking."}
+        </p>
+      ) : null}
+
       {!coachId ? (
         <section className="card space-y-3">
           <h2 className="font-semibold text-masters-800">Join your coach first</h2>
@@ -203,8 +231,13 @@ export default async function PupilBookingsPage(props: {
         </section>
       ) : (
         <>
-          <section className="card space-y-2">
-            <h2 className="font-semibold text-masters-800">My lesson credits</h2>
+          <SettingsSection
+            title="My lesson credits"
+            summary={creditsSummary}
+            // The pupil cannot book without buying when credits are
+            // 0–1, so the ledger starts open then.
+            defaultOpen={totalLeft <= 1}
+          >
             {!credits.length ? (
               <p className="text-sm text-slate-500">
                 No credits yet — buy a package below, then book.
@@ -243,26 +276,25 @@ export default async function PupilBookingsPage(props: {
                 })}
               </ul>
             )}
-            {totalLeft <= 1 && credits.length > 0 ? (
-              <p className="text-sm font-semibold text-amber-800">
-                {totalLeft === 0
-                  ? "You are out of lesson credits — buy a package below to book again."
-                  : "You have 1 lesson credit left — buy your next package below so you can keep booking."}
-              </p>
-            ) : null}
-          </section>
+          </SettingsSection>
 
-          <BookLessonForm
-            selected={selected}
-            selectedLabel={fmtDay(selected)}
-            slots={slotOptions}
-            totalLeft={totalLeft}
+          <SettingsSection title="Book a lesson" defaultOpen>
+            <BookLessonForm
+              selected={selected}
+              selectedLabel={fmtDay(selected)}
+              slots={slotOptions}
+              totalLeft={totalLeft}
+              bare
+            >
+              <DayPicker hrefBase="/pupil/bookings" days={days} selected={selected} />
+            </BookLessonForm>
+          </SettingsSection>
+
+          <SettingsSection
+            title="Buy a package"
+            summary={packagesSummary}
+            id="buy-package"
           >
-            <DayPicker hrefBase="/pupil/bookings" days={days} selected={selected} />
-          </BookLessonForm>
-
-          <section className="card space-y-3" id="buy-package">
-            <h2 className="font-display text-xl text-masters-800">Buy a package</h2>
             <p className="text-sm text-slate-600">
               Payments go through Stripe in test mode — no real card is
               charged. Use the test card 4242 4242 4242 4242.
@@ -302,20 +334,51 @@ export default async function PupilBookingsPage(props: {
                 ))}
               </ul>
             )}
-          </section>
+          </SettingsSection>
 
-          <BookingLists
-            bookings={bookings}
-            names={{}}
-            showNames={false}
-            canComplete={false}
-            todayIso={todayIso}
-            notes={notesByBooking}
-            noteMode="pupil"
-          />
+          <SettingsSection
+            title="Upcoming lessons"
+            summary={`${upcoming.length} booked`}
+            defaultOpen={hasLessonSoon}
+          >
+            <BookingLists
+              bookings={bookings}
+              names={{}}
+              showNames={false}
+              canComplete={false}
+              todayIso={todayIso}
+              notes={notesByBooking}
+              noteMode="pupil"
+              bare
+              only="upcoming"
+            />
+          </SettingsSection>
 
-          <section className="card space-y-2">
-            <h2 className="font-semibold text-masters-800">My receipts</h2>
+          <SettingsSection
+            title="History"
+            summary={`${history.length} lesson${history.length === 1 ? "" : "s"}`}
+          >
+            {history.length ? (
+              <BookingLists
+                bookings={bookings}
+                names={{}}
+                showNames={false}
+                canComplete={false}
+                todayIso={todayIso}
+                notes={notesByBooking}
+                noteMode="pupil"
+                bare
+                only="history"
+              />
+            ) : (
+              <p className="text-sm text-slate-500">No past lessons yet.</p>
+            )}
+          </SettingsSection>
+
+          <SettingsSection
+            title="My receipts"
+            summary={`${payments.length} receipt${payments.length === 1 ? "" : "s"}`}
+          >
             {!payments.length ? (
               <p className="text-sm text-slate-500">
                 No payments yet. Your receipts will show here after you buy
@@ -337,7 +400,7 @@ export default async function PupilBookingsPage(props: {
                 ))}
               </ul>
             )}
-          </section>
+          </SettingsSection>
         </>
       )}
     </div>

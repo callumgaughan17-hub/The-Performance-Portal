@@ -12,12 +12,16 @@ const TABS = {
     { href: "/coach/swings", label: "Swings", icon: "▶" },
     { href: "/coach/bookings", label: "Bookings", icon: "▦" },
     { href: "/coach/messages", label: "Messages", icon: "✉" },
+    { href: "/coach/inbox", label: "Inbox", icon: "▤" },
+    { href: "/coach/leaderboard", label: "Leaderboard", icon: "♛" },
   ],
   pupil: [
     { href: "/pupil", label: "Dashboard", icon: "⌂" },
     { href: "/pupil/swings", label: "Swings", icon: "▶" },
     { href: "/pupil/bookings", label: "Bookings", icon: "▦" },
     { href: "/pupil/messages", label: "Messages", icon: "✉" },
+    { href: "/pupil/inbox", label: "Inbox", icon: "▤" },
+    { href: "/pupil/leaderboard", label: "Leaderboard", icon: "♛" },
   ],
 } as const;
 
@@ -31,7 +35,7 @@ export default function BottomNav({ role }: { role: "coach" | "pupil" }) {
       aria-label="Sections"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
-      <div className="mx-auto grid max-w-md grid-cols-4 sm:max-w-lg">
+      <div className="mx-auto grid max-w-md grid-cols-6 sm:max-w-lg">
         {tabs.map((t) => {
           // The Dashboard tab is active only on the dashboard itself;
           // the others stay active on their sub-pages too.

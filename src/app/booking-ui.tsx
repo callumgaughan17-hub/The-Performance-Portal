@@ -221,6 +221,13 @@ export function BookingLists(props: {
   notes?: Record<number, LessonNoteRow>;
   /** "coach" shows the debrief form; "pupil" shows notes read-only. */
   noteMode?: "coach" | "pupil";
+  /** Inside a SettingsSection the box is the card and the heading,
+      so each list renders bare (no .card wrapper, no own heading).
+      Default off — every other caller keeps the cards. */
+  bare?: boolean;
+  /** Render only one of the two lists (the pupil page puts each in
+      its own box). Default renders both, as before. */
+  only?: "upcoming" | "history";
 }) {
   const upcoming = props.bookings.filter(
     (b) => b.status === "booked" && b.lesson_date >= props.todayIso,
@@ -228,12 +235,16 @@ export function BookingLists(props: {
   const history = props.bookings.filter(
     (b) => !(b.status === "booked" && b.lesson_date >= props.todayIso),
   );
+  const bare = props.bare ?? false;
   return (
     <div className="space-y-5">
-      <section className="card space-y-2">
-        <h2 className="font-semibold text-masters-800">
-          Upcoming lessons ({upcoming.length})
-        </h2>
+      {props.only === "history" ? null : (
+      <section className={bare ? "space-y-2" : "card space-y-2"}>
+        {bare ? null : (
+          <h2 className="font-semibold text-masters-800">
+            Upcoming lessons ({upcoming.length})
+          </h2>
+        )}
         {!upcoming.length ? (
           <EmptyState
             title="No lessons booked yet"
@@ -261,9 +272,12 @@ export function BookingLists(props: {
           </ul>
         )}
       </section>
-      {history.length ? (
-        <section className="card space-y-2">
-          <h2 className="font-semibold text-masters-800">History</h2>
+      )}
+      {props.only === "upcoming" ? null : history.length ? (
+        <section className={bare ? "space-y-2" : "card space-y-2"}>
+          {bare ? null : (
+            <h2 className="font-semibold text-masters-800">History</h2>
+          )}
           <ul className="divide-y divide-slate-100">
             {history.map((b) => (
               <BookingItem

@@ -36,6 +36,10 @@ export default function PracticeHistory({
   canDelete,
   limited = false,
   latestRoundDate = null,
+  /** Inside a SettingsSection the box is the card and the heading,
+      so the history renders bare (no .card wrapper, no own heading).
+      Default off — every other caller keeps the card. */
+  bare = false,
 }: {
   pupilName: string;
   logs: PracticeLogView[];
@@ -46,6 +50,7 @@ export default function PracticeHistory({
    *  practised" line and the stale nudge, so the latest activity is
    *  whichever is newer, session or round. */
   latestRoundDate?: string | null;
+  bare?: boolean;
 }) {
   const sorted = logs
     .slice()
@@ -54,8 +59,10 @@ export default function PracticeHistory({
   const thisWeek = sessionsThisWeek(sorted);
   if (limited) {
     return (
-      <section className="card">
-        <h2 className="font-display text-xl text-masters-800">Practice history</h2>
+      <section className={bare ? "" : "card"}>
+        {bare ? null : (
+          <h2 className="font-display text-xl text-masters-800">Practice history</h2>
+        )}
         <p className="mt-1 text-sm text-slate-600">
           {thisWeek} practice session{thisWeek === 1 ? "" : "s"} ticked off this week.
           Streaks and your full practice history are part of the Paid
@@ -72,9 +79,11 @@ export default function PracticeHistory({
   const firstName = pupilName.split(" ")[0];
 
   return (
-    <section className="card">
+    <section className={bare ? "" : "card"}>
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-display text-xl text-masters-800">Practice history</h2>
+        {bare ? null : (
+          <h2 className="font-display text-xl text-masters-800">Practice history</h2>
+        )}
         {streak > 0 ? (
           <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">
             🔥 {streak}-day streak

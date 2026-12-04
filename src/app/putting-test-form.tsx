@@ -73,15 +73,22 @@ function PuttingFields({ pupilLabel }: { pupilLabel: string }) {
 function PuttingTestFormCoach({
   pupilId,
   pupilLabel,
+  bare = false,
 }: {
   pupilId: string;
   pupilLabel: string;
+  /** Inside a SettingsSection the box is the card and the heading,
+      so the form renders bare (no .card wrapper, no own heading).
+      Default off — every other caller keeps the card. */
+  bare?: boolean;
 }) {
   return (
-    <form action={addPuttingTest} className="card space-y-3">
-      <h2 className="font-display text-xl text-masters-800">
-        Add a putting test — {pupilLabel}
-      </h2>
+    <form action={addPuttingTest} className={bare ? "space-y-3" : "card space-y-3"}>
+      {bare ? null : (
+        <h2 className="font-display text-xl text-masters-800">
+          Add a putting test — {pupilLabel}
+        </h2>
+      )}
       <p className="text-sm text-slate-500">
         Foot by foot, 3 to 20 feet. Five putts at each distance, on
         the practice green.
@@ -97,9 +104,11 @@ function PuttingTestFormCoach({
 
 function PuttingTestFormPupilInner({
   pupilId,
+  bare = false,
   onReset,
 }: {
   pupilId: string;
+  bare?: boolean;
   onReset: () => void;
 }) {
   const [state, action] = useFormState<PuttingTestSave, FormData>(
@@ -107,10 +116,12 @@ function PuttingTestFormPupilInner({
     { ok: false },
   );
   return (
-    <form action={action} className="card space-y-3">
-      <h2 className="font-display text-xl text-masters-800">
-        Add a putting test by hand
-      </h2>
+    <form action={action} className={bare ? "space-y-3" : "card space-y-3"}>
+      {bare ? null : (
+        <h2 className="font-display text-xl text-masters-800">
+          Add a putting test by hand
+        </h2>
+      )}
       <p className="text-sm text-slate-500">
         Foot by foot, 3 to 20 feet. Five putts at each distance, on
         the practice green.
@@ -148,23 +159,28 @@ export default function PuttingTestForm({
   pupilId,
   pupilLabel,
   asCoach,
+  /** Inside a SettingsSection the box is the card and the heading —
+      see the inner forms. Default off. */
+  bare = false,
 }: {
   pupilId: string;
   pupilLabel: string;
   /** Coach form posts directly; pupil form uses the result action. */
   asCoach: boolean;
+  bare?: boolean;
 }) {
   // Remount the pupil form after a save, so the success box clears
   // and the fields empty for the next test (same pattern as the
   // Combine manual form).
   const [formKey, setFormKey] = useState(0);
   if (asCoach) {
-    return <PuttingTestFormCoach pupilId={pupilId} pupilLabel={pupilLabel} />;
+    return <PuttingTestFormCoach pupilId={pupilId} pupilLabel={pupilLabel} bare={bare} />;
   }
   return (
     <PuttingTestFormPupilInner
       key={formKey}
       pupilId={pupilId}
+      bare={bare}
       onReset={() => setFormKey((k) => k + 1)}
     />
   );

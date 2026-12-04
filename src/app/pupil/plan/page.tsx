@@ -6,8 +6,10 @@ import { getSessionProfile } from "@/lib/stage2";
 import { PRICING } from "@/lib/pricing";
 import { isTrialActive, trialDaysLeft } from "@/lib/tiers";
 import { getPlanView } from "@/app/actions-stage9";
-import { fmtDayYear } from "@/lib/booking";
+import { visiblePackages } from "@/app/actions-stage3";
+import { fmtDayYear, fmtPence } from "@/lib/booking";
 import { CancelButton, UpgradeButton } from "@/app/pupil/plan/plan-actions";
+import SettingsSection from "@/app/settings-section";
 
 /**
  * Stage 9 — pupil plan page: tier, what it unlocks, subscription
@@ -40,6 +42,12 @@ export default async function PupilPlanPage({
   const trial = isTrialActive(plan.subscription) ? plan.subscription : null;
   const trialDays = trial ? trialDaysLeft(trial) : 0;
   const trialEnded = plan.subscription?.status === "expired";
+  // Lesson packages are priced per coach — the same live list
+  // Bookings buys from. A pupil with no coach, or a coach with no
+  // packages yet, gets a neutral line with no prices at all.
+  const packages = session.profile.coach_id
+    ? await visiblePackages(session.profile.coach_id).catch(() => [])
+    : [];
 
   return (
     <div className="space-y-5">
@@ -69,11 +77,9 @@ export default async function PupilPlanPage({
         </p>
       ) : null}
 
-      <section className="card space-y-3">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="font-display text-xl text-masters-800">
-            {isPaid ? "Paid" : "Free"}
-          </h2>
+      <SettingsSection
+        title="Your tier"
+        summary={
           <span className={`badge ${isPaid ? "badge-paid" : "badge-free"}`}>
             {isPaid
               ? trial
@@ -81,7 +87,12 @@ export default async function PupilPlanPage({
                 : `Paid — ${paidPrice}/month`
               : "Free"}
           </span>
-        </div>
+        }
+        defaultOpen
+      >
+        <h2 className="font-display text-xl text-masters-800">
+          {isPaid ? "Paid" : "Free"}
+        </h2>
 
         {isPaid ? (
           <div className="space-y-2 text-sm text-slate-600">
@@ -165,6 +176,35 @@ export default async function PupilPlanPage({
           </div>
         )}
 
+      </SettingsSection>
+
+      {!isPaid || trial ? (
+        <div className="space-y-2">
+          <UpgradeButton
+            label={
+              trial
+                ? `Keep Paid after your trial — ${paidPrice}/month`
+                : `Upgrade to Paid — ${paidPrice}/month`
+            }
+          />
+          <p className="text-xs text-slate-500">
+            Stripe Checkout in test mode — pay with test card
+            4242 4242 4242 4242 (any future date, any CVC). No real
+            money moves. Cancel any time from this page; you stay
+            Paid until the end of the month you paid for.
+          </p>
+        </div>
+      ) : stripeSub && !plan.gifted ? (
+        <div>
+          <CancelButton cancelsOn={cancelsOn} />
+          <p className="mt-2 text-xs text-slate-500">
+            Cancelling stops the next payment. You stay on Paid until
+            the end of the month already paid for.
+          </p>
+        </div>
+      ) : null}
+
+      <SettingsSection title="What's included" summary="Paid unlocks 7 things">
         <ul className="space-y-1 text-sm text-slate-600">
           <li>✓ Lesson swings + coach feedback — Free and Paid</li>
           <li>✓ 5 basic drills — Free and Paid</li>
@@ -177,46 +217,25 @@ export default async function PupilPlanPage({
           <li>{isPaid ? "✓" : "·"} Goal + coffee + leaderboard Rewards — Paid</li>
           <li>✓ Referral rewards — Free and Paid</li>
         </ul>
+      </SettingsSection>
 
-        {!isPaid || trial ? (
-          <div className="space-y-2 border-t border-slate-100 pt-3">
-            <UpgradeButton
-              label={
-                trial
-                  ? `Keep Paid after your trial — ${paidPrice}/month`
-                  : `Upgrade to Paid — ${paidPrice}/month`
-              }
-            />
-            <p className="text-xs text-slate-500">
-              Stripe Checkout in test mode — pay with test card
-              4242 4242 4242 4242 (any future date, any CVC). No real
-              money moves. Cancel any time from this page; you stay
-              Paid until the end of the month you paid for.
-            </p>
-          </div>
-        ) : stripeSub && !plan.gifted ? (
-          <div className="border-t border-slate-100 pt-3">
-            <CancelButton cancelsOn={cancelsOn} />
-            <p className="mt-2 text-xs text-slate-500">
-              Cancelling stops the next payment. You stay on Paid until
-              the end of the month already paid for.
-            </p>
-          </div>
-        ) : null}
-      </section>
-
-      <section className="card">
-        <h2 className="font-semibold text-masters-800">Lesson packages are separate</h2>
-        <p className="mt-1 text-sm text-slate-600">
+      <SettingsSection title="Lesson packages are separate">
+        <p className="text-sm text-slate-600">
           Paid is your plan (£12/month). Lesson credits are bought
-          separately as packages (Single Lesson £45, 5-Lesson Block
-          £199, Monthly Coaching £99) from{" "}
+          separately as packages
+          {packages.length > 0 ? (
+            <>
+              {" "}(
+              {packages.map((p) => `${p.name} ${fmtPence(p.price_pence)}`).join(", ")})
+            </>
+          ) : null}{" "}
+          from{" "}
           <Link href="/pupil/bookings" className="font-semibold text-masters-700 underline">
             Bookings
           </Link>
           .
         </p>
-      </section>
+      </SettingsSection>
     </div>
   );
 }

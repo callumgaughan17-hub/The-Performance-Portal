@@ -12,6 +12,7 @@ import { cleanupOldVideos } from "@/app/actions-stage2";
 import { SubmitButton } from "@/app/submit-button";
 import { PRICING } from "@/lib/pricing";
 import EmptyState from "@/app/empty-state";
+import SettingsSection from "@/app/settings-section";
 
 /** Coach swing inbox — awaiting feedback first, then reviewed. */
 export default async function CoachSwingsPage() {
@@ -95,41 +96,31 @@ export default async function CoachSwingsPage() {
         </Link>
       </section>
 
-      <div className="card">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-xl text-masters-800">Swing video storage</h2>
-          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">
-            {`${stored.length} video${stored.length === 1 ? "" : "s"} · ≈ ${formatBytes(totalBytes)} of 1 GB`}
-          </span>
-        </div>
-        <p className="mt-1 text-sm leading-6 text-slate-600">
+      <SettingsSection
+        title="Video storage &amp; tidy-up"
+        summary={`${stored.length} video${stored.length === 1 ? "" : "s"} · ≈ ${formatBytes(totalBytes)} of 1 GB`}
+        contentClassName="space-y-3 pt-3"
+      >
+        <p className="text-sm leading-6 text-slate-600">
           Uploads are capped at 30 seconds and 25 MB, and compressed on the
           way in where the pupil&apos;s device allows it. Videos over 6 months
           old are tidied away — except each pupil&apos;s latest swing, any
           annotated swing and any video with coach feedback on it.
         </p>
-        <p className="mt-2 text-sm font-medium text-slate-800">
+        <p className="text-sm font-medium text-slate-800">
           {dueCount > 0
             ? `${dueCount} video${dueCount === 1 ? "" : "s"} past the 6-month mark and due for removal.`
             : "No videos are due for removal right now."}
         </p>
-      </div>
-
-      {/* Stacked (not a row): the text used to sit beside the button
-          in a flex row and overlapped it — the button's full-width
-          .btn-secondary style fights the row's shrink-0. Stacked,
-          the text wraps above a full-width button and can never
-          collide with it. */}
-      <form action={cleanupOldVideos} className="card space-y-3">
-        <p className="text-sm text-slate-600">
-          Tidy up videos older than 6 months. The latest swing, any swing
-          with feedback and any annotated swing are always kept — only the
-          video file goes, the swing and feedback stay.
-        </p>
-        <SubmitButton className="btn-secondary px-4 py-2" pendingLabel="Tidying…">
-          Tidy old videos
-        </SubmitButton>
-      </form>
+        {/* The tidy form's own copy of the storage rules is gone —
+            the rules above say it once. Only the video file goes,
+            the swing and feedback stay. */}
+        <form action={cleanupOldVideos} className="space-y-3">
+          <SubmitButton className="btn-secondary px-4 py-2" pendingLabel="Tidying…">
+            Tidy old videos
+          </SubmitButton>
+        </form>
+      </SettingsSection>
 
       {!rows.length ? (
         <EmptyState

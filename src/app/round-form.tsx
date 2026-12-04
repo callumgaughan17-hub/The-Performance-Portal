@@ -57,6 +57,10 @@ export default function RoundForm({
   viewerId,
   edit,
   onDone,
+  /** Inside a SettingsSection the box is the card and the heading,
+      so the form renders bare (no .card wrapper, no own heading).
+      Default off — every other caller keeps the card. */
+  bare = false,
 }: {
   pupilId: string;
   pupilLabel: string;
@@ -70,6 +74,7 @@ export default function RoundForm({
   edit?: RoundEdit;
   /** Called when the edit is saved and the user taps Done. */
   onDone?: () => void;
+  bare?: boolean;
 }) {
   const [formKey, setFormKey] = useState(0);
   return (
@@ -81,6 +86,7 @@ export default function RoundForm({
       viewerId={viewerId ?? null}
       edit={edit}
       onDone={onDone}
+      bare={bare}
       onReset={() => setFormKey((k) => k + 1)}
     />
   );
@@ -126,6 +132,7 @@ function RoundFormInner({
   viewerId,
   edit,
   onDone,
+  bare = false,
   onReset,
 }: {
   pupilId: string;
@@ -136,6 +143,7 @@ function RoundFormInner({
   viewerId?: string | null;
   edit?: RoundEdit;
   onDone?: () => void;
+  bare?: boolean;
   onReset: () => void;
 }) {
   const isEdit = edit != null;
@@ -273,7 +281,7 @@ function RoundFormInner({
   return (
     <form
       action={action}
-      className="card space-y-3"
+      className={bare ? "space-y-3" : "card space-y-3"}
       onSubmit={(e) => {
         // Putts must be entered on every hole — blank blocks the
         // save (0 is valid and passes). The server re-checks.
@@ -288,9 +296,11 @@ function RoundFormInner({
         }
       }}
     >
-      <h2 className="font-display text-xl text-masters-800">
-        {isEdit ? `Edit holes — ${pupilLabel}` : `Add a round for ${pupilLabel}`}
-      </h2>
+      {bare ? null : (
+        <h2 className="font-display text-xl text-masters-800">
+          {isEdit ? `Edit holes — ${pupilLabel}` : `Add a round for ${pupilLabel}`}
+        </h2>
+      )}
       <input type="hidden" name="pupil_id" value={pupilId} />
       {isEdit ? <input type="hidden" name="round_id" value={edit.roundId} /> : null}
       <div className="grid grid-cols-2 gap-3">

@@ -7,6 +7,7 @@ import { getSessionProfile } from "@/lib/stage2";
 import { toggleAssignment } from "@/app/actions-stage2";
 import { SubmitButton } from "@/app/submit-button";
 import EmptyState from "@/app/empty-state";
+import SettingsSection from "@/app/settings-section";
 
 import { mondayOfIso, isoDay } from "@/lib/booking";
 
@@ -110,26 +111,30 @@ export default async function PupilDrillsPage() {
         </Link>
       </section>
 
-      {!rows.length ? (
-        <EmptyState
-          title="No drills assigned yet"
-          ctaHref="/pupil/bookings"
-          ctaLabel="Book a lesson"
-        >
-          Your coach sets drills here after a lesson — usually the ones
-          that fix whatever your last Combine said was leaking.
-        </EmptyState>
-      ) : (
-        <ul className="space-y-3">
-          {rows.map((a) => (
-            <DrillRow key={a.id} a={a} />
-          ))}
-        </ul>
-      )}
+      <SettingsSection title="This week's drills" defaultOpen>
+        {!rows.length ? (
+          <EmptyState
+            title="No drills assigned yet"
+            ctaHref="/pupil/bookings"
+            ctaLabel="Book a lesson"
+          >
+            Your coach sets drills here after a lesson — usually the ones
+            that fix whatever your last Combine said was leaking.
+          </EmptyState>
+        ) : (
+          <ul className="space-y-3">
+            {rows.map((a) => (
+              <DrillRow key={a.id} a={a} />
+            ))}
+          </ul>
+        )}
+      </SettingsSection>
 
       {earlierRows.length > 0 ? (
-        <section className="space-y-3">
-          <h2 className="font-semibold text-masters-800">Still to do from earlier weeks</h2>
+        <SettingsSection
+          title="Still to do from earlier weeks"
+          summary={`${earlierRows.length} still to do`}
+        >
           <p className="text-sm text-slate-500">
             Set before this week — ticking one off here does not count
             towards this week&apos;s total.
@@ -139,17 +144,19 @@ export default async function PupilDrillsPage() {
               <DrillRow key={a.id} a={a} />
             ))}
           </ul>
-        </section>
+        </SettingsSection>
       ) : null}
 
-      <section className="card">
-        <h2 className="font-display text-xl text-masters-800">Drill library</h2>
-        <p className="mt-1 text-sm text-slate-500">
+      <SettingsSection
+        title="Drill library"
+        summary={`${(drills ?? []).length} drills · ${(drills ?? []).filter((d) => d.is_basic).length} basic ★`}
+      >
+        <p className="text-sm text-slate-500">
           {isPaid
             ? "Paid — the full library is yours."
             : "Free — you can see the full library, but only the 5 basic drills (★) can be assigned to you. Paid (£12/month) unlocks the rest."}
         </p>
-        <p className="mt-1 text-sm text-slate-500">★ = one of the 5 basic drills (Free plan).</p>
+        <p className="text-sm text-slate-500">★ = one of the 5 basic drills (Free plan).</p>
         <ul className="mt-3 space-y-2">
           {(drills ?? []).map((d) => (
             <li key={d.id} className="flex items-start justify-between gap-2 border-t border-slate-100 pt-2 text-sm">
@@ -169,7 +176,7 @@ export default async function PupilDrillsPage() {
             </li>
           ))}
         </ul>
-      </section>
+      </SettingsSection>
     </div>
   );
 }

@@ -22,6 +22,8 @@ import { addCombine } from "@/app/actions-stage2";
 import { TargetsGoalsForm } from "@/app/targets-goals-form";
 import { SubmitButton } from "@/app/submit-button";
 import EmptyState from "@/app/empty-state";
+import SettingsSection from "@/app/settings-section";
+import { fmtHcp } from "@/lib/combine";
 
 /** Coach Test Area — pick a pupil, see their tests, add a test, edit goals. */
 export default async function CoachCombinePage({
@@ -78,6 +80,8 @@ export default async function CoachCombinePage({
   const puttingTests: PuttingTestRow[] = pupil
     ? await fetchPuttingTests(supabase, pupil.id)
     : [];
+  // Latest Combine test — tests arrive oldest first.
+  const latestTest = (tests ?? [])[(tests ?? []).length - 1] ?? null;
 
   return (
     <div className="space-y-5">
@@ -127,17 +131,34 @@ export default async function CoachCombinePage({
                 </Link>
               </p>
 
-              <CombinePanel
-                tests={(tests ?? []) as CombineRow[]}
-                limited={false}
-                selectedId={Number.isFinite(selectedTestId) ? selectedTestId : null}
-                baseHref={`/coach/test-area?pupil=${pupil.id}`}
-                handicap={goals?.current_handicap ?? null}
-                viewerId={session.userId}
-              />
+              <SettingsSection
+                title="Combine tests"
+                summary={
+                  latestTest && latestTest.total_score > 0
+                    ? `Latest: ${latestTest.total_score}`
+                    : undefined
+                }
+                defaultOpen
+              >
+                <CombinePanel
+                  tests={(tests ?? []) as CombineRow[]}
+                  limited={false}
+                  selectedId={Number.isFinite(selectedTestId) ? selectedTestId : null}
+                  baseHref={`/coach/test-area?pupil=${pupil.id}`}
+                  handicap={goals?.current_handicap ?? null}
+                  viewerId={session.userId}
+                />
+              </SettingsSection>
 
-              <section className="space-y-3">
-                <h2 className="font-display text-2xl font-bold text-masters-800">Putting test</h2>
+              <SettingsSection
+                title="Putting test"
+                summary={
+                  puttingTests.length > 0
+                    ? `${puttingTests.length} test${puttingTests.length === 1 ? "" : "s"}`
+                    : undefined
+                }
+                contentClassName="space-y-3 pt-3"
+              >
                 <p className="text-sm text-slate-500">
                   Foot by foot, 3 to 20 feet — the Combine does not
                   test putting, so this is the measured putting
@@ -153,19 +174,20 @@ export default async function CoachCombinePage({
                   pupilId={pupil.id}
                   pupilLabel={pupil.full_name ?? pupil.email}
                   asCoach
+                  bare
                 />
-              </section>
+              </SettingsSection>
 
               {/* The Trackman link import and TPS CSV only apply to
                 Trackman (and mixed/unset, where Trackman may be one
                 of the systems in use). Other systems enter tests by
                 hand below, on their own system's test. */}
               {showsTrackmanImport(pupilSystem) ? (
-                <>
-                  <CombineImportForm pupilId={pupil.id} pupilLabel={pupil.full_name ?? pupil.email} />
+                <SettingsSection title="Import a test">
+                  <CombineImportForm pupilId={pupil.id} pupilLabel={pupil.full_name ?? pupil.email} bare />
 
-                  <CombineCsvForm pupilId={pupil.id} pupilLabel={pupil.full_name ?? pupil.email} />
-                </>
+                  <CombineCsvForm pupilId={pupil.id} pupilLabel={pupil.full_name ?? pupil.email} bare />
+                </SettingsSection>
               ) : (
                 <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
                   {pupil.full_name ?? pupil.email} tests on{" "}
@@ -174,11 +196,9 @@ export default async function CoachCombinePage({
                 </p>
               )}
 
-              <form action={addCombine} className="card space-y-3">
-                <h2 className="font-display text-xl text-masters-800">
-                  Add a test by hand — {pupil.full_name ?? pupil.email}
-                </h2>
-                <p className="text-sm text-slate-500">
+              <SettingsSection title="Add a test by hand" contentClassName="space-y-3 pt-3">
+                <form action={addCombine} className="space-y-3">
+                  <p className="text-sm text-slate-500">
                   {showsTrackmanImport(pupilSystem)
                     ? "Or paste the Trackman link above and the numbers fill themselves in. This form is the fallback when there is no link."
                     : "Enter the numbers from their tracking system. The yardage grid is the same 10-target protocol for every system."}
@@ -266,13 +286,24 @@ export default async function CoachCombinePage({
                 <SubmitButton className="btn-primary" pendingLabel="Saving test…">
                   Save test
                 </SubmitButton>
-              </form>
+                </form>
+              </SettingsSection>
 
-              <TargetsGoalsForm
-                pupilId={pupil.id}
-                pupilLabel={pupil.full_name ?? pupil.email}
-                goals={goals}
-              />
+              <SettingsSection
+                title="Targets &amp; Goals"
+                summary={
+                  goals
+                    ? `Current ${fmtHcp(goals.current_handicap)} → Goal ${fmtHcp(goals.goal_handicap)}`
+                    : "Not set yet"
+                }
+              >
+                <TargetsGoalsForm
+                  pupilId={pupil.id}
+                  pupilLabel={pupil.full_name ?? pupil.email}
+                  goals={goals}
+                  bare
+                />
+              </SettingsSection>
             </>
           ) : null}
         </>

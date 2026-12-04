@@ -10,7 +10,7 @@ import { PRICING } from "@/lib/pricing";
 import { isTrialActive, trialDaysLeft } from "@/lib/tiers";
 import { getPlanView } from "@/app/actions-stage9";
 import { fmtDay, fmtDayYear, isoDay, mondayOfIso } from "@/lib/booking";
-import SectionHeading from "@/app/section-heading";
+import SettingsSection from "@/app/settings-section";
 
 export default async function PupilDashboard() {
   let supabase;
@@ -221,8 +221,10 @@ export default async function PupilDashboard() {
         </Link>
       </nav>
 
-      <section className="card space-y-3">
-        <SectionHeading>Your coach</SectionHeading>
+      <SettingsSection
+        title="Your coach"
+        summary={coach ? (coach.full_name ?? coach.email) : "Not joined a coach yet"}
+      >
         {coach ? (
           <div className="flex items-center gap-3">
             {coach.photo_url ? (
@@ -257,10 +259,23 @@ export default async function PupilDashboard() {
             <Link href="/join" className="btn-primary">Join my coach</Link>
           </>
         )}
-      </section>
+      </SettingsSection>
 
-      <section className="card space-y-3">
-        <SectionHeading>Your plan</SectionHeading>
+      <SettingsSection
+        title="Your plan"
+        summary={
+          isPaid ? (
+            <>
+              <span className="badge badge-paid">
+                {trial ? "Paid — free trial" : "Paid — £12/month"}
+              </span>
+              {plan ? ` · ${plan.checkinsUsed} of ${plan.checkinLimit} check-ins` : ""}
+            </>
+          ) : (
+            <span className="badge badge-free">Free</span>
+          )
+        }
+      >
         <p className="text-sm text-slate-600">
           {isPaid
             ? plan?.gifted
@@ -299,7 +314,7 @@ export default async function PupilDashboard() {
         <Link href="/pupil/plan" className="btn-gold w-full">
           {isPaid ? "Manage your plan" : `See your plan — upgrade to Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month)`}
         </Link>
-      </section>
+      </SettingsSection>
 
     </div>
   );

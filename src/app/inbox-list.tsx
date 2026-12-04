@@ -4,7 +4,59 @@ import {
   markAllNotificationsRead,
 } from "@/app/actions-stage4";
 import { SubmitButton } from "@/app/submit-button";
+import { createClient } from "@/lib/supabase/server";
 import type { NotificationRow } from "@/lib/messages";
+
+/**
+ * Message-kind notifications store only the first 100 chars of the
+ * message (see sendMessage in actions-stage4). The inbox shows the
+ * full message text inline, so for truncated rows fetch the message
+ * that triggered the notification: the latest message in the thread
+ * (the notification's coach_id + pupil_id) from the other side,
+ * sent at or before the notification. Runs on the signed-in
+ * (anon) client, so RLS scopes it to the viewer's own threads —
+ * the same client the inbox pages and the Messages pages use.
+ * Falls back to the stored (truncated) body when the messages
+ * table is missing/unreadable or the lookup finds nothing.
+ */
+async function fullMessageBodies(
+  notifications: NotificationRow[],
+): Promise<Map<number, string>> {
+  const out = new Map<number, string>();
+  const truncated = notifications.filter(
+    (
+      n,
+    ): n is NotificationRow & { coach_id: string; pupil_id: string } =>
+      n.kind === "message" &&
+      n.coach_id != null &&
+      n.pupil_id != null &&
+      n.body.endsWith("…"),
+  );
+  if (truncated.length === 0) return out;
+  try {
+    const supabase = createClient();
+    const found = await Promise.all(
+      truncated.map(async (n) => {
+        const senderRole = n.recipient_role === "coach" ? "pupil" : "coach";
+        const { data } = await supabase
+          .from("messages")
+          .select("body")
+          .eq("coach_id", n.coach_id)
+          .eq("pupil_id", n.pupil_id)
+          .eq("sender_role", senderRole)
+          .lte("created_at", n.created_at)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        return { id: n.id, body: data?.body ?? null };
+      }),
+    );
+    for (const f of found) if (f.body) out.set(f.id, f.body);
+  } catch {
+    // Messages table missing / unreadable — rows keep their stored body.
+  }
+  return out;
+}
 
 /** Plain-English label for a notification kind. */
 function kindLabel(kind: string): string {
@@ -39,14 +91,16 @@ function kindLabel(kind: string): string {
  * coach or pupil, newest first. Unread rows (read_at null) are
  * highlighted; each has a Mark read button, plus Mark all read
  * at the top. Long bodies are expandable (tap to read the full
- * text); message-kind rows link through to the full thread.
+ * text); message-kind rows show the full message text inline
+ * (fetched from the messages table when the stored body was
+ * truncated) and still link through to the full thread.
  * Email delivery is shown per row when known (sent / failed) —
  * except for message notifications, which never email by design,
  * so no email flag is shown for those. The in-app row is the
  * record that always exists; email is best-effort.
  * Shared by /coach/inbox and /pupil/inbox.
  */
-export default function InboxList({
+export default async function InboxList({
   notifications,
   /** Where the full message thread lives ("/coach/messages" or
    *  "/pupil/messages") — message-kind rows link there. */
@@ -56,6 +110,9 @@ export default function InboxList({
   messagesHref?: string;
 }) {
   const unread = notifications.filter((n) => !n.read_at).length;
+  // Full text for truncated message-kind rows (empty map when
+  // there are none — no extra query in that case).
+  const fullBodies = await fullMessageBodies(notifications);
   return (
     <div className="space-y-3">
       {notifications.length > 0 && unread > 0 ? (
@@ -78,7 +135,13 @@ export default function InboxList({
         </div>
       ) : (
         <ul className="space-y-3">
-          {notifications.map((n) => (
+          {notifications.map((n) => {
+            // Message-kind rows show the full message text inline
+            // (from the messages table when the stored body was
+            // truncated); every other kind shows its stored body.
+            const body =
+              n.kind === "message" ? (fullBodies.get(n.id) ?? n.body) : n.body;
+            return (
             <li
               key={n.id}
               className={`card space-y-1.5 ${
@@ -97,17 +160,17 @@ export default function InboxList({
                   {kindLabel(n.kind)}
                 </span>
               </div>
-              {n.body ? (
-                n.body.length > 140 ? (
+              {body ? (
+                body.length > 140 ? (
                   <details className="text-sm text-slate-600">
                     <summary className="cursor-pointer">
-                      {n.body.slice(0, 137)}…{" "}
+                      {body.slice(0, 137)}…{" "}
                       <span className="font-semibold text-masters-700 underline">Show more</span>
                     </summary>
-                    <p className="mt-1">{n.body}</p>
+                    <p className="mt-1">{body}</p>
                   </details>
                 ) : (
-                  <p className="text-sm text-slate-600">{n.body}</p>
+                  <p className="text-sm text-slate-600">{body}</p>
                 )
               ) : null}
               {n.kind === "message" && messagesHref ? (
@@ -144,7 +207,8 @@ export default function InboxList({
                 </form>
               ) : null}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </div>

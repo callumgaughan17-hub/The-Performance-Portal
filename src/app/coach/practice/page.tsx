@@ -12,6 +12,7 @@ import RoundForm from "@/app/round-form";
 import RoundsPanel from "@/app/rounds-panel";
 import type { RoundRow } from "@/lib/practice";
 import type { DrillRow } from "@/lib/round-drills";
+import SettingsSection from "@/app/settings-section";
 import {
   fetchPracticeSessions,
   fetchPracticeShots,
@@ -164,56 +165,87 @@ export default async function CoachPracticePage({
                 </Link>
               </p>
 
-              <PracticeLogForm
-                pupilId={pupil.id}
-                pupilLabel={pupil.full_name ?? pupil.email}
-                drills={(drills ?? []).map((d) => ({
-                  id: d.id,
-                  title: d.title,
-                  is_basic: d.is_basic,
-                }))}
-                uncompletedDrillIds={uncompletedDrillIds}
-              />
+              <SettingsSection title="Log a session">
+                <PracticeLogForm
+                  pupilId={pupil.id}
+                  pupilLabel={pupil.full_name ?? pupil.email}
+                  drills={(drills ?? []).map((d) => ({
+                    id: d.id,
+                    title: d.title,
+                    is_basic: d.is_basic,
+                  }))}
+                  uncompletedDrillIds={uncompletedDrillIds}
+                  bare
+                />
+              </SettingsSection>
 
-              <PracticeHistory
-                pupilName={pupil.full_name ?? pupil.email}
-                logs={(logs ?? []) as PracticeLogView[]}
-                coachView
-                canDelete
-                latestRoundDate={((rounds ?? []) as RoundRow[])[0]?.round_date ?? null}
-              />
+              <SettingsSection
+                title="Practice history"
+                summary={`${(logs ?? []).length} session${(logs ?? []).length === 1 ? "" : "s"}`}
+              >
+                <PracticeHistory
+                  pupilName={pupil.full_name ?? pupil.email}
+                  logs={(logs ?? []) as PracticeLogView[]}
+                  coachView
+                  canDelete
+                  latestRoundDate={((rounds ?? []) as RoundRow[])[0]?.round_date ?? null}
+                  bare
+                />
+              </SettingsSection>
 
-              <RoundsPanel
-                rounds={(rounds ?? []) as RoundRow[]}
-                canDelete
-                shotCounts={shotCountsByRound(shots)}
-                shotsBase="/coach/practice/shots"
-                holesByRound={holesByRound(holes)}
-                shotsByRound={shotsByRound(shots)}
-                pupilId={pupil.id}
-                handicap={handicap}
-                viewerId={session.userId}
-                drills={(drills ?? []) as DrillRow[]}
-                drillsHref="/coach/drills"
-                pupilLabel={pupil.full_name ?? pupil.email}
-              />
+              <SettingsSection
+                title="Rounds"
+                summary={
+                  (rounds ?? []).length === 0
+                    ? "No rounds yet"
+                    : `${(rounds ?? []).length} round${(rounds ?? []).length === 1 ? "" : "s"}`
+                }
+                defaultOpen
+              >
+                <RoundsPanel
+                  rounds={(rounds ?? []) as RoundRow[]}
+                  canDelete
+                  shotCounts={shotCountsByRound(shots)}
+                  shotsBase="/coach/practice/shots"
+                  holesByRound={holesByRound(holes)}
+                  shotsByRound={shotsByRound(shots)}
+                  pupilId={pupil.id}
+                  handicap={handicap}
+                  viewerId={session.userId}
+                  drills={(drills ?? []) as DrillRow[]}
+                  drillsHref="/coach/drills"
+                  pupilLabel={pupil.full_name ?? pupil.email}
+                />
+              </SettingsSection>
 
-              <RoundForm
-                pupilId={pupil.id}
-                pupilLabel={pupil.full_name ?? pupil.email}
-                handicap={handicap}
-                viewerId={session.userId}
-              />
+              <SettingsSection title="Add a round">
+                <RoundForm
+                  pupilId={pupil.id}
+                  pupilLabel={pupil.full_name ?? pupil.email}
+                  handicap={handicap}
+                  viewerId={session.userId}
+                  bare
+                />
+              </SettingsSection>
 
-              <PracticeSessionsPanel
-                sessions={importedSessions}
-                shotsBySession={shotsBySession(importedShots)}
-                canDelete
-              />
-              <PracticeImportForm
-                pupilId={pupil.id}
-                pupilLabel={pupil.full_name ?? pupil.email}
-              />
+              <SettingsSection
+                title="Imported sessions"
+                summary={`${importedSessions.length} session${importedSessions.length === 1 ? "" : "s"}`}
+              >
+                <PracticeSessionsPanel
+                  sessions={importedSessions}
+                  shotsBySession={shotsBySession(importedShots)}
+                  canDelete
+                  bare
+                />
+              </SettingsSection>
+              <SettingsSection title="Import a session">
+                <PracticeImportForm
+                  pupilId={pupil.id}
+                  pupilLabel={pupil.full_name ?? pupil.email}
+                  bare
+                />
+              </SettingsSection>
             </>
           ) : null}
         </>

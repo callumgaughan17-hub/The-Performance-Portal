@@ -150,14 +150,21 @@ export default function PracticeSessionsPanel({
   sessions,
   shotsBySession,
   canDelete,
+  /** Inside a SettingsSection the box is the card and the heading,
+      so the panel renders bare (no .card wrapper, no own heading).
+      Default off — every other caller keeps the card. */
+  bare = false,
 }: {
   sessions: PracticeSessionRow[];
   shotsBySession: Map<number, PracticeShotRow[]>;
   canDelete: boolean;
+  bare?: boolean;
 }) {
   return (
-    <section className="card">
-      <h2 className="font-display text-xl text-masters-800">Imported sessions</h2>
+    <section className={bare ? "" : "card"}>
+      {bare ? null : (
+        <h2 className="font-display text-xl text-masters-800">Imported sessions</h2>
+      )}
       {sessions.length === 0 ? (
         <p className="mt-1 text-sm text-slate-600">
           No sessions imported yet — paste a Trackman link or upload a

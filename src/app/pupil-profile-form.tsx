@@ -32,13 +32,17 @@ export function PupilProfileForm(props: {
   yearsPlaying: number | null;
   launchMonitor: string | null;
   coachLaunchMonitor: string | null;
+  /** Inside a SettingsSection the box is the card and the heading,
+      so the form renders bare (no .card wrapper). Default off —
+      every other caller keeps the card. */
+  bare?: boolean;
 }) {
   const [state, action] = useFormState<PupilProfileResult, FormData>(
     savePupilProfile,
     { ok: false },
   );
   return (
-    <form action={action} className="card space-y-3">
+    <form action={action} className={props.bare ? "space-y-3" : "card space-y-3"}>
       <div>
         <label className="label" htmlFor="full-name">
           Display name

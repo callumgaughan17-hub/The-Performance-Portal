@@ -14,6 +14,7 @@ import { fmtHcp } from "@/lib/combine";
 import { publicAppUrl, inviteLink } from "@/lib/appUrl";
 import SectionHeading from "@/app/section-heading";
 import EmptyState from "@/app/empty-state";
+import SettingsSection from "@/app/settings-section";
 import { computeAtRisk } from "@/lib/at-risk";
 
 /** Slim row shapes for the dashboard's batched status reads. */
@@ -394,8 +395,7 @@ export default async function CoachDashboard() {
         </Link>
       </nav>
 
-      <section className="card space-y-3" id="invite">
-        <SectionHeading>Invite pupils</SectionHeading>
+      <SettingsSection title="Invite pupils" id="invite" contentClassName="space-y-3 pt-3">
         <p className="text-sm text-slate-600">
           Share your invite code with a pupil. They sign up, enter the code,
           and join your group — they only ever see you as their coach.
@@ -413,7 +413,7 @@ export default async function CoachDashboard() {
             ? inviteLink(profile.invite_code)
             : "Create your invite code to see the link."}
         </p>
-      </section>
+      </SettingsSection>
 
       <div className="space-y-3">
         <SectionHeading>Your pupils ({pupils?.length ?? 0})</SectionHeading>
@@ -508,12 +508,15 @@ export default async function CoachDashboard() {
       </div>
 
       {atRisk.length > 0 ? (
-        <div className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0" id="at-risk">
-          <SectionHeading>At risk ({atRisk.length})</SectionHeading>
+        <SettingsSection
+          title={`At risk (${atRisk.length})`}
+          id="at-risk"
+          contentClassName="space-y-3 pt-3"
+        >
           <p className="text-sm text-slate-600">
             These pupils haven&apos;t practised, had a lesson or uploaded a swing for a while — a quick check-in can bring them back.
           </p>
-          <div className="space-y-3">
+          <div className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
             {atRisk.map((a) => {
               const pupil = (pupils ?? []).find((pp) => pp.id === a.pupilId);
               const name = pupil ? (pupil.full_name ?? pupil.email) : "Pupil";
@@ -538,7 +541,7 @@ export default async function CoachDashboard() {
               );
             })}
           </div>
-        </div>
+        </SettingsSection>
       ) : null}
 
     </div>

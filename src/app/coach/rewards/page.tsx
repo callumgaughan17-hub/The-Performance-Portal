@@ -7,6 +7,7 @@ import { getSessionProfile } from "@/lib/stage2";
 import { confirmReferral } from "@/app/actions-stage7";
 import { SubmitButton } from "@/app/submit-button";
 import RewardCard from "@/app/reward-card";
+import SettingsSection from "@/app/settings-section";
 import {
   fmtHcp,
   getCoachReferralsSafe,
@@ -80,6 +81,9 @@ export default async function CoachRewardsPage() {
   const available = rewards.filter((r) => r.status === "available" && !isRewardExpired(r));
   const usedOrExpired = rewards.filter((r) => r.status === "used" || isRewardExpired(r));
   const referralsToConfirm = referrals.filter((r) => r.status === "pending");
+  // "All referrals" shows confirmed referrals only — pending ones
+  // live only in "Referrals to confirm" above, not in both places.
+  const confirmedReferrals = referrals.filter((r) => r.status !== "pending");
 
   // Close to earning (prototype rule): Paid pupils only, one drill
   // left this week, or within two shots of their goal handicap.
@@ -136,20 +140,26 @@ export default async function CoachRewardsPage() {
       ) : null}
 
       {pending.length > 0 ? (
-        <section className="space-y-3">
-          <h2 className="font-semibold text-masters-800">
-            Waiting for your approval ({pending.length})
-          </h2>
+        <SettingsSection
+          title="Waiting for your approval"
+          summary={`${pending.length}`}
+          defaultOpen
+          contentClassName="space-y-3 pt-3"
+        >
           <div className="space-y-3">
             {pending.map((r) => (
               <RewardCard key={r.id} reward={r} pupilName={pupilName(r.pupil_id)} role="coach" />
             ))}
           </div>
-        </section>
+        </SettingsSection>
       ) : null}
 
-      <section className="space-y-3">
-        <h2 className="font-semibold text-masters-800">Close to earning</h2>
+      <SettingsSection
+        title="Close to earning"
+        summary={closeList.length > 0 ? `${closeList.length}` : undefined}
+        defaultOpen
+        contentClassName="space-y-3 pt-3"
+      >
         {closeList.length === 0 ? (
           <p className="card text-sm leading-6 text-slate-500">
             Nobody is on the brink right now — pupils appear here when they&apos;re one drill
@@ -183,11 +193,14 @@ export default async function CoachRewardsPage() {
             ))}
           </ul>
         )}
-      </section>
+      </SettingsSection>
 
       {referralsToConfirm.length > 0 ? (
-        <section className="space-y-3">
-          <h2 className="font-semibold text-masters-800">Referrals to confirm</h2>
+        <SettingsSection
+          title="Referrals to confirm"
+          summary={`${referralsToConfirm.length}`}
+          contentClassName="space-y-3 pt-3"
+        >
           <ul className="space-y-2">
             {referralsToConfirm.map((r) => (
               <li key={r.id} className="card text-sm leading-6 text-slate-800">
@@ -213,11 +226,14 @@ export default async function CoachRewardsPage() {
             Confirming a referral marks it successful and issues the referrer&apos;s 10% off
             next package reward straight away.
           </p>
-        </section>
+        </SettingsSection>
       ) : null}
 
-      <section className="space-y-3">
-        <h2 className="font-semibold text-masters-800">Active rewards</h2>
+      <SettingsSection
+        title="Active rewards"
+        summary={`${available.length}`}
+        contentClassName="space-y-3 pt-3"
+      >
         {available.length === 0 ? (
           <p className="card text-sm leading-6 text-slate-500">
             No active rewards right now. Approved rewards appear here until a pupil uses them.
@@ -229,13 +245,16 @@ export default async function CoachRewardsPage() {
             ))}
           </div>
         )}
-      </section>
+      </SettingsSection>
 
-      {referrals.length > 0 ? (
-        <section className="space-y-3">
-          <h2 className="font-semibold text-masters-800">All referrals</h2>
+      {confirmedReferrals.length > 0 ? (
+        <SettingsSection
+          title="All referrals"
+          summary={`${confirmedReferrals.length}`}
+          contentClassName="space-y-3 pt-3"
+        >
           <ul className="space-y-2">
-            {referrals.map((r) => (
+            {confirmedReferrals.map((r) => (
               <li key={r.id} className="card text-sm leading-6 text-slate-800">
                 <span className="font-semibold">{pupilName(r.referrer_pupil_id)}</span>
                 {" referred "}
@@ -249,18 +268,21 @@ export default async function CoachRewardsPage() {
               </li>
             ))}
           </ul>
-        </section>
+        </SettingsSection>
       ) : null}
 
       {usedOrExpired.length > 0 ? (
-        <section className="space-y-3">
-          <h2 className="font-semibold text-masters-800">Used &amp; past rewards</h2>
+        <SettingsSection
+          title="Used &amp; past rewards"
+          summary={`${usedOrExpired.length}`}
+          contentClassName="space-y-3 pt-3"
+        >
           <div className="space-y-3">
             {usedOrExpired.map((r) => (
               <RewardCard key={r.id} reward={r} pupilName={pupilName(r.pupil_id)} role="coach" />
             ))}
           </div>
-        </section>
+        </SettingsSection>
       ) : null}
     </div>
   );

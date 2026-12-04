@@ -21,6 +21,7 @@ import {
   type RewardKind,
 } from "@/lib/rewards";
 import { PRICING } from "@/lib/pricing";
+import SettingsSection from "@/app/settings-section";
 
 /** Lowercase the first letter so a display text reads naturally
  * mid-sentence ("and get 15% off…" / "and get free coffee…").
@@ -131,6 +132,20 @@ export default async function PupilRewardsPage() {
   const goalHcp = goals?.goal_handicap != null ? Number(goals.goal_handicap) : null;
   const shotsToFind = currentHcp != null && goalHcp != null ? currentHcp - goalHcp : null;
   const joinedCount = referrals.filter((r) => r.status === "confirmed").length;
+  // One-line summary for the collapsed "Your progress" header — the
+  // same three numbers the cards inside work out in full.
+  const progressSummary = [
+    weekAssignments.length > 0
+      ? `Drills ${weekDone} of ${weekAssignments.length}`
+      : "Drills — none set",
+    shotsToFind == null
+      ? "No goal set"
+      : shotsToFind > 0
+        ? `Goal ${shotsToFind} shot${shotsToFind === 1 ? "" : "s"} away`
+        : "Goal reached",
+    `${joinedCount} referral${joinedCount === 1 ? "" : "s"} joined`,
+  ].join(" · ");
+  const readySummary = `${available.length} ready${pending.length > 0 ? ` · ${pending.length} awaiting approval` : ""}`;
 
   return (
     <div className="space-y-5">
@@ -167,24 +182,24 @@ export default async function PupilRewardsPage() {
         </p>
       </section>
 
-      <section className="space-y-3">
-        <h2 className="font-semibold text-masters-800">How you earn</h2>
-        {!isPaid ? (
-          <p className="rounded-xl border border-yellow-500 bg-white px-3.5 py-3 text-sm leading-6 text-slate-700">
-            You&apos;re on the <span className="font-semibold">Free plan</span> —{" "}
-            {rewardSettings.referral.enabled ? (
-              <>referrals still earn you {lcFirst(referralRewardText)}.</>
-            ) : (
-              <>referrals don&apos;t earn a reward at the moment.</>
-            )}{" "}
-            {paidRewardNames.length > 0 ? (
-              <>The {paidRewardList} {paidRewardNames.length === 1 ? "is a Paid reward" : "are Paid rewards"} (£{PRICING.pupil.paid.priceMonthlyPence / 100}
-              /month) — see your plan on your dashboard to upgrade.</>
-            ) : (
-              <>There are no Paid rewards switched on at the moment.</>
-            )}
-          </p>
-        ) : null}
+      {!isPaid ? (
+        <p className="rounded-xl border border-yellow-500 bg-white px-3.5 py-3 text-sm leading-6 text-slate-700">
+          You&apos;re on the <span className="font-semibold">Free plan</span> —{" "}
+          {rewardSettings.referral.enabled ? (
+            <>referrals still earn you {lcFirst(referralRewardText)}.</>
+          ) : (
+            <>referrals don&apos;t earn a reward at the moment.</>
+          )}{" "}
+          {paidRewardNames.length > 0 ? (
+            <>The {paidRewardList} {paidRewardNames.length === 1 ? "is a Paid reward" : "are Paid rewards"} (£{PRICING.pupil.paid.priceMonthlyPence / 100}
+            /month) — see your plan on your dashboard to upgrade.</>
+          ) : (
+            <>There are no Paid rewards switched on at the moment.</>
+          )}
+        </p>
+      ) : null}
+
+      <SettingsSection title="How you earn" summary="4 ways">
         <div className="grid gap-2 sm:grid-cols-2">
           <div className="card">
             <p className="text-lg" aria-hidden>★</p>
@@ -249,10 +264,9 @@ export default async function PupilRewardsPage() {
             </p>
           </div>
         </div>
-      </section>
+      </SettingsSection>
 
-      <section className="space-y-3">
-        <h2 className="font-semibold text-masters-800">Your progress</h2>
+      <SettingsSection title="Your progress" summary={progressSummary}>
         <div className="card">
           <div className="flex items-baseline justify-between gap-2">
             <p className="font-semibold text-slate-800">This week&apos;s drills</p>
@@ -355,10 +369,9 @@ export default async function PupilRewardsPage() {
             </ul>
           ) : null}
         </div>
-      </section>
+      </SettingsSection>
 
-      <section className="space-y-3">
-        <h2 className="font-semibold text-masters-800">Ready to use</h2>
+      <SettingsSection title="Ready to use" summary={readySummary} defaultOpen>
         {available.length === 0 && pending.length === 0 ? (
           <p className="card text-sm leading-6 text-slate-500">
             Nothing waiting right now — finish this week&apos;s drills, chase your goal, or refer
@@ -376,17 +389,19 @@ export default async function PupilRewardsPage() {
             Use a discount on your next package →
           </Link>
         ) : null}
-      </section>
+      </SettingsSection>
 
       {usedOrExpired.length > 0 ? (
-        <section className="space-y-3">
-          <h2 className="font-semibold text-masters-800">Used &amp; past rewards</h2>
+        <SettingsSection
+          title="Used & past rewards"
+          summary={`${usedOrExpired.length} used & past`}
+        >
           <div className="space-y-3">
             {usedOrExpired.map((r) => (
               <RewardCard key={r.id} reward={r} role="pupil" />
             ))}
           </div>
-        </section>
+        </SettingsSection>
       ) : null}
     </div>
   );

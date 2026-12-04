@@ -25,9 +25,14 @@ import { PRICING } from "@/lib/pricing";
 export default function UploadForm({
   isPaid,
   checkinsUsed,
+  /** Inside a SettingsSection the box is the card and the heading,
+      so the form renders bare (no .card wrapper, no own heading).
+      Default off — every other caller keeps the card. */
+  bare = false,
 }: {
   isPaid: boolean;
   checkinsUsed: number;
+  bare?: boolean;
 }) {
   const checkinLimit = PRICING.pupil.paid.videoCheckInsBetweenLessons;
   const checkinsFull = isPaid && checkinsUsed >= checkinLimit;
@@ -159,8 +164,10 @@ export default function UploadForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="card space-y-3">
-      <h2 className="font-display text-xl text-masters-800">Upload a swing</h2>
+    <form onSubmit={onSubmit} className={bare ? "space-y-3" : "card space-y-3"}>
+      {bare ? null : (
+        <h2 className="font-display text-xl text-masters-800">Upload a swing</h2>
+      )}
       <p className="text-sm text-slate-500">
         Video only, max 30 seconds and 25 MB. Videos are compressed on
         your device where it allows it, to save space. Your coach gets

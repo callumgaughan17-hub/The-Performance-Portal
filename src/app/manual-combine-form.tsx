@@ -23,10 +23,12 @@ import { SavedNote } from "@/app/saved-note";
 function ManualCombineFormInner({
   pupilId,
   defaultSource,
+  bare = false,
   onReset,
 }: {
   pupilId: string;
   defaultSource: TestSourceId;
+  bare?: boolean;
   onReset: () => void;
 }) {
   const [state, action] = useFormState<ManualCombineSave, FormData>(
@@ -37,11 +39,13 @@ function ManualCombineFormInner({
   return (
     <form
       action={action}
-      className="card space-y-3"
+      className={bare ? "space-y-3" : "card space-y-3"}
     >
-      <h2 className="font-display text-xl text-masters-800">
-        Add a test by hand
-      </h2>
+      {bare ? null : (
+        <h2 className="font-display text-xl text-masters-800">
+          Add a test by hand
+        </h2>
+      )}
       <p className="text-sm text-slate-500">
         Or paste the Trackman link above and the numbers fill
         themselves in. This form is the fallback when there is
@@ -157,9 +161,14 @@ function ManualCombineFormInner({
 export default function ManualCombineForm({
   pupilId,
   defaultSource = "trackman",
+  /** Inside a SettingsSection the box is the card and the heading,
+      so the form renders bare (no .card wrapper, no own heading).
+      Default off — every other caller keeps the card. */
+  bare = false,
 }: {
   pupilId: string;
   defaultSource?: TestSourceId;
+  bare?: boolean;
 }) {
   // Remount the inner form after a save, so the success box clears
   // and the fields empty for the next test (same pattern as
@@ -170,6 +179,7 @@ export default function ManualCombineForm({
       key={formKey}
       pupilId={pupilId}
       defaultSource={defaultSource}
+      bare={bare}
       onReset={() => setFormKey((k) => k + 1)}
     />
   );

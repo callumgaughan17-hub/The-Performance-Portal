@@ -207,16 +207,23 @@ function CombineCsvFormInner({
 export default function CombineCsvForm({
   pupilId,
   pupilLabel,
+  /** Inside a SettingsSection the box is the card and the heading,
+      so the form renders bare (no .card wrapper, no own heading).
+      Default off — every other caller keeps the card. */
+  bare = false,
 }: {
   pupilId: string;
   pupilLabel: string;
+  bare?: boolean;
 }) {
   const [round, setRound] = useState(0);
   return (
-    <section className="card space-y-3">
-      <h2 className="font-display text-xl text-masters-800">
-        Import a Combine test from a Trackman CSV
-      </h2>
+    <section className={bare ? "space-y-3" : "card space-y-3"}>
+      {bare ? null : (
+        <h2 className="font-display text-xl text-masters-800">
+          Import a Combine test from a Trackman CSV
+        </h2>
+      )}
       <CombineCsvFormInner
         key={round}
         pupilId={pupilId}

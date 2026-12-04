@@ -10,6 +10,7 @@ import { SwingCard, type SwingRow } from "@/app/swing-card";
 import type { CompareSwingOption } from "@/app/swing-player";
 import UploadForm from "@/app/pupil/swings/upload-form";
 import EmptyState from "@/app/empty-state";
+import SettingsSection from "@/app/settings-section";
 
 /** Pupil swings — upload, watch, read coach feedback. */
 export default async function PupilSwingsPage() {
@@ -80,9 +81,9 @@ export default async function PupilSwingsPage() {
       </section>
 
       {session.profile.coach_id ? (
-        <div id="upload">
-          <UploadForm isPaid={isPaid} checkinsUsed={checkinsUsed} />
-        </div>
+        <SettingsSection title="Upload a swing" defaultOpen id="upload">
+          <UploadForm isPaid={isPaid} checkinsUsed={checkinsUsed} bare />
+        </SettingsSection>
       ) : (
         <div className="card">
           <p className="text-sm text-slate-600">

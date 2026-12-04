@@ -10,7 +10,8 @@ import { fmtDay, fmtDayYear } from "@/lib/booking";
 import { fmtHcp } from "@/lib/combine";
 import { PupilProfileForm } from "@/app/pupil-profile-form";
 import PushSubscribeToggle from "@/app/push-subscribe-toggle";
-import SectionHeading from "@/app/section-heading";
+import { TargetsGoalsForm, type TargetsGoalsValues } from "@/app/targets-goals-form";
+import SettingsSection from "@/app/settings-section";
 
 /**
  * A Supabase query that never rejects — the safeQuery pattern from
@@ -35,7 +36,7 @@ export default async function PupilProfilePage() {
   const details = profileDetails(pupil);
 
   const supabase = createClient();
-  const [coachRes, goalsRes] = await Promise.all([
+  const [coachRes, goalsRes, pushRes] = await Promise.all([
     pupil.coach_id
       ? safeQuery(
           supabase
@@ -48,15 +49,26 @@ export default async function PupilProfilePage() {
     safeQuery(
       supabase
         .from("targets_goals")
-        .select("current_handicap")
+        .select("*")
         .eq("pupil_id", session.userId)
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
     ),
+    // Any registered push subscription for this account — the header
+    // summary for the Notifications box. Push is per device, so the
+    // toggle inside the box stays authoritative for this device.
+    safeQuery(
+      supabase
+        .from("push_subscriptions")
+        .select("id")
+        .eq("user_id", session.userId)
+        .limit(1),
+    ),
   ]);
   const coach = coachRes.data as { full_name: string | null; email: string; launch_monitor?: string | null; photo_url?: string | null; location?: string | null } | null;
-  const goals = goalsRes.data as { current_handicap: number | null } | null;
+  const goals = goalsRes.data as TargetsGoalsValues | null;
+  const hasPush = ((pushRes.data as { id: number }[] | null) ?? []).length > 0;
   const isPaid = pupil.pupil_tier === "paid";
   // Paid plan cancelled at period end — surfaced here as well as
   // on the dashboard and plan page, not just in the inbox.
@@ -80,35 +92,39 @@ export default async function PupilProfilePage() {
         </Link>
       </section>
 
-      <PupilProfileForm
-        fullName={pupil.full_name ?? ""}
-        homeClub={details.home_club ?? ""}
-        handedness={details.handedness}
-        about={details.about ?? ""}
-        yearsPlaying={details.years_playing}
-        launchMonitor={pupil.launch_monitor ?? null}
-        coachLaunchMonitor={coach?.launch_monitor ?? null}
-      />
+      <SettingsSection title="Your details" defaultOpen>
+        <PupilProfileForm
+          fullName={pupil.full_name ?? ""}
+          homeClub={details.home_club ?? ""}
+          handedness={details.handedness}
+          about={details.about ?? ""}
+          yearsPlaying={details.years_playing}
+          launchMonitor={pupil.launch_monitor ?? null}
+          coachLaunchMonitor={coach?.launch_monitor ?? null}
+          bare
+        />
+      </SettingsSection>
 
-      <section className="card space-y-3">
-        <SectionHeading>Handicap</SectionHeading>
-        <p className="text-sm text-slate-600">
-          Current handicap:{" "}
-          <span className="font-semibold text-slate-900">
-            {goals ? fmtHcp(goals.current_handicap) : "Not set yet"}
-          </span>
-        </p>
-        <p className="text-sm text-slate-500">
-          Your handicap lives in Targets &amp; Goals, not here — it is
-          the number your coach plans around.
-        </p>
+      <SettingsSection
+        title="Handicap"
+        summary={`Current handicap: ${goals ? fmtHcp(goals.current_handicap) : "Not set yet"}`}
+      >
+        <TargetsGoalsForm
+          pupilId={session.userId}
+          pupilLabel={pupil.full_name ?? "you"}
+          goals={goals}
+          showPotentialNote={false}
+          bare
+        />
         <Link href="/pupil/test-area" className="text-sm font-semibold text-masters-700 underline">
           Change it in Targets &amp; Goals →
         </Link>
-      </section>
+      </SettingsSection>
 
-      <section className="card space-y-3">
-        <SectionHeading>Your coach &amp; plan</SectionHeading>
+      <SettingsSection
+        title="Your coach & plan"
+        summary={`${coach ? (coach.full_name ?? coach.email) : "No coach yet"} · ${isPaid ? "Paid" : "Free"}`}
+      >
         <div className="flex items-center gap-3">
           {coach?.photo_url ? (
             <img
@@ -162,15 +178,17 @@ export default async function PupilProfilePage() {
             See your plan — upgrade to Paid →
           </Link>
         )}
-      </section>
+      </SettingsSection>
 
-      <section className="card space-y-3">
-        <SectionHeading>Notifications</SectionHeading>
+      <SettingsSection
+        title="Notifications"
+        summary={`Push notifications ${hasPush ? "on" : "off"}`}
+      >
         <p className="text-sm text-slate-600">
           In-app notifications always arrive in your Inbox.
         </p>
         <PushSubscribeToggle />
-      </section>
+      </SettingsSection>
     </div>
   );
 }

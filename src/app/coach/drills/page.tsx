@@ -7,6 +7,7 @@ import { getSessionProfile } from "@/lib/stage2";
 import { addDrill } from "@/app/actions-stage2";
 import { AssignDrillForm } from "@/app/assign-drill-form";
 import { SubmitButton } from "@/app/submit-button";
+import SettingsSection from "@/app/settings-section";
 
 /** Coach drill library — browse, add, assign to a pupil. */
 export default async function CoachDrillsPage() {
@@ -78,9 +79,17 @@ export default async function CoachDrillsPage() {
       </section>
 
       {(pupils ?? []).length > 0 && (drills ?? []).length > 0 ? (
-        <AssignDrillForm pupils={pupils ?? []} drills={drills ?? []} />
+        <SettingsSection title="Assign a drill" defaultOpen>
+          <AssignDrillForm pupils={pupils ?? []} drills={drills ?? []} bare />
+        </SettingsSection>
       ) : null}
 
+      <SettingsSection
+        title="Drill library"
+        summary={`${(drills ?? []).length} drill${(drills ?? []).length === 1 ? "" : "s"}`}
+        defaultOpen
+        contentClassName="space-y-3 pt-3"
+      >
       {!(drills ?? []).length ? (
         <div className="card text-center">
           <p className="font-display text-xl text-masters-800">No drills yet</p>
@@ -128,9 +137,10 @@ export default async function CoachDrillsPage() {
           })}
         </ul>
       )}
+      </SettingsSection>
 
-      <form action={addDrill} className="card space-y-3">
-        <h2 className="font-display text-xl text-masters-800">Add a drill to the library</h2>
+      <SettingsSection title="Add a drill" contentClassName="space-y-3 pt-3">
+        <form action={addDrill} className="space-y-3">
         <div>
           <label className="label" htmlFor="drill-title">Title</label>
           <input id="drill-title" name="title" className="input" required placeholder="e.g. Towel Under Arm" />
@@ -156,7 +166,8 @@ export default async function CoachDrillsPage() {
         <SubmitButton className="btn-primary" pendingLabel="Adding drill…">
           Add drill
         </SubmitButton>
-      </form>
+        </form>
+      </SettingsSection>
     </div>
   );
 }

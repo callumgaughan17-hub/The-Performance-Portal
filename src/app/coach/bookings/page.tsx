@@ -16,6 +16,7 @@ import {
 } from "@/app/actions-stage3";
 import { effectivePackages } from "@/lib/pricing";
 import { DayPicker, BookingLists, type BookingRow } from "@/app/booking-ui";
+import SettingsSection from "@/app/settings-section";
 import { BookLessonForm } from "@/app/book-lesson-form";
 import EmptyState from "@/app/empty-state";
 import { ActionForm } from "@/app/action-form";
@@ -198,6 +199,12 @@ export default async function CoachBookingsPage(props: {
       return { pupil: p, left };
     })
     .filter((x) => x.left <= 1);
+  const upcoming = bookings.filter(
+    (b) => b.status === "booked" && b.lesson_date >= todayIso,
+  );
+  const history = bookings.filter(
+    (b) => !(b.status === "booked" && b.lesson_date >= todayIso),
+  );
 
   return (
     <div className="space-y-5">
@@ -232,14 +239,17 @@ export default async function CoachBookingsPage(props: {
       ) : null}
 
       {pupils.length > 0 ? (
-        <BookLessonForm
-          pupils={pupils}
-          selected={selected}
-          selectedLabel={fmtDay(selected)}
-          slots={slotOptions}
-        >
-          <DayPicker hrefBase="/coach/bookings" days={days} selected={selected} />
-        </BookLessonForm>
+        <SettingsSection title="Book a lesson" defaultOpen>
+          <BookLessonForm
+            pupils={pupils}
+            selected={selected}
+            selectedLabel={fmtDay(selected)}
+            slots={slotOptions}
+            bare
+          >
+            <DayPicker hrefBase="/coach/bookings" days={days} selected={selected} />
+          </BookLessonForm>
+        </SettingsSection>
       ) : (
         <EmptyState
           title="No pupils yet"
@@ -250,23 +260,57 @@ export default async function CoachBookingsPage(props: {
         </EmptyState>
       )}
 
-      <BookingLists
-        bookings={bookings}
-        names={names}
-        showNames
-        canComplete
-        todayIso={todayIso}
-        notes={notesByBooking}
-        noteMode="coach"
-      />
+      <SettingsSection
+        title="Upcoming lessons"
+        summary={upcoming.length === 1 ? "1 lesson" : `${upcoming.length} lessons`}
+        defaultOpen
+        contentClassName="space-y-2 pt-3"
+      >
+        <BookingLists
+          bookings={bookings}
+          names={names}
+          showNames
+          canComplete
+          todayIso={todayIso}
+          notes={notesByBooking}
+          noteMode="coach"
+          bare
+          only="upcoming"
+        />
+      </SettingsSection>
 
-      <section className="card space-y-4">
-        <h2 className="font-display text-xl text-masters-800">Weekly availability</h2>
+      {history.length ? (
+        <SettingsSection
+          title="History"
+          summary={history.length === 1 ? "1 lesson" : `${history.length} lessons`}
+          contentClassName="space-y-2 pt-3"
+        >
+          <BookingLists
+            bookings={bookings}
+            names={names}
+            showNames
+            canComplete
+            todayIso={todayIso}
+            notes={notesByBooking}
+            noteMode="coach"
+            bare
+            only="history"
+          />
+        </SettingsSection>
+      ) : null}
+
+      <SettingsSection
+        title="Weekly availability"
+        summary={blockedSlots.length > 0 ? `${blockedSlots.length} blocked` : undefined}
+      >
         <p className="text-sm text-slate-600">
           Tick the slots you offer each day. Unticked slots can&apos;t be
           booked. Only 9:00am, 12:00pm, 3:00pm and 6:00pm are on by
           default — the other hours start off until you switch them on
-          here. (Diary hours also live on the Settings page.)
+          here.{" "}
+          <Link href="/coach/settings#diary-hours" className="font-semibold text-masters-700 underline">
+            Diary hours also live on the Settings page.
+          </Link>
         </p>
         {WEEKDAYS.map((wd) => (
           <ActionForm key={wd.n} action={saveAvailability} className="rounded-xl border border-slate-200 p-3" savedMessage="Availability saved.">
@@ -339,10 +383,9 @@ export default async function CoachBookingsPage(props: {
             </ul>
           ) : null}
         </div>
-      </section>
+      </SettingsSection>
 
-      <section className="card space-y-4">
-        <h2 className="font-display text-xl text-masters-800">Pricing &amp; packages</h2>
+      <SettingsSection title="Pricing &amp; packages">
         <ActionForm action={saveLessonPrice} className="space-y-2" savedMessage="Price saved.">
           <label className="label" htmlFor="single-price">Single lesson price — in pence (4500 = £45)</label>
           <div className="flex gap-2">
@@ -441,11 +484,11 @@ export default async function CoachBookingsPage(props: {
             Add package
           </SubmitButton>
         </ActionForm>
-      </section>
+      </SettingsSection>
 
       {pupils.length > 0 && packages.length > 0 ? (
-        <ActionForm action={recordManualPayment} className="card space-y-3" savedMessage="Payment recorded — credits added.">
-          <h2 className="font-display text-xl text-masters-800">Record a manual payment</h2>
+        <SettingsSection title="Record a manual payment" contentClassName="space-y-3 pt-3">
+          <ActionForm action={recordManualPayment} className="space-y-3" savedMessage="Payment recorded — credits added.">
           <p className="text-sm text-slate-600">
             Cash or bank transfer — recorded by you, clearly labelled
             &ldquo;Manual (cash/bank)&rdquo; on the receipt. Credits are
@@ -476,11 +519,15 @@ export default async function CoachBookingsPage(props: {
           <SubmitButton className="btn-primary" pendingLabel="Recording…">
             Record payment &amp; add credits
           </SubmitButton>
-        </ActionForm>
+          </ActionForm>
+        </SettingsSection>
       ) : null}
 
-      <section className="card space-y-2">
-        <h2 className="font-semibold text-masters-800">Receipts (latest 20)</h2>
+      <SettingsSection
+        title="Receipts (latest 20)"
+        summary={payments.length === 1 ? "1 receipt" : `${payments.length} receipts`}
+        contentClassName="space-y-2 pt-3"
+      >
         {!payments.length ? (
           <p className="text-sm text-slate-500">
             No payments yet — receipts appear here once a pupil buys a
@@ -511,7 +558,7 @@ export default async function CoachBookingsPage(props: {
             ))}
           </ul>
         )}
-      </section>
+      </SettingsSection>
     </div>
   );
 }
