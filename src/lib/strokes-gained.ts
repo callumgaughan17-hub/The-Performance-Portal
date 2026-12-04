@@ -24,11 +24,12 @@
  * (the same rule both sources state); outside the table, the
  * nearest end value is used (clamped), never extrapolated.
  *
- * There is NO "vs handicap" per-shot curve in v1: a uniform
- * per-shot allowance cancels out in SG maths, so faking one
- * would be dishonest. The pupil's current handicap is shown as
- * context on the Performance page, and score-vs-handicap-
- * expectation is shown on rounds instead.
+ * Handicap benchmark ("My handicap") — MODELLED from the scratch
+ * table plus Broadie's published strokes-lost-per-round by part of
+ * the game (see the handicap section below). The allowance is
+ * added to each shot's START expectation only, so per-round totals
+ * come out at the published losses. Labelled "modelled" wherever
+ * it is shown — never presented as Broadie's data.
  *
  * Combine SG is ESTIMATED, and labelled so wherever it is shown:
  * the Combine stores one average finish distance per yardage
@@ -43,8 +44,145 @@
  * par 4 = 400, par 5 = 530 yards) unless a length was typed in.
  */
 
-export type Benchmark = "scratch" | "tour";
+export type Benchmark = "scratch" | "tour" | "handicap";
 export type Lie = "tee" | "fairway" | "rough" | "sand" | "recovery";
+
+/* ------------------------------------------------------------------ */
+/* Handicap benchmark — MODELLED, not a published per-shot table.     */
+/*                                                                     */
+/* Broadie never published expected strokes by distance for a         */
+/* handicap golfer; what he did publish (via his GolfMetrics          */
+/* amateur data) is the strokes a typical golfer at each handicap     */
+/* loses to scratch per round, by part of the game. That table is     */
+/* reproduced below (Shotto's strokes-gained tables page,             */
+/* https://odel.app/modules/shottogolf/strokes-gained — "Strokes     */
+/* lost to a scratch golfer, by handicap", per 18 holes; the rows     */
+/* come from Broadie's amateur data, placed at handicaps of about     */
+/* 5, 17 and 30 and interpolated between them). The same page         */
+/* documents the method used here: the level's strokes per round,     */
+/* in each part of the game, are spread over a round's shots and      */
+/* added to each shot's base number — a typical round is taken as     */
+/* 14 drives, 24 approaches, 8 shots around the green and 18         */
+/* putted holes.                                                       */
+/*                                                                     */
+/* The allowance is added to the START expectation of each shot       */
+/* only, never to the finish: the deficit is charged to the shot      */
+/* just played, by its type, which is what makes the per-round        */
+/* totals come out at the published losses. (Adding it to the         */
+/* finish as well would cancel out in SG maths — the finish of one    */
+/* shot is the start of the next — and the totals would not match.)   */
+/* The base table underneath is the scratch table above, so a shot    */
+/* against a handicap is always scratch + that shot type's share of   */
+/* the published loss.                                                 */
+/*                                                                     */
+/* Consequences worth knowing:                                         */
+/*  - The numbers are a MODEL. The UI labels them "modelled" and      */
+/*    never presents them as Broadie's data.                           */
+/*  - The table rows are interpolated linearly between handicaps;     */
+/*    above 30 it clamps to the 30 row. Plus handicaps interpolate    */
+/*    between the Tour's edge on scratch (Every Shot Counts: about    */
+/*    5.4 strokes a round; the split between parts of the game is     */
+/*    Shotto's estimate) anchored at a +5 handicap, and scratch.      */
+/*  - Sand's loss is folded into "around the green" with the short    */
+/*    game loss (the app's SG categories have no separate sand        */
+/*    bucket; sand shots are rare and the amounts are small).          */
+/* ------------------------------------------------------------------ */
+
+/** Strokes lost per 18 holes vs scratch, by part of the game. */
+export type HandicapLosses = {
+  long: number;
+  short: number;
+  sand: number;
+  putting: number;
+};
+
+/** [handicap, long game, short game, sand, putting] — Broadie's
+ *  GolfMetrics amateur data (see header). Values are negative:
+ *  strokes LOST to scratch. */
+const HANDICAP_LOSS_ROWS: Array<readonly [number, number, number, number, number]> = [
+  [5, -2.2, -0.8, -0.2, -0.8],
+  [10, -5.2, -1.9, -0.4, -1.4],
+  [15, -8.1, -3.0, -0.5, -2.0],
+  [20, -11.2, -4.3, -0.7, -2.9],
+  [25, -14.3, -5.8, -0.9, -4.0],
+  [30, -17.5, -7.3, -1.1, -5.1],
+];
+
+/** The Tour's edge on scratch, per 18 holes (Every Shot Counts,
+ *  2014: about 5.4 strokes a round; the split is Shotto's
+ *  estimate, see header). */
+const TOUR_EDGE: HandicapLosses = { long: 3.7, short: 0.9, sand: 0.15, putting: 0.65 };
+
+/** Handicap a Tour-average player is anchored at (see header). */
+const TOUR_ANCHOR_HANDICAP = -5;
+
+const ZERO_LOSSES: HandicapLosses = { long: 0, short: 0, sand: 0, putting: 0 };
+
+function lerpLoss(a: HandicapLosses, b: HandicapLosses, t: number): HandicapLosses {
+  return {
+    long: a.long + t * (b.long - a.long),
+    short: a.short + t * (b.short - a.short),
+    sand: a.sand + t * (b.sand - a.sand),
+    putting: a.putting + t * (b.putting - a.putting),
+  };
+}
+
+/** Strokes a golfer of this handicap loses to scratch per 18
+ *  holes, by part of the game — interpolated between the table
+ *  rows, clamped above 30, Tour-anchored below scratch. */
+export function handicapLosses(handicap: number): HandicapLosses {
+  const h = Number.isFinite(handicap) ? handicap : 0;
+  if (h <= TOUR_ANCHOR_HANDICAP) return { ...TOUR_EDGE };
+  if (h < 0) {
+    return lerpLoss(TOUR_EDGE, ZERO_LOSSES, (h - TOUR_ANCHOR_HANDICAP) / -TOUR_ANCHOR_HANDICAP);
+  }
+  const points: Array<[number, HandicapLosses]> = [
+    [0, ZERO_LOSSES],
+    ...HANDICAP_LOSS_ROWS.map(
+      ([hcp, long, short, sand, putting]): [number, HandicapLosses] => [
+        hcp,
+        { long, short, sand, putting },
+      ],
+    ),
+  ];
+  const last = points[points.length - 1];
+  if (h >= last[0]) return { ...last[1] };
+  for (let i = 1; i < points.length; i++) {
+    const [h1, l1] = points[i - 1];
+    const [h2, l2] = points[i];
+    if (h <= h2) return lerpLoss(l1, l2, (h - h1) / (h2 - h1));
+  }
+  return { ...last[1] };
+}
+
+/** Shots per round in each part of the game, from Shotto's
+ *  documented spread (see header): 14 drives, 24 approaches,
+ *  8 around the green, 18 putted holes. */
+export const HANDICAP_SPREAD = { drives: 14, approaches: 24, around: 8, puttedHoles: 18 } as const;
+
+/** Per-shot strokes added to a shot's start expectation against a
+ *  handicap (0 when no handicap is given — never guess one).
+ *  Putting is per putted HOLE: split it across the hole's putts
+ *  at the call site. */
+export type HandicapAllowances = {
+  tee: number;
+  approach: number;
+  around: number;
+  puttingPerHole: number;
+};
+
+export function handicapAllowances(handicap: number | null): HandicapAllowances {
+  const none = { tee: 0, approach: 0, around: 0, puttingPerHole: 0 };
+  if (handicap == null || !Number.isFinite(handicap)) return none;
+  const l = handicapLosses(handicap);
+  const longPerShot = -l.long / (HANDICAP_SPREAD.drives + HANDICAP_SPREAD.approaches);
+  return {
+    tee: longPerShot,
+    approach: longPerShot,
+    around: -(l.short + l.sand) / HANDICAP_SPREAD.around,
+    puttingPerHole: -l.putting / HANDICAP_SPREAD.puttedHoles,
+  };
+}
 
 /** One table row: [distance, expected strokes]. */
 type Table = Array<readonly [number, number]>;
@@ -186,13 +324,24 @@ export function expectedPutts(feet: number, benchmark: Benchmark): number {
  * Strokes gained on one Combine approach shot: played from
  * `startYards` in the fairway, finishing `finishYards` from the
  * pin. Finish within 20 yards is treated as on the green.
+ * Against a handicap, the approach allowance is added to the
+ * start only (see the handicap section above); the finish is
+ * priced at the scratch table.
  */
-export function combineShotSG(startYards: number, finishYards: number, benchmark: Benchmark): number {
-  const start = expectedStrokes(startYards, "fairway", benchmark);
+export function combineShotSG(
+  startYards: number,
+  finishYards: number,
+  benchmark: Benchmark,
+  handicap: number | null = null,
+): number {
+  const base: Benchmark = benchmark === "handicap" ? "scratch" : benchmark;
+  const start =
+    expectedStrokes(startYards, "fairway", base) +
+    (benchmark === "handicap" ? handicapAllowances(handicap).approach : 0);
   const finish =
     finishYards <= GREEN_FINISH_YARDS
-      ? expectedPutts(finishYards * 3, benchmark)
-      : expectedStrokes(finishYards, "fairway", benchmark);
+      ? expectedPutts(finishYards * 3, base)
+      : expectedStrokes(finishYards, "fairway", base);
   return start - finish - 1;
 }
 
@@ -228,15 +377,22 @@ export function driverSG(
   driveDistance: number,
   driveOffline: number,
   benchmark: Benchmark,
+  handicap: number | null = null,
 ): number | null {
   if (!Number.isFinite(driveDistance) || driveDistance <= 0) return null;
+  const base: Benchmark = benchmark === "handicap" ? "scratch" : benchmark;
   const finishYards = Math.max(5, DRIVER_ASSUMED_HOLE_YARDS - driveDistance);
   const finishLie: Lie = Math.abs(driveOffline) <= DRIVER_FAIRWAY_OFFLINE_YARDS ? "fairway" : "rough";
   const finish =
     finishYards <= GREEN_FINISH_YARDS
-      ? expectedPutts(finishYards * 3, benchmark)
-      : expectedStrokes(finishYards, finishLie, benchmark);
-  return expectedStrokes(DRIVER_ASSUMED_HOLE_YARDS, "tee", benchmark) - finish - 1;
+      ? expectedPutts(finishYards * 3, base)
+      : expectedStrokes(finishYards, finishLie, base);
+  return (
+    expectedStrokes(DRIVER_ASSUMED_HOLE_YARDS, "tee", base) +
+    (benchmark === "handicap" ? handicapAllowances(handicap).tee : 0) -
+    finish -
+    1
+  );
 }
 
 /**
@@ -256,6 +412,7 @@ export function combineTestSG(
     drive_offline: number;
   },
   benchmark: Benchmark,
+  handicap: number | null = null,
 ): CombineTestSG {
   const scores = test.scores_json ?? {};
   const bands: CombineBandSG[] = [];
@@ -269,7 +426,7 @@ export function combineTestSG(
     bands.push({
       yardage: y,
       finishYards: finish,
-      sgPerShot: combineShotSG(Number(y), finish, benchmark),
+      sgPerShot: combineShotSG(Number(y), finish, benchmark, handicap),
       estimated: true,
     });
   }
@@ -280,7 +437,7 @@ export function combineTestSG(
     known.length > 0
       ? known.reduce((s, b) => s + b.sgPerShot, 0) / known.length
       : null;
-  const driverValue = driverSG(test.drive_distance, test.drive_offline, benchmark);
+  const driverValue = driverSG(test.drive_distance, test.drive_offline, benchmark, handicap);
   return {
     id: test.id,
     testDate: test.test_date,
@@ -310,10 +467,11 @@ export function combineHistorySG(
     drive_offline: number;
   }>,
   benchmark: Benchmark,
+  handicap: number | null = null,
 ): CombineTestSG[] {
   return [...tests]
     .sort((a, b) => a.test_date.localeCompare(b.test_date))
-    .map((t) => combineTestSG(t, benchmark));
+    .map((t) => combineTestSG(t, benchmark, handicap));
 }
 
 /**
@@ -413,14 +571,33 @@ function shotFinishExpected(shot: RoundShotInput, benchmark: Benchmark): number 
  * SG on one shot. `nextShot` is the following shot of the same
  * hole, or null for the hole's last shot — its start is the true
  * finish of this shot (real lie included), so chaining is exact.
+ * Against a handicap, the shot's own category allowance is added
+ * to its START only (see the handicap section above); the finish
+ * is priced at the base table. `puttsInHole` splits the putting
+ * allowance across the hole's putts (2 when unknown).
  */
 export function roundShotSG(
   shot: RoundShotInput,
   nextShot: RoundShotInput | null,
   benchmark: Benchmark,
+  handicap: number | null = null,
+  puttsInHole: number = 2,
 ): number {
-  const start = shotStartExpected(shot, benchmark);
-  const finish = nextShot != null ? shotStartExpected(nextShot, benchmark) : shotFinishExpected(shot, benchmark);
+  const base: Benchmark = benchmark === "handicap" ? "scratch" : benchmark;
+  let start = shotStartExpected(shot, base);
+  if (benchmark === "handicap") {
+    const a = handicapAllowances(handicap);
+    const cat = shotCategory(shot);
+    start +=
+      cat === "putting"
+        ? a.puttingPerHole / Math.max(1, puttsInHole)
+        : cat === "tee"
+          ? a.tee
+          : cat === "approach"
+            ? a.approach
+            : a.around;
+  }
+  const finish = nextShot != null ? shotStartExpected(nextShot, base) : shotFinishExpected(shot, base);
   return start - finish - 1;
 }
 
@@ -459,7 +636,11 @@ const EMPTY_CATEGORIES: Record<SgCategory, number> = {
  * recorded finish — but it is not "holed". Returns null when the
  * round has no shots at all.
  */
-export function roundSG(shots: RoundShotInput[], benchmark: Benchmark): RoundSG | null {
+export function roundSG(
+  shots: RoundShotInput[],
+  benchmark: Benchmark,
+  handicap: number | null = null,
+): RoundSG | null {
   if (shots.length === 0) return null;
   const byHole = new Map<number, RoundShotInput[]>();
   for (const s of shots) {
@@ -473,11 +654,17 @@ export function roundSG(shots: RoundShotInput[], benchmark: Benchmark): RoundSG 
   let holesHoled = 0;
   for (const [hole, list] of [...byHole.entries()].sort((a, b) => a[0] - b[0])) {
     const ordered = [...list].sort((a, b) => a.shot_number - b.shot_number);
+    // The putting allowance is split across the hole's putts
+    // (see the handicap section above).
+    const puttsInHole = Math.max(
+      1,
+      ordered.filter((s) => s.start_lie === "green").length,
+    );
     const byCategory: Record<SgCategory, number> = { ...EMPTY_CATEGORIES };
     let sg = 0;
     for (let i = 0; i < ordered.length; i++) {
       const s = ordered[i];
-      const value = roundShotSG(s, ordered[i + 1] ?? null, benchmark);
+      const value = roundShotSG(s, ordered[i + 1] ?? null, benchmark, handicap, puttsInHole);
       sg += value;
       const cat = shotCategory(s);
       byCategory[cat] += value;

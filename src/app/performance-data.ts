@@ -3,6 +3,7 @@ import {
   averageRoundSGPer18,
   combineHistorySG,
   expectedScore,
+  handicapLosses,
   roundSG,
   type SgCategory,
 } from "@/lib/strokes-gained";
@@ -20,9 +21,12 @@ import type { PerformanceData, PerformanceTest } from "@/app/performance-view";
 
 /**
  * Build the Performance page data for one pupil, from the rows the
- * server pages fetch. Both benchmarks are pre-computed here so the
- * client-side benchmark toggle is instant. No new queries, no
- * schema changes.
+ * server pages fetch. All three benchmarks are pre-computed here
+ * so the client-side benchmark toggle is instant. No new queries,
+ * no schema changes. The handicap benchmark is modelled (see
+ * strokes-gained.ts) and needs the pupil's stored handicap — when
+ * there is none, its numbers are null and the toggle falls back
+ * to Scratch.
  */
 export function buildPerformanceData(args: {
   pupilName: string;
@@ -41,19 +45,32 @@ export function buildPerformanceData(args: {
 }): PerformanceData {
   const historyScratch = combineHistorySG(args.tests, "scratch");
   const historyTour = combineHistorySG(args.tests, "tour");
+  const historyHandicap = combineHistorySG(args.tests, "handicap", args.handicap);
   const tourByDate = new Map(historyTour.map((t) => [t.testDate, t]));
+  const handicapByDate = new Map(historyHandicap.map((t) => [t.testDate, t]));
+
+  // The putting fallback (32-putt benchmark comparison, stored per
+  // round) is benchmark-free today. Against a handicap it is
+  // adjusted by the published putting loss: a golfer of that
+  // handicap is expected to take that many more putts per 18.
+  const puttingLoss = args.handicap == null ? null : handicapLosses(args.handicap).putting;
 
   const tests: PerformanceTest[] = historyScratch.map((s) => {
     const t = tourByDate.get(s.testDate);
+    const h = handicapByDate.get(s.testDate);
     return {
       id: s.id,
       testDate: s.testDate,
       totalScore: s.totalScore,
-      sgPerShot: { scratch: s.sgPerShot, tour: t?.sgPerShot ?? null },
+      sgPerShot: { scratch: s.sgPerShot, tour: t?.sgPerShot ?? null, handicap: h?.sgPerShot ?? null },
       bands: s.bands.map((b, i) => ({
         yardage: b.yardage,
         finishYards: b.finishYards,
-        sgPerShot: { scratch: b.sgPerShot, tour: t?.bands[i]?.sgPerShot ?? null },
+        sgPerShot: {
+          scratch: b.sgPerShot,
+          tour: t?.bands[i]?.sgPerShot ?? null,
+          handicap: h?.bands[i]?.sgPerShot ?? null,
+        },
         estimated: b.estimated,
       })),
       driver:
@@ -61,7 +78,11 @@ export function buildPerformanceData(args: {
           ? null
           : {
               finishYards: s.driver.finishYards ?? 0,
-              sgPerShot: { scratch: s.driver.sgPerShot, tour: t?.driver?.sgPerShot ?? null },
+              sgPerShot: {
+                scratch: s.driver.sgPerShot,
+                tour: t?.driver?.sgPerShot ?? null,
+                handicap: h?.driver?.sgPerShot ?? null,
+              },
             },
     };
   });
@@ -70,7 +91,7 @@ export function buildPerformanceData(args: {
     (a, b) => b.round_date.localeCompare(a.round_date) || b.id - a.id,
   );
 
-  // Shot-by-shot SG, per round, under both benchmarks. A round
+  // Shot-by-shot SG, per round, under all three benchmarks. A round
   // with no shots gets nulls — it still shows, just without SG.
   const shotsByRound = new Map<number, RoundShotRow[]>();
   for (const s of args.shots) {
@@ -80,10 +101,12 @@ export function buildPerformanceData(args: {
   }
   const roundSgScratch = new Map<number, ReturnType<typeof roundSG>>();
   const roundSgTour = new Map<number, ReturnType<typeof roundSG>>();
+  const roundSgHandicap = new Map<number, ReturnType<typeof roundSG>>();
   for (const r of sortedRounds) {
     const list = shotsByRound.get(r.id) ?? [];
     roundSgScratch.set(r.id, roundSG(list, "scratch"));
     roundSgTour.set(r.id, roundSG(list, "tour"));
+    roundSgHandicap.set(r.id, roundSG(list, "handicap", args.handicap));
   }
   // Rolling per-18 SG by category over the last 5 rounds with
   // shots (newest first) — what "Where you lose shots" reads.
@@ -93,6 +116,17 @@ export function buildPerformanceData(args: {
   const rollingTour = averageRoundSGPer18(
     sortedRounds.map((r) => ({ sg: roundSgTour.get(r.id) ?? null, holes: r.holes })),
   );
+  const rollingHandicap = averageRoundSGPer18(
+    sortedRounds.map((r) => ({ sg: roundSgHandicap.get(r.id) ?? null, holes: r.holes })),
+  );
+
+  const puttingBase = roundAverages(args.rounds)?.sgPuttingPer18 ?? null;
+  const puttingByBenchmark = {
+    scratch: puttingBase,
+    tour: puttingBase,
+    handicap:
+      puttingBase == null || puttingLoss == null ? null : puttingBase - puttingLoss,
+  };
 
   return {
     pupilName: args.pupilName,
@@ -107,17 +141,21 @@ export function buildPerformanceData(args: {
     approachSgPerShot: {
       scratch: averageCombineSGPerShot(historyScratch),
       tour: averageCombineSGPerShot(historyTour),
+      handicap: averageCombineSGPerShot(historyHandicap),
     },
-    puttingSgPer18: roundAverages(args.rounds)?.sgPuttingPer18 ?? null,
+    puttingSgPer18: puttingByBenchmark,
     roundSg: {
       scratch: rollingScratch,
       tour: rollingTour,
+      handicap: rollingHandicap,
     },
     tests,
     rounds: sortedRounds.map((r) => {
       const expected = expectedScore(r.par, r.holes, args.handicap);
       const sgS = roundSgScratch.get(r.id) ?? null;
       const sgT = roundSgTour.get(r.id) ?? null;
+      const sgH = roundSgHandicap.get(r.id) ?? null;
+      const sgPuttingPer18 = r.sg_putting != null ? r.sg_putting * (18 / r.holes) : null;
       return {
         id: r.id,
         roundDate: r.round_date,
@@ -128,15 +166,24 @@ export function buildPerformanceData(args: {
         gir: r.gir,
         putts: r.putts,
         sgPutting: r.sg_putting,
-        sgPuttingPer18: r.sg_putting != null ? r.sg_putting * (18 / r.holes) : null,
+        sgPuttingPer18: {
+          scratch: sgPuttingPer18,
+          tour: sgPuttingPer18,
+          handicap:
+            sgPuttingPer18 == null || puttingLoss == null
+              ? null
+              : sgPuttingPer18 - puttingLoss,
+        },
         vsExpected: expected != null ? r.gross_score - expected : null,
         shotSg: {
           scratch: sgS?.total ?? null,
           tour: sgT?.total ?? null,
+          handicap: sgH?.total ?? null,
         },
         shotSgByCategory: {
           scratch: (sgS?.byCategory ?? null) as Record<SgCategory, number> | null,
           tour: (sgT?.byCategory ?? null) as Record<SgCategory, number> | null,
+          handicap: (sgH?.byCategory ?? null) as Record<SgCategory, number> | null,
         },
         shots: sgS?.totalShots ?? 0,
         holesWithShots: sgS?.holesWithShots ?? 0,

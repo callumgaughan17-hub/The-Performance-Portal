@@ -6,6 +6,8 @@ import Link from "next/link";
 import { deleteRoundShot, saveRoundShot, type RoundShotResult } from "@/app/actions-round-shots";
 import { SubmitButton } from "@/app/submit-button";
 import SectionHeading from "@/app/section-heading";
+import { handicapLabel, SgBenchmarkToggle, useSgBenchmark } from "@/app/sg-benchmark-toggle";
+import { fmtHcp } from "@/lib/combine";
 import { formatSg, SHOT_CLUBS, shotsByHole, type RoundShotRow } from "@/lib/practice";
 import {
   defaultHoleLength,
@@ -23,8 +25,11 @@ import {
  * par-based default length is an estimate. A hole without a
  * holed-out shot is allowed and shown as unfinished.
  *
- * Running SG is worked out here, in the browser, against scratch —
- * the same engine as the Performance page.
+ * Running SG is worked out here, in the browser, against the
+ * benchmark picked in the toggle (persisted in localStorage and
+ * shared with the Performance page and the Combine panel) — the
+ * same engine as the Performance page. The handicap benchmark is
+ * modelled (see strokes-gained.ts).
  */
 
 const LIES = [
@@ -73,12 +78,16 @@ export default function ShotEntry({
   shots,
   pupilId,
   backHref,
+  handicap,
 }: {
   round: { id: number; round_date: string; course: string; holes: number; gross_score: number; par: number };
   shots: RoundShotRow[];
   pupilId: string;
   backHref: string;
+  /** The pupil's stored handicap (Targets & Goals) — null when unset. */
+  handicap?: number | null;
 }) {
+  const { benchmark, setBenchmark } = useSgBenchmark(handicap ?? null);
   const grouped = useMemo(() => shotsByHole(shots), [shots]);
   const holeNumbers = Array.from({ length: round.holes }, (_, i) => i + 1);
 
@@ -124,27 +133,36 @@ export default function ShotEntry({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hole, editing, state.ok, shots]);
 
-  // SG for the selected hole, shot by shot (scratch benchmark).
+  // SG for the selected hole, shot by shot, against the picked
+  // benchmark. The putting allowance is split across the hole's
+  // putts (see strokes-gained.ts).
+  const puttsInHole = Math.max(
+    1,
+    holeShots.filter((s) => s.start_lie === "green").length,
+  );
   const holeSg = useMemo(() => {
     let total = 0;
     const perShot = holeShots.map((s, i) => {
       const value = roundShotSG(
         s as RoundShotInput,
         (holeShots[i + 1] ?? null) as RoundShotInput | null,
-        "scratch",
+        benchmark,
+        handicap ?? null,
+        puttsInHole,
       );
       total += value;
       return value;
     });
     return { total, perShot };
-  }, [holeShots]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holeShots, benchmark, handicap, puttsInHole]);
 
   const lastShot = holeShots[holeShots.length - 1];
   const holeFinished = lastShot != null && lastShot.finish_distance_yards <= 0;
 
   return (
     <div className="space-y-5">
-      <section className="flex items-center justify-between gap-3">
+      <section className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-masters-800">Shots — hole {hole}</h1>
           <p className="text-sm text-slate-500">
@@ -154,9 +172,16 @@ export default function ShotEntry({
             {round.holes === 9 ? " · 9 holes" : ""})
           </p>
         </div>
-        <Link href={backHref} className="text-sm font-semibold text-masters-700 underline">
-          ← Back to rounds
-        </Link>
+        <div className="flex items-center gap-2">
+          <SgBenchmarkToggle
+            handicap={handicap ?? null}
+            benchmark={benchmark}
+            onChange={setBenchmark}
+          />
+          <Link href={backHref} className="text-sm font-semibold text-masters-700 underline">
+            ← Back to rounds
+          </Link>
+        </div>
       </section>
 
       {/* Hole picker */}
@@ -202,7 +227,13 @@ export default function ShotEntry({
           <SectionHeading>Hole {hole} — {holeShots.length} shot{holeShots.length === 1 ? "" : "s"}</SectionHeading>
           {holeShots.length > 0 ? (
             <p className="text-sm font-semibold text-slate-700">
-              Hole SG (scratch):{" "}
+              Hole SG (
+              {benchmark === "scratch"
+                ? "scratch"
+                : benchmark === "tour"
+                  ? "PGA Tour"
+                  : `vs ${fmtHcp(handicap ?? null)} handicap`}
+              ):{" "}
               <span className={holeSg.total >= 0 ? "text-masters-700" : "text-red-600"}>
                 {formatSg(holeSg.total)}
               </span>
@@ -449,10 +480,13 @@ export default function ShotEntry({
       </form>
 
       <p className="text-xs leading-5 text-slate-500">
-        Strokes gained is worked out against a scratch golfer (Mark
-        Broadie&apos;s expected-strokes tables, same as the Performance
-        page). Roughly two minutes for a full round once you get the
-        rhythm — club, distance, finish, next hole.
+        Strokes gained is worked out against the benchmark picked
+        above (Mark Broadie&apos;s expected-strokes tables, same as
+        the Performance page) — Scratch, PGA Tour, or your handicap.
+        The handicap benchmark is modelled from Broadie&apos;s
+        published strokes lost per round, not measured data. Roughly
+        two minutes for a full round once you get the rhythm — club,
+        distance, finish, next hole.
       </p>
     </div>
   );

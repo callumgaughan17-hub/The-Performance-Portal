@@ -46,6 +46,12 @@ export default async function CoachRoundShotsPage({
   const p = pupil as { id: string; full_name: string | null; email: string; pupil_tier: string } | null;
   const isPaid = p?.pupil_tier === "paid";
   const shots: RoundShotRow[] = await fetchRoundShots(supabase, [r.id]);
+  const { data: goals } = await supabase
+    .from("targets_goals")
+    .select("current_handicap")
+    .eq("pupil_id", r.pupil_id)
+    .single();
+  const handicap = (goals as { current_handicap: number | null } | null)?.current_handicap ?? null;
 
   if (!isPaid) {
     return (
@@ -74,6 +80,7 @@ export default async function CoachRoundShotsPage({
       shots={shots}
       pupilId={r.pupil_id}
       backHref={`/coach/practice?pupil=${r.pupil_id}`}
+      handicap={handicap}
     />
   );
 }

@@ -1,6 +1,6 @@
 /** Trackman Combine helpers — same design as the Muse prototype. */
 
-import { combineTestSG } from "@/lib/strokes-gained";
+import { combineTestSG, type Benchmark } from "@/lib/strokes-gained";
 import { testSource, type TestSource, type TestSourceId } from "@/lib/launch-monitor";
 
 /**
@@ -60,17 +60,24 @@ export type SgArea = {
 
 /** Strokes Gained-STYLE areas, weakest first when sorted. Driving
  * and Approach are worked out from the test's own yardage finish
- * distances (vs scratch, estimated) — the numbers the test
- * actually contains — so an imported test shows real figures
- * instead of the 0s the import leaves in the stored columns. A
- * stored hand-entered figure is used only when the test has no
- * yardage data to work it out from (a stored 0 means "not
- * entered", never a real figure). Short game and putting cannot
- * be worked out from Combine data, so they always come from the
- * stored hand-entered figures. The Combine does not test putting,
- * so sg_putting is entered by hand and may be null. */
-export function sgAreas(c: CombineRow): SgArea[] {
-  const computed = combineTestSG(c, "scratch");
+ * distances — against the given benchmark (Scratch by default;
+ * the handicap benchmark is modelled, see strokes-gained.ts),
+ * estimated — the numbers the test actually contains — so an
+ * imported test shows real figures instead of the 0s the import
+ * leaves in the stored columns. A stored hand-entered figure is
+ * used only when the test has no yardage data to work it out from
+ * (a stored 0 means "not entered", never a real figure). Short
+ * game and putting cannot be worked out from Combine data, so
+ * they always come from the stored hand-entered figures — those
+ * are entered by hand and do not change with the benchmark. The
+ * Combine does not test putting, so sg_putting is entered by hand
+ * and may be null. */
+export function sgAreas(
+  c: CombineRow,
+  benchmark: Benchmark = "scratch",
+  handicap: number | null = null,
+): SgArea[] {
+  const computed = combineTestSG(c, benchmark, handicap);
   const mean = (ys: string[]): number | null => {
     const vals = computed.bands
       .filter((b) => ys.includes(b.yardage) && b.sgPerShot != null)
@@ -94,8 +101,12 @@ export function sgAreas(c: CombineRow): SgArea[] {
   ];
 }
 
-export function weakestArea(c: CombineRow): string {
-  const areas = sgAreas(c).filter(
+export function weakestArea(
+  c: CombineRow,
+  benchmark: Benchmark = "scratch",
+  handicap: number | null = null,
+): string {
+  const areas = sgAreas(c, benchmark, handicap).filter(
     (a): a is SgArea & { value: number } => a.value != null,
   );
   areas.sort((a, b) => a.value - b.value);

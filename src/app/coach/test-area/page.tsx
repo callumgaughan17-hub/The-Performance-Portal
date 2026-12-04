@@ -123,6 +123,7 @@ export default async function CoachCombinePage({
                 limited={false}
                 selectedId={Number.isFinite(selectedTestId) ? selectedTestId : null}
                 baseHref={`/coach/test-area?pupil=${pupil.id}`}
+                handicap={goals?.current_handicap ?? null}
               />
 
               {/* The Trackman link import and TPS CSV only apply to

@@ -41,6 +41,12 @@ export default async function PupilRoundShotsPage({
 
   const isPaid = session.profile.pupil_tier === "paid";
   const shots: RoundShotRow[] = await fetchRoundShots(supabase, [r.id]);
+  const { data: goals } = await supabase
+    .from("targets_goals")
+    .select("current_handicap")
+    .eq("pupil_id", session.userId)
+    .single();
+  const handicap = (goals as { current_handicap: number | null } | null)?.current_handicap ?? null;
 
   if (!isPaid) {
     return (
@@ -69,6 +75,7 @@ export default async function PupilRoundShotsPage({
       shots={shots}
       pupilId={session.userId}
       backHref="/pupil/practice"
+      handicap={handicap}
     />
   );
 }

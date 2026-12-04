@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import SectionHeading from "@/app/section-heading";
 import EmptyState from "@/app/empty-state";
+import { handicapLabel, SgBenchmarkToggle, useSgBenchmark } from "@/app/sg-benchmark-toggle";
 import { fmtHcp } from "@/lib/combine";
 import { formatSg } from "@/lib/practice";
 import {
@@ -12,11 +12,14 @@ import {
   type SgCategory,
 } from "@/lib/strokes-gained";
 
-/** One yardage band of a Combine test, SG pre-computed under both benchmarks. */
+/** SG under each benchmark (Scratch / PGA Tour / My handicap). */
+export type SgByBenchmark = Record<Benchmark, number | null>;
+
+/** One yardage band of a Combine test, SG pre-computed under all benchmarks. */
 export type PerformanceBand = {
   yardage: string;
   finishYards: number | null;
-  sgPerShot: { scratch: number | null; tour: number | null };
+  sgPerShot: SgByBenchmark;
   estimated: boolean;
 };
 
@@ -25,11 +28,11 @@ export type PerformanceTest = {
   id: number;
   testDate: string;
   totalScore: number;
-  sgPerShot: { scratch: number | null; tour: number | null };
+  sgPerShot: SgByBenchmark;
   bands: PerformanceBand[];
   driver: {
     finishYards: number;
-    sgPerShot: { scratch: number | null; tour: number | null };
+    sgPerShot: SgByBenchmark;
   } | null;
 };
 
@@ -45,16 +48,13 @@ export type PerformanceRound = {
   /** SG putting for the round as played, or null. */
   sgPutting: number | null;
   /** SG putting scaled to 18 holes, for trend comparability. */
-  sgPuttingPer18: number | null;
+  sgPuttingPer18: SgByBenchmark;
   /** Gross score minus expected score vs handicap, or null. */
   vsExpected: number | null;
   /** Total shot-by-shot SG for the round, or null when no shots. */
-  shotSg: { scratch: number | null; tour: number | null };
+  shotSg: SgByBenchmark;
   /** Shot-by-shot SG by category, or null when no shots. */
-  shotSgByCategory: {
-    scratch: Record<SgCategory, number> | null;
-    tour: Record<SgCategory, number> | null;
-  };
+  shotSgByCategory: Record<Benchmark, Record<SgCategory, number> | null>;
   /** Shots logged on the round. */
   shots: number;
   /** Holes with at least one shot logged. */
@@ -74,15 +74,15 @@ export type PerformanceData = {
   /** Free-tier pupil: SG detail and rounds are Paid features. */
   limited: boolean;
   /** Mean SG per shot across the pupil's Combine tests. */
-  approachSgPerShot: { scratch: number | null; tour: number | null };
+  approachSgPerShot: SgByBenchmark;
   /** Rolling SG putting per 18 holes over recent rounds. */
-  puttingSgPer18: number | null;
+  puttingSgPer18: SgByBenchmark;
   /** Rolling per-18 SG by category over the last 5 rounds with
    *  shots, or null when no round has shots yet. */
-  roundSg: {
-    scratch: (Record<SgCategory, number> & { total: number; rounds: number }) | null;
-    tour: (Record<SgCategory, number> & { total: number; rounds: number }) | null;
-  };
+  roundSg: Record<
+    Benchmark,
+    (Record<SgCategory, number> & { total: number; rounds: number }) | null
+  >;
   /** Oldest first. */
   tests: PerformanceTest[];
   /** Newest first. */
@@ -138,11 +138,13 @@ function PaidNotice({ planHref, what }: { planHref: string; what: string }) {
  * Performance — one tidy home for strokes gained: where the shots
  * are lost, Combine SG by yardage, rounds and practice. Shared by
  * the coach and pupil pages; the server pages fetch the data and
- * pass it in. The benchmark toggle is client-side state — both
- * benchmarks are pre-computed server-side, so switching is instant.
+ * pass it in. The benchmark toggle is client-side state, persisted
+ * in localStorage and shared with the shot-entry page and the
+ * Combine panel — all three benchmarks are pre-computed
+ * server-side, so switching is instant.
  */
 export default function PerformanceView({ data }: { data: PerformanceData }) {
-  const [benchmark, setBenchmark] = useState<Benchmark>("scratch");
+  const { benchmark, setBenchmark } = useSgBenchmark(data.handicap);
   const roundSg = data.roundSg[benchmark];
   // Approach comes from shot-by-shot rounds when they exist, and
   // falls back to the Combine estimate (labelled) until they do.
@@ -151,11 +153,18 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
     data.approachSgPerShot[benchmark],
   );
   // Putting: proper shot-by-shot SG when rounds have shots, else
-  // the 32-putt benchmark comparison the rounds page already used.
+  // the 32-putt benchmark comparison the rounds page already used
+  // (handicap-adjusted when the benchmark is My handicap).
   const putting = roundSg?.putting ?? null;
-  const puttingFallback = putting == null ? data.puttingSgPer18 : null;
+  const puttingFallback = putting == null ? data.puttingSgPer18[benchmark] : null;
   const latest = data.tests[data.tests.length - 1] ?? null;
   const recentRounds = data.rounds.slice(0, 5);
+  const against =
+    benchmark === "scratch"
+      ? "a scratch golfer"
+      : benchmark === "tour"
+        ? "a PGA Tour player"
+        : `${handicapLabel(data.handicap)} (modelled)`;
 
   // Plain-English read. With shot-by-shot rounds, name the single
   // worst category; without them, fall back to the Combine and
@@ -224,21 +233,11 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex rounded-full bg-slate-100 p-1" role="group" aria-label="Benchmark">
-            {(["scratch", "tour"] as Benchmark[]).map((b) => (
-              <button
-                key={b}
-                type="button"
-                onClick={() => setBenchmark(b)}
-                aria-pressed={benchmark === b}
-                className={`rounded-full px-3 py-1.5 text-sm font-semibold ${
-                  benchmark === b ? "bg-masters-600 text-white" : "text-slate-600"
-                }`}
-              >
-                {b === "scratch" ? "Scratch" : "PGA Tour"}
-              </button>
-            ))}
-          </div>
+          <SgBenchmarkToggle
+            handicap={data.handicap}
+            benchmark={benchmark}
+            onChange={setBenchmark}
+          />
           <Link href={data.dashboardHref} className="text-sm font-semibold text-masters-700 underline">
             ← Dashboard
           </Link>
@@ -316,12 +315,16 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
                 : ""}
             </p>
             <p className="text-xs leading-5 text-slate-500">
-              Against {benchmark === "scratch" ? "a scratch golfer" : "a PGA Tour player"}.
+              Against {against}.
               Shot-by-shot categories are the rolling average over the last
               5 rounds with shots, scaled to 18 holes, so they compare
               directly. Approach falls back to the Combine average (per
               shot, estimated) until shot-by-shot rounds exist; putting
-              falls back to the 32-putt benchmark comparison.
+              falls back to the 32-putt benchmark comparison
+              {benchmark === "handicap"
+                ? ", adjusted for the handicap (a 15 handicap is expected to take about 2 more putts per round than scratch)"
+                : ""}
+              .
             </p>
           </>
         )}
@@ -462,7 +465,7 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
             <p className="text-sm text-slate-600">
               SG putting (rolling, per 18 holes):{" "}
               <span className="font-semibold">
-                {formatSg(data.puttingSgPer18)}
+                {formatSg(data.puttingSgPer18[benchmark])}
               </span>
               {avgVsExpected != null && data.handicap != null ? (
                 <>
@@ -491,7 +494,7 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
                   <p className="text-sm text-slate-500">
                     {r.course || "Course not noted"} · GIR {r.gir}/{r.holes} ·{" "}
                     {r.putts} putts
-                    {r.sgPuttingPer18 != null ? ` · SG putting ${formatSg(r.sgPuttingPer18)} / 18` : ""}
+                    {r.sgPuttingPer18[benchmark] != null ? ` · SG putting ${formatSg(r.sgPuttingPer18[benchmark])} / 18` : ""}
                     {r.vsExpected != null
                       ? ` · ${r.vsExpected > 0 ? "+" : ""}${r.vsExpected.toFixed(1)} vs handicap expectation`
                       : ""}
@@ -558,13 +561,20 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
 
       <p className="text-xs leading-5 text-slate-500">
         Benchmarks are Mark Broadie&apos;s expected-strokes tables — Scratch
-        is the default, PGA Tour is the tougher comparison. Combine strokes
-        gained is estimated from average finish distances (see the note
-        above). Shot-by-shot rounds use the same tables: tee strokes gained
-        is estimated from the hole length (the par default — 160/400/530
-        yards — unless a length was typed in), and a finish within 20 yards
-        counts as on the green. Putting without shot data uses the 32-putt
-        benchmark (16 for 9 holes), the same as the rounds page.
+        is the default, PGA Tour is the tougher comparison. &ldquo;My
+        handicap&rdquo; is modelled, not measured: Broadie&apos;s published
+        strokes lost per round by part of the game, spread over a
+        round&apos;s shots and added to the scratch table (a 15 handicap
+        loses about 8 strokes in the long game, 3 around the green and
+        2 putting per round). It shows how a shot compares with
+        golfers at your level — it is an estimate, not Broadie&apos;s
+        data. Combine strokes gained is estimated from average finish
+        distances (see the note above). Shot-by-shot rounds use the
+        same tables: tee strokes gained is estimated from the hole
+        length (the par default — 160/400/530 yards — unless a length
+        was typed in), and a finish within 20 yards counts as on the
+        green. Putting without shot data uses the 32-putt benchmark
+        (16 for 9 holes), the same as the rounds page.
       </p>
     </div>
   );
