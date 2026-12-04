@@ -34,10 +34,10 @@ grant usage, select on all sequences in schema public to service_role;
 -- Putting tests: the pupil themselves, or their coach.
 create policy "putting_tests: pupil reads own tests"
   on public.putting_tests for select
-  using (auth.uid() = pupil_id);
+  using ((select auth.uid()) = pupil_id);
 create policy "putting_tests: coach reads own pupils' tests"
   on public.putting_tests for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = putting_tests.pupil_id and p.coach_id = auth.uid()
+    where p.id = putting_tests.pupil_id and p.coach_id = (select auth.uid())
   ));

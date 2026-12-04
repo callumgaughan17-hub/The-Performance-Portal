@@ -104,21 +104,21 @@ grant usage, select on all sequences in schema public to service_role;
 -- Practice logs: the pupil themselves, or their coach.
 create policy "practice_logs: pupil reads own logs"
   on public.practice_logs for select
-  using (auth.uid() = pupil_id);
+  using ((select auth.uid()) = pupil_id);
 create policy "practice_logs: coach reads own pupils' logs"
   on public.practice_logs for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = practice_logs.pupil_id and p.coach_id = auth.uid()
+    where p.id = practice_logs.pupil_id and p.coach_id = (select auth.uid())
   ));
 
 -- Rounds: the pupil themselves, or their coach.
 create policy "rounds: pupil reads own rounds"
   on public.rounds for select
-  using (auth.uid() = pupil_id);
+  using ((select auth.uid()) = pupil_id);
 create policy "rounds: coach reads own pupils' rounds"
   on public.rounds for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = rounds.pupil_id and p.coach_id = auth.uid()
+    where p.id = rounds.pupil_id and p.coach_id = (select auth.uid())
   ));

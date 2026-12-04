@@ -122,7 +122,7 @@ drop policy if exists "pupil_subscriptions: pupil reads own" on public.pupil_sub
 drop policy if exists "pupil_subscriptions: coach reads own pupils" on public.pupil_subscriptions;
 create policy "pupil_subscriptions: pupil reads own"
   on public.pupil_subscriptions for select
-  using (auth.uid() = pupil_id);
+  using ((select auth.uid()) = pupil_id);
 create policy "pupil_subscriptions: coach reads own pupils"
   on public.pupil_subscriptions for select
-  using (auth.uid() = coach_id);
+  using ((select auth.uid()) = coach_id);

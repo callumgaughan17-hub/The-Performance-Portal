@@ -141,12 +141,12 @@ drop policy if exists "rewards: pupil reads own rewards" on public.rewards;
 drop policy if exists "rewards: coach reads own pupils' rewards" on public.rewards;
 create policy "rewards: pupil reads own rewards"
   on public.rewards for select
-  using (auth.uid() = pupil_id);
+  using ((select auth.uid()) = pupil_id);
 create policy "rewards: coach reads own pupils' rewards"
   on public.rewards for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = rewards.pupil_id and p.coach_id = auth.uid()
+    where p.id = rewards.pupil_id and p.coach_id = (select auth.uid())
   ));
 
 -- Referrals: the referring pupil themselves, or their coach.
@@ -154,10 +154,10 @@ drop policy if exists "referrals: pupil reads own referrals" on public.referrals
 drop policy if exists "referrals: coach reads own pupils' referrals" on public.referrals;
 create policy "referrals: pupil reads own referrals"
   on public.referrals for select
-  using (auth.uid() = referrer_pupil_id);
+  using ((select auth.uid()) = referrer_pupil_id);
 create policy "referrals: coach reads own pupils' referrals"
   on public.referrals for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = referrals.referrer_pupil_id and p.coach_id = auth.uid()
+    where p.id = referrals.referrer_pupil_id and p.coach_id = (select auth.uid())
   ));

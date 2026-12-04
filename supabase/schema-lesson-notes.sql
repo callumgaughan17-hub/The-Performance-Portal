@@ -76,10 +76,10 @@ drop policy if exists "lesson_notes: pupil reads own notes" on public.lesson_not
 drop policy if exists "lesson_notes: coach reads own pupils' notes" on public.lesson_notes;
 create policy "lesson_notes: pupil reads own notes"
   on public.lesson_notes for select
-  using (auth.uid() = pupil_id);
+  using ((select auth.uid()) = pupil_id);
 create policy "lesson_notes: coach reads own pupils' notes"
   on public.lesson_notes for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = lesson_notes.pupil_id and p.coach_id = auth.uid()
+    where p.id = lesson_notes.pupil_id and p.coach_id = (select auth.uid())
   ));

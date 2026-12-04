@@ -77,10 +77,10 @@ drop policy if exists "leaderboard_awards: coach reads own awards" on public.lea
 drop policy if exists "leaderboard_awards: pupil reads own coach's awards" on public.leaderboard_awards;
 create policy "leaderboard_awards: coach reads own awards"
   on public.leaderboard_awards for select
-  using (auth.uid() = coach_id);
+  using ((select auth.uid()) = coach_id);
 create policy "leaderboard_awards: pupil reads own coach's awards"
   on public.leaderboard_awards for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = auth.uid() and p.coach_id = leaderboard_awards.coach_id
+    where p.id = (select auth.uid()) and p.coach_id = leaderboard_awards.coach_id
   ));

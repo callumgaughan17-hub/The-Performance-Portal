@@ -10,7 +10,7 @@
 -- are open to anon + authenticated. Writes are owner-scoped: a
 -- coach may only write inside their own folder
 -- coach-photos/<coach_id>/photo.<ext>, enforced by the
--- storage.foldername(name)[1] = auth.uid() pattern (Supabase's
+-- storage.foldername(name)[1] = (select auth.uid()) pattern (Supabase's
 -- documented per-user-folder pattern). The app itself uploads
 -- through a signed upload URL minted by a coach-only server action
 -- (see getCoachPhotoUploadUrl in src/app/actions-settings.ts),

@@ -175,45 +175,45 @@ create policy "drills: readable by signed-in users"
 -- Swings: the pupil themselves, or their coach.
 create policy "swings: pupil reads own swings"
   on public.swings for select
-  using (auth.uid() = pupil_id);
+  using ((select auth.uid()) = pupil_id);
 create policy "swings: coach reads own pupils' swings"
   on public.swings for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = swings.pupil_id and p.coach_id = auth.uid()
+    where p.id = swings.pupil_id and p.coach_id = (select auth.uid())
   ));
 
 -- Drill assignments: the pupil themselves, or their coach.
 create policy "drill_assignments: pupil reads own assignments"
   on public.drill_assignments for select
-  using (auth.uid() = pupil_id);
+  using ((select auth.uid()) = pupil_id);
 create policy "drill_assignments: coach reads own pupils' assignments"
   on public.drill_assignments for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = drill_assignments.pupil_id and p.coach_id = auth.uid()
+    where p.id = drill_assignments.pupil_id and p.coach_id = (select auth.uid())
   ));
 
 -- Combines: the pupil themselves, or their coach.
 create policy "combines: pupil reads own combines"
   on public.combines for select
-  using (auth.uid() = pupil_id);
+  using ((select auth.uid()) = pupil_id);
 create policy "combines: coach reads own pupils' combines"
   on public.combines for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = combines.pupil_id and p.coach_id = auth.uid()
+    where p.id = combines.pupil_id and p.coach_id = (select auth.uid())
   ));
 
 -- Targets & Goals: the pupil themselves, or their coach.
 create policy "targets_goals: pupil reads own goals"
   on public.targets_goals for select
-  using (auth.uid() = pupil_id);
+  using ((select auth.uid()) = pupil_id);
 create policy "targets_goals: coach reads own pupils' goals"
   on public.targets_goals for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = targets_goals.pupil_id and p.coach_id = auth.uid()
+    where p.id = targets_goals.pupil_id and p.coach_id = (select auth.uid())
   ));
 
 -- ---------------------------------------------------------------------------

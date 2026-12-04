@@ -263,12 +263,12 @@ grant usage, select on all sequences in schema public to service_role;
 -- (so the pupil booking page can show the single-lesson price).
 create policy "coach_pricing: coach reads own pricing"
   on public.coach_pricing for select
-  using (auth.uid() = coach_id);
+  using ((select auth.uid()) = coach_id);
 create policy "coach_pricing: pupil reads own coach's pricing"
   on public.coach_pricing for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = auth.uid() and p.coach_id = coach_pricing.coach_id
+    where p.id = (select auth.uid()) and p.coach_id = coach_pricing.coach_id
   ));
 
 -- lesson_packages: shared templates (coach_id null) are readable by
@@ -279,23 +279,23 @@ create policy "lesson_packages: shared templates readable by signed-in users"
   using (coach_id is null and auth.role() = 'authenticated');
 create policy "lesson_packages: coach reads own packages"
   on public.lesson_packages for select
-  using (auth.uid() = coach_id);
+  using ((select auth.uid()) = coach_id);
 create policy "lesson_packages: pupil reads own coach's packages"
   on public.lesson_packages for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = auth.uid() and p.coach_id = lesson_packages.coach_id
+    where p.id = (select auth.uid()) and p.coach_id = lesson_packages.coach_id
   ));
 
 -- package_credits: the pupil themselves, or their coach.
 create policy "package_credits: pupil reads own credits"
   on public.package_credits for select
-  using (auth.uid() = pupil_id);
+  using ((select auth.uid()) = pupil_id);
 create policy "package_credits: coach reads own pupils' credits"
   on public.package_credits for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = package_credits.pupil_id and p.coach_id = auth.uid()
+    where p.id = package_credits.pupil_id and p.coach_id = (select auth.uid())
   ));
 
 -- coach_availability: any signed-in user can read it (a pupil needs
@@ -308,34 +308,34 @@ create policy "coach_availability: readable by signed-in users"
 -- (so a blocked slot shows as unavailable on the booking page).
 create policy "blocked_slots: coach reads own blocked slots"
   on public.blocked_slots for select
-  using (auth.uid() = coach_id);
+  using ((select auth.uid()) = coach_id);
 create policy "blocked_slots: pupil reads own coach's blocked slots"
   on public.blocked_slots for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = auth.uid() and p.coach_id = blocked_slots.coach_id
+    where p.id = (select auth.uid()) and p.coach_id = blocked_slots.coach_id
   ));
 
 -- bookings: the pupil themselves, or their coach.
 create policy "bookings: pupil reads own bookings"
   on public.bookings for select
-  using (auth.uid() = pupil_id);
+  using ((select auth.uid()) = pupil_id);
 create policy "bookings: coach reads own pupils' bookings"
   on public.bookings for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = bookings.pupil_id and p.coach_id = auth.uid()
+    where p.id = bookings.pupil_id and p.coach_id = (select auth.uid())
   ));
 
 -- payments: the pupil themselves, or their coach.
 create policy "payments: pupil reads own payments"
   on public.payments for select
-  using (auth.uid() = pupil_id);
+  using ((select auth.uid()) = pupil_id);
 create policy "payments: coach reads own pupils' payments"
   on public.payments for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = payments.pupil_id and p.coach_id = auth.uid()
+    where p.id = payments.pupil_id and p.coach_id = (select auth.uid())
   ));
 
 -- notifications: a notification addressed to the signed-in user —
@@ -343,10 +343,10 @@ create policy "payments: coach reads own pupils' payments"
 -- or pupil notifications (recipient_role = 'pupil', pupil_id = them).
 create policy "notifications: coach reads own notifications"
   on public.notifications for select
-  using (recipient_role = 'coach' and auth.uid() = coach_id);
+  using (recipient_role = 'coach' and (select auth.uid()) = coach_id);
 create policy "notifications: pupil reads own notifications"
   on public.notifications for select
-  using (recipient_role = 'pupil' and auth.uid() = pupil_id);
+  using (recipient_role = 'pupil' and (select auth.uid()) = pupil_id);
 
 -- ---------------------------------------------------------------------------
 -- Seed: the 3 default lesson packages (shared templates, coach_id null),

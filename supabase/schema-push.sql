@@ -7,7 +7,7 @@
 -- NEXT_PUBLIC_VAPID_PUBLIC_KEY in Vercel env vars).
 --
 -- RLS: a signed-in user can only see, add, change or remove their
--- OWN rows (user_id = auth.uid()). The server send path uses the
+-- OWN rows (user_id = (select auth.uid())). The server send path uses the
 -- service-role client, which bypasses RLS. Nothing here is ever
 -- readable by another user.
 --
@@ -31,19 +31,19 @@ alter table public.push_subscriptions enable row level security;
 
 create policy "push_subscriptions: user reads own subscriptions"
   on public.push_subscriptions for select
-  using (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id);
 
 create policy "push_subscriptions: user adds own subscription"
   on public.push_subscriptions for insert
-  with check (auth.uid() = user_id);
+  with check ((select auth.uid()) = user_id);
 
 create policy "push_subscriptions: user updates own subscription"
   on public.push_subscriptions for update
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
 create policy "push_subscriptions: user removes own subscription"
   on public.push_subscriptions for delete
-  using (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id);
 
 grant select, insert, update, delete on public.push_subscriptions to authenticated;

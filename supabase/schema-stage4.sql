@@ -76,7 +76,7 @@ grant usage, select on all sequences in schema public to service_role;
 -- reads it. Nobody else (including other pupils of the same coach).
 create policy "messages: coach reads own threads"
   on public.messages for select
-  using (auth.uid() = coach_id);
+  using ((select auth.uid()) = coach_id);
 create policy "messages: pupil reads own thread"
   on public.messages for select
-  using (auth.uid() = pupil_id);
+  using ((select auth.uid()) = pupil_id);

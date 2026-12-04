@@ -122,10 +122,10 @@ drop policy if exists "coach_reward_settings: coach reads own" on public.coach_r
 drop policy if exists "coach_reward_settings: pupil reads own coach's" on public.coach_reward_settings;
 create policy "coach_reward_settings: coach reads own"
   on public.coach_reward_settings for select
-  using (auth.uid() = coach_id);
+  using ((select auth.uid()) = coach_id);
 create policy "coach_reward_settings: pupil reads own coach's"
   on public.coach_reward_settings for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = auth.uid() and p.coach_id = coach_reward_settings.coach_id
+    where p.id = (select auth.uid()) and p.coach_id = coach_reward_settings.coach_id
   ));

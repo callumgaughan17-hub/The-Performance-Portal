@@ -77,11 +77,11 @@ grant select, insert, update, delete on public.invites to service_role;
 
 create policy "profiles: own profile readable"
   on public.profiles for select
-  using (auth.uid() = id);
+  using ((select auth.uid()) = id);
 
 create policy "profiles: coach reads own pupils"
   on public.profiles for select
-  using (auth.uid() = coach_id);
+  using ((select auth.uid()) = coach_id);
 
 -- NOTE: do NOT use a subquery on public.profiles inside a profiles
 -- policy — Postgres reports "infinite recursion detected in policy

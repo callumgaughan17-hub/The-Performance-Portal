@@ -111,12 +111,12 @@ drop policy if exists "practice_sessions: pupil reads own sessions" on public.pr
 drop policy if exists "practice_sessions: coach reads own pupils' sessions" on public.practice_sessions;
 create policy "practice_sessions: pupil reads own sessions"
   on public.practice_sessions for select
-  using (pupil_id = auth.uid());
+  using (pupil_id = (select auth.uid()));
 create policy "practice_sessions: coach reads own pupils' sessions"
   on public.practice_sessions for select
   using (exists (
     select 1 from public.profiles p
-    where p.id = practice_sessions.pupil_id and p.coach_id = auth.uid()
+    where p.id = practice_sessions.pupil_id and p.coach_id = (select auth.uid())
   ));
 
 -- Imported shots: through the session they belong to.
@@ -126,12 +126,12 @@ create policy "practice_shots: pupil reads own shots"
   on public.practice_shots for select
   using (exists (
     select 1 from public.practice_sessions s
-    where s.id = practice_shots.session_id and s.pupil_id = auth.uid()
+    where s.id = practice_shots.session_id and s.pupil_id = (select auth.uid())
   ));
 create policy "practice_shots: coach reads own pupils' shots"
   on public.practice_shots for select
   using (exists (
     select 1 from public.practice_sessions s
     join public.profiles p on p.id = s.pupil_id
-    where s.id = practice_shots.session_id and p.coach_id = auth.uid()
+    where s.id = practice_shots.session_id and p.coach_id = (select auth.uid())
   ));

@@ -84,12 +84,12 @@ create policy "round_shots: pupil reads own shots"
   on public.round_shots for select
   using (exists (
     select 1 from public.rounds r
-    where r.id = round_shots.round_id and r.pupil_id = auth.uid()
+    where r.id = round_shots.round_id and r.pupil_id = (select auth.uid())
   ));
 create policy "round_shots: coach reads own pupils' shots"
   on public.round_shots for select
   using (exists (
     select 1 from public.rounds r
     join public.profiles p on p.id = r.pupil_id
-    where r.id = round_shots.round_id and p.coach_id = auth.uid()
+    where r.id = round_shots.round_id and p.coach_id = (select auth.uid())
   ));
