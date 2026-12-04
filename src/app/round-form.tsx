@@ -2,10 +2,15 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useFormState } from "react-dom";
-import { logRound, type Stage6Result } from "@/app/actions-stage6";
+import { logRound, updateRoundHoles, type Stage6Result } from "@/app/actions-stage6";
 import { PendingHoleShots, type PendingShot } from "@/app/hole-shots";
 import { SubmitButton } from "@/app/submit-button";
-import { deriveGir, formatSg, sgPuttingStyle } from "@/lib/practice";
+import {
+  deriveGir,
+  formatSg,
+  sgPuttingStyle,
+  type RoundHoleRow,
+} from "@/lib/practice";
 
 /**
  * Add a round — two modes, one form.
@@ -28,11 +33,30 @@ import { deriveGir, formatSg, sgPuttingStyle } from "@/lib/practice";
  * the server re-works them out from the holes on save, so the
  * totals row can never disagree with the scorecard.
  */
+/**
+ * Edit mode: a saved hole-by-hole round, opened pre-filled from
+ * its round_holes. `derivedHoles` are the hole numbers whose
+ * score/putts/par/GIR come from finished shots — those fields
+ * are disabled in the form (edit the shots to change them) and
+ * the server re-derives them on save. Quick-totals rounds have
+ * no edit prop — they have no holes to edit.
+ */
+export type RoundEdit = {
+  roundId: number;
+  roundDate: string;
+  course: string;
+  note: string;
+  holes: RoundHoleRow[];
+  derivedHoles: number[];
+};
+
 export default function RoundForm({
   pupilId,
   pupilLabel,
   handicap,
   viewerId,
+  edit,
+  onDone,
 }: {
   pupilId: string;
   pupilLabel: string;
@@ -42,6 +66,10 @@ export default function RoundForm({
   /** The signed-in viewer — scopes the stored SG benchmark to
    *  their account (see sg-benchmark-toggle). */
   viewerId?: string | null;
+  /** Edit mode — see RoundEdit above. Omit to add a new round. */
+  edit?: RoundEdit;
+  /** Called when the edit is saved and the user taps Done. */
+  onDone?: () => void;
 }) {
   const [formKey, setFormKey] = useState(0);
   return (
@@ -51,6 +79,8 @@ export default function RoundForm({
       pupilLabel={pupilLabel}
       handicap={handicap ?? null}
       viewerId={viewerId ?? null}
+      edit={edit}
+      onDone={onDone}
       onReset={() => setFormKey((k) => k + 1)}
     />
   );
@@ -94,6 +124,8 @@ function RoundFormInner({
   pupilLabel,
   handicap,
   viewerId,
+  edit,
+  onDone,
   onReset,
 }: {
   pupilId: string;
@@ -102,15 +134,40 @@ function RoundFormInner({
   /** The signed-in viewer — scopes the stored SG benchmark to
    *  their account (see sg-benchmark-toggle). */
   viewerId?: string | null;
+  edit?: RoundEdit;
+  onDone?: () => void;
   onReset: () => void;
 }) {
-  const [state, action] = useFormState<Stage6Result, FormData>(logRound, {
-    ok: false,
-  });
-  const [mode, setMode] = useState<"totals" | "holes">("totals");
-  const [holes, setHoles] = useState("18");
-  const [holeStart, setHoleStart] = useState(1);
-  const [entries, setEntries] = useState<HoleEntry[]>(() => makeHoles(18, 1));
+  const isEdit = edit != null;
+  // Edit mode locks to the hole-by-hole form, pre-filled from the
+  // saved holes; add mode starts on Quick totals, blank.
+  const [state, action] = useFormState<Stage6Result, FormData>(
+    isEdit ? updateRoundHoles : logRound,
+    { ok: false },
+  );
+  const [mode, setMode] = useState<"totals" | "holes">(isEdit ? "holes" : "totals");
+  const [holes, setHoles] = useState(isEdit ? String(edit.holes.length) : "18");
+  const [holeStart, setHoleStart] = useState(
+    isEdit ? Math.min(...edit.holes.map((h) => h.hole_number)) : 1,
+  );
+  const [entries, setEntries] = useState<HoleEntry[]>(() =>
+    isEdit
+      ? edit.holes.map((h) => ({
+          hole: h.hole_number,
+          par: h.par,
+          score: h.score,
+          putts: h.putts,
+          fairway: h.fairway,
+          penalties: h.penalties,
+          // Keep a tapped GIR override: when the saved GIR is not
+          // the derived one, it was overridden — re-apply it.
+          girOverride:
+            h.gir !== deriveGir(h.par, h.score, h.putts) ? h.gir : null,
+        }))
+      : makeHoles(18, 1),
+  );
+  /** Holes whose score/putts/par/GIR come from finished shots. */
+  const derivedHoles = new Set(edit?.derivedHoles ?? []);
   /** Shots entered inline per hole, not saved until the round is. */
   const [pendingShots, setPendingShots] = useState<Record<number, PendingShot[]>>({});
   const [expandedShotsHole, setExpandedShotsHole] = useState<number | null>(null);
@@ -192,15 +249,23 @@ function RoundFormInner({
     return (
       <div className="rounded-xl bg-masters-50 px-4 py-3 text-sm text-masters-800">
         <p className="font-semibold">
-          Round from {state.savedLabel} saved for {pupilLabel}.
+          {isEdit
+            ? `Round from ${state.savedLabel} updated.`
+            : `Round from ${state.savedLabel} saved for ${pupilLabel}.`}
         </p>
         <p className="mt-1">
           Score vs par, greens, fairways, putts and Strokes Gained-style
           putting are in the averages above.
         </p>
-        <button type="button" onClick={onReset} className="btn-secondary mt-3 w-auto px-4 py-2">
-          Add another round
-        </button>
+        {isEdit ? (
+          <button type="button" onClick={() => onDone?.()} className="btn-secondary mt-3 w-auto px-4 py-2">
+            Done
+          </button>
+        ) : (
+          <button type="button" onClick={onReset} className="btn-secondary mt-3 w-auto px-4 py-2">
+            Add another round
+          </button>
+        )}
       </div>
     );
   }
@@ -224,9 +289,10 @@ function RoundFormInner({
       }}
     >
       <h2 className="font-display text-xl text-masters-800">
-        Add a round for {pupilLabel}
+        {isEdit ? `Edit holes — ${pupilLabel}` : `Add a round for ${pupilLabel}`}
       </h2>
       <input type="hidden" name="pupil_id" value={pupilId} />
+      {isEdit ? <input type="hidden" name="round_id" value={edit.roundId} /> : null}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="round-date">Date</label>
@@ -236,7 +302,9 @@ function RoundFormInner({
             type="date"
             className="input"
             required
-            defaultValue={new Date().toISOString().slice(0, 10)}
+            defaultValue={
+              isEdit ? edit.roundDate : new Date().toISOString().slice(0, 10)
+            }
           />
         </div>
         <div>
@@ -246,22 +314,33 @@ function RoundFormInner({
             name="course"
             className="input"
             placeholder="e.g. Normanton Golf Club"
+            defaultValue={isEdit ? edit.course : undefined}
           />
         </div>
-        <div>
-          <label className="label" htmlFor="round-holes">Holes</label>
-          <select
-            id="round-holes"
-            name="holes"
-            className="input"
-            value={holes}
-            onChange={(e) => changeHoles(e.target.value, 1)}
-          >
-            <option value="18">18 holes</option>
-            <option value="9">9 holes</option>
-          </select>
-        </div>
-        {holes === "9" ? (
+        {isEdit ? (
+          <div>
+            <p className="label">Holes</p>
+            <p className="input flex items-center bg-slate-50 text-slate-600">
+              {holes} holes
+              {holes === "9" ? (holeStart === 10 ? " · Back 9" : " · Front 9") : ""}
+            </p>
+          </div>
+        ) : (
+          <div>
+            <label className="label" htmlFor="round-holes">Holes</label>
+            <select
+              id="round-holes"
+              name="holes"
+              className="input"
+              value={holes}
+              onChange={(e) => changeHoles(e.target.value, 1)}
+            >
+              <option value="18">18 holes</option>
+              <option value="9">9 holes</option>
+            </select>
+          </div>
+        )}
+        {!isEdit && holes === "9" ? (
           <div>
             <span className="label">Which 9?</span>
             <div className="flex gap-2">
@@ -285,21 +364,23 @@ function RoundFormInner({
         ) : null}
       </div>
 
-      <div className="flex rounded-full bg-slate-100 p-1" role="group" aria-label="Entry mode">
-        {(["totals", "holes"] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            onClick={() => setMode(m)}
-            aria-pressed={mode === m}
-            className={`flex-1 rounded-full px-3 py-1.5 text-sm font-semibold ${
-              mode === m ? "bg-masters-600 text-white" : "text-slate-600"
-            }`}
-          >
-            {m === "totals" ? "Quick totals" : "Hole by hole"}
-          </button>
-        ))}
-      </div>
+      {isEdit ? null : (
+        <div className="flex rounded-full bg-slate-100 p-1" role="group" aria-label="Entry mode">
+          {(["totals", "holes"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMode(m)}
+              aria-pressed={mode === m}
+              className={`flex-1 rounded-full px-3 py-1.5 text-sm font-semibold ${
+                mode === m ? "bg-masters-600 text-white" : "text-slate-600"
+              }`}
+            >
+              {m === "totals" ? "Quick totals" : "Hole by hole"}
+            </button>
+          ))}
+        </div>
+      )}
 
       {mode === "totals" ? (
         <div className="grid grid-cols-2 gap-3">
@@ -398,7 +479,7 @@ function RoundFormInner({
               })),
             )}
           />
-          <input type="hidden" name="shots_json" value={shotsJson} />
+          {isEdit ? null : <input type="hidden" name="shots_json" value={shotsJson} />}
           <div className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-800">
             Gross {totals.gross} ({totals.vsPar > 0 ? "+" : ""}
             {totals.vsPar} vs par {totals.par}) · Putts{" "}
@@ -412,6 +493,11 @@ function RoundFormInner({
               ? "—"
               : formatSg(sgPuttingStyle(totals.putts, holeCount))}
           </div>
+          {derivedHoles.size > 0 ? (
+            <p className="rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-600">
+              Holes {[...derivedHoles].sort((a, b) => a - b).join(", ")} are derived from shots — edit the shots to change them. Fairway and penalties can still be changed here.
+            </p>
+          ) : null}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-sm">
               <thead>
@@ -423,7 +509,7 @@ function RoundFormInner({
                   <th className="py-1 pr-2">Fairway</th>
                   <th className="py-1 pr-2">Pen.</th>
                   <th className="py-1 pr-2">GIR</th>
-                  <th className="py-1">Shots</th>
+                  {isEdit ? null : <th className="py-1">Shots</th>}
                 </tr>
               </thead>
               <tbody>
@@ -439,6 +525,7 @@ function RoundFormInner({
                           aria-label={`Par, hole ${h.hole}`}
                           className="input w-14 px-1 py-1 text-center"
                           value={h.par}
+                          disabled={derivedHoles.has(h.hole)}
                           onChange={(e) => updateHole(i, { par: Number(e.target.value) })}
                         >
                           <option value={3}>3</option>
@@ -455,6 +542,7 @@ function RoundFormInner({
                           max={15}
                           className="input w-14 px-1 py-1 text-center"
                           value={h.score}
+                          disabled={derivedHoles.has(h.hole)}
                           onChange={(e) =>
                             updateHole(i, { score: Math.max(1, Number(e.target.value) || 1) })
                           }
@@ -469,6 +557,7 @@ function RoundFormInner({
                           max={6}
                           className="input w-14 px-1 py-1 text-center"
                           value={h.putts ?? ""}
+                          disabled={derivedHoles.has(h.hole)}
                           onChange={(e) => {
                             const raw = e.target.value;
                             updateHole(i, {
@@ -531,6 +620,7 @@ function RoundFormInner({
                           type="button"
                           aria-label={`Green in regulation, hole ${h.hole} — tap to change`}
                           aria-pressed={gir}
+                          disabled={derivedHoles.has(h.hole)}
                           onClick={() =>
                             updateHole(i, { girOverride: gir ? false : true })
                           }
@@ -544,24 +634,26 @@ function RoundFormInner({
                           {gir ? "GIR" : "—"}
                         </button>
                       </td>
-                      <td className="py-1.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedShotsHole(shotsExpanded ? null : h.hole)
-                          }
-                          aria-expanded={shotsExpanded}
-                          className="text-xs font-semibold text-masters-700 underline"
-                        >
-                          {holeShots.length > 0
-                            ? `Shots (${holeShots.length}) ${shotsExpanded ? "▾" : "▸"}`
-                            : `+ Shots ${shotsExpanded ? "▾" : "▸"}`}
-                        </button>
-                      </td>
+                      {isEdit ? null : (
+                        <td className="py-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedShotsHole(shotsExpanded ? null : h.hole)
+                            }
+                            aria-expanded={shotsExpanded}
+                            className="text-xs font-semibold text-masters-700 underline"
+                          >
+                            {holeShots.length > 0
+                              ? `Shots (${holeShots.length}) ${shotsExpanded ? "▾" : "▸"}`
+                              : `+ Shots ${shotsExpanded ? "▾" : "▸"}`}
+                          </button>
+                        </td>
+                      )}
                     </tr>,
                     shotsExpanded ? (
                       <tr key={`${h.hole}-shots`}>
-                        <td colSpan={8} className="bg-slate-50 px-3 py-3">
+                        <td colSpan={isEdit ? 7 : 8} className="bg-slate-50 px-3 py-3">
                           <PendingHoleShots
                             hole={h.hole}
                             holePar={h.par}
@@ -581,13 +673,9 @@ function RoundFormInner({
             </table>
           </div>
           <p className="text-xs text-slate-500">
-            Score starts at par — change what differs. Putts start blank:
-            enter them on every hole (0 counts, for example holed out
-            from off the green). GIR is worked out from score and putts;
-            tap it to override. Tap “Shots” on a hole to add its shots
-            with the round — once a hole&apos;s shots are finished
-            (holed out), its score and putts come from the shots. The
-            totals above update as you go.
+            {isEdit
+              ? "Change what differs — the totals above update as you go. Holes with finished shots show their shot-derived score and putts, which cannot be changed here; edit the shots on the scorecard to change them."
+              : "Score starts at par — change what differs. Putts start blank: enter them on every hole (0 counts, for example holed out from off the green). GIR is worked out from score and putts; tap it to override. Tap “Shots” on a hole to add its shots with the round — once a hole's shots are finished (holed out), its score and putts come from the shots. The totals above update as you go."}
           </p>
         </>
       )}
@@ -599,6 +687,7 @@ function RoundFormInner({
           name="note"
           className="input"
           placeholder="What decided the score?"
+          defaultValue={isEdit ? edit.note : undefined}
         />
       </div>
       <p className="text-xs text-slate-500">
@@ -612,8 +701,11 @@ function RoundFormInner({
       {state.error ? (
         <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>
       ) : null}
-      <SubmitButton className="btn-primary" pendingLabel="Saving round…">
-        Save round
+      <SubmitButton
+        className="btn-primary"
+        pendingLabel={isEdit ? "Saving changes…" : "Saving round…"}
+      >
+        {isEdit ? "Save changes" : "Save round"}
       </SubmitButton>
     </form>
   );

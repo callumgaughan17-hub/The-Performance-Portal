@@ -38,6 +38,7 @@ export default function RoundsPanel({
   viewerId,
   drills,
   drillsHref,
+  pupilLabel,
 }: {
   rounds: RoundRow[];
   canDelete: boolean;
@@ -61,6 +62,8 @@ export default function RoundsPanel({
   drills?: DrillRow[];
   /** The drills page for this viewer (coach or pupil). */
   drillsHref?: string;
+  /** Name shown on the edit-holes form. */
+  pupilLabel?: string;
 }) {
   const sorted = rounds
     .slice()
@@ -192,10 +195,12 @@ export default function RoundsPanel({
                     holes={holes}
                     shots={shotsByRoundProp?.get(r.id) ?? []}
                     pupilId={pupilId}
+                    pupilLabel={pupilLabel}
                     handicap={handicap ?? null}
                     viewerId={viewerId ?? null}
                     drills={drills}
                     drillsHref={drillsHref}
+                    canEdit={canDelete}
                   />
                 ) : null}
                 {r.note ? <p className="mt-0.5 text-sm text-slate-700">{r.note}</p> : null}

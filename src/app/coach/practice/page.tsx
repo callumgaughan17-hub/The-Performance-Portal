@@ -194,6 +194,7 @@ export default async function CoachPracticePage({
                 viewerId={session.userId}
                 drills={(drills ?? []) as DrillRow[]}
                 drillsHref="/coach/drills"
+                pupilLabel={pupil.full_name ?? pupil.email}
               />
 
               <RoundForm

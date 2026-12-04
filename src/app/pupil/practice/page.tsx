@@ -148,6 +148,7 @@ export default async function PupilPracticePage() {
             viewerId={session.userId}
             drills={(drills ?? []) as DrillRow[]}
             drillsHref="/pupil/drills"
+            pupilLabel={pupilLabel}
           />
           <RoundForm pupilId={session.userId} pupilLabel={pupilLabel} handicap={handicap} viewerId={session.userId} />
         </>

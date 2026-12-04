@@ -8,6 +8,10 @@ import { createNotification } from "@/lib/notify";
 import { canLogRound, drillUsableForTier } from "@/lib/tiers";
 import {
   PRACTICE_FEELS,
+  deriveHoleFromShots,
+  fetchRoundHoles,
+  fetchRoundShots,
+  recomputeRoundTotals,
   reconcileHoleFromShots,
   sgPuttingStyle,
   SHOT_CLUBS,
@@ -47,6 +51,94 @@ export type Stage6Result = {
   error?: string;
   savedLabel?: string;
 };
+
+/** One validated hole row, ready to insert into round_holes. */
+type HoleRowInput = {
+  hole_number: number;
+  par: number;
+  score: number;
+  putts: number;
+  gir: boolean;
+  fairway: "hit" | "left" | "right" | null;
+  penalties: number;
+};
+
+/**
+ * Validate a hole-by-hole scorecard (the holes_json the form
+ * posts): every hole present in order, par 3–5, score 1–15,
+ * putts entered on every hole (blank is rejected, never read
+ * as 0 — 0 itself is valid), penalties 0–4. Shared by logRound
+ * and updateRoundHoles so a new round and an edited one are
+ * checked by exactly the same rules.
+ */
+function validateHoleRows(
+  raw: string,
+  holes: number,
+  holeStart: number,
+): { rows: HoleRowInput[] } | { error: string } {
+  if (holes === 9 && holeStart !== 1 && holeStart !== 10) {
+    return { error: "Pick the front 9 or the back 9." };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { error: "The hole-by-hole scorecard did not save — try again." };
+  }
+  if (!Array.isArray(parsed) || parsed.length !== holes) {
+    return { error: `Fill in all ${holes} holes before saving.` };
+  }
+  const expected = Array.from({ length: holes }, (_, i) => holeStart + i);
+  const rows: HoleRowInput[] = [];
+  for (let i = 0; i < parsed.length; i++) {
+    const h = parsed[i] as Record<string, unknown>;
+    const holeNumber = Number(h.hole_number);
+    if (holeNumber !== expected[i]) {
+      return { error: "The hole-by-hole scorecard did not save — try again." };
+    }
+    const par = Number(h.par);
+    const score = Number(h.score);
+    // Putts start blank on the form and must be entered: a
+    // missing value is rejected, never read as 0 (0 itself is
+    // valid — holed out from off the green, say).
+    if (h.putts == null || typeof h.putts !== "number" || !Number.isInteger(h.putts)) {
+      return {
+        error: `Hole ${holeNumber}: enter the putts — 0 counts (for example holed out from off the green).`,
+      };
+    }
+    const putts = h.putts;
+    const penalties = Number(h.penalties ?? 0);
+    if (![3, 4, 5].includes(par)) {
+      return { error: `Hole ${holeNumber}: par should be 3, 4 or 5.` };
+    }
+    if (!Number.isInteger(score) || score < 1 || score > 15) {
+      return { error: `Hole ${holeNumber}: score should be between 1 and 15.` };
+    }
+    if (!Number.isInteger(putts) || putts < 0 || putts > 6 || putts > score) {
+      return { error: `Hole ${holeNumber}: putts cannot be more than the score on the hole.` };
+    }
+    if (!Number.isInteger(penalties) || penalties < 0 || penalties > 4) {
+      return { error: `Hole ${holeNumber}: penalties should be between 0 and 4.` };
+    }
+    const fairwayRaw = h.fairway;
+    const fairway =
+      par === 3
+        ? null
+        : fairwayRaw === "hit" || fairwayRaw === "left" || fairwayRaw === "right"
+          ? fairwayRaw
+          : null;
+    rows.push({
+      hole_number: holeNumber,
+      par,
+      score,
+      putts,
+      gir: h.gir === true,
+      fairway,
+      penalties,
+    });
+  }
+  return { rows };
+}
 
 /** Resolve the pupil a log/round belongs to: the pupil themselves,
  * or a coach's own pupil (via the shared getScopedPupil helper). */
@@ -261,81 +353,12 @@ export async function logRound(
 
   // Hole-by-hole mode: validate the holes, work the totals out
   // from them, and fall through to the shared insert below.
-  type HoleRowInput = {
-    hole_number: number;
-    par: number;
-    score: number;
-    putts: number;
-    gir: boolean;
-    fairway: "hit" | "left" | "right" | null;
-    penalties: number;
-  };
   let holeRows: HoleRowInput[] | null = null;
   if (str(fd, "entry_mode") === "hole-by-hole") {
     const holeStart = intOrNull(fd, "hole_start") ?? 1;
-    if (holes === 9 && holeStart !== 1 && holeStart !== 10) {
-      return { ok: false, error: "Pick the front 9 or the back 9." };
-    }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(str(fd, "holes_json"));
-    } catch {
-      return { ok: false, error: "The hole-by-hole scorecard did not save — try again." };
-    }
-    if (!Array.isArray(parsed) || parsed.length !== holes) {
-      return { ok: false, error: `Fill in all ${holes} holes before saving.` };
-    }
-    const expected = Array.from({ length: holes }, (_, i) => holeStart + i);
-    const rows: HoleRowInput[] = [];
-    for (let i = 0; i < parsed.length; i++) {
-      const h = parsed[i] as Record<string, unknown>;
-      const holeNumber = Number(h.hole_number);
-      if (holeNumber !== expected[i]) {
-        return { ok: false, error: "The hole-by-hole scorecard did not save — try again." };
-      }
-      const par = Number(h.par);
-      const score = Number(h.score);
-      // Putts start blank on the form and must be entered: a
-      // missing value is rejected, never read as 0 (0 itself is
-      // valid — holed out from off the green, say).
-      if (h.putts == null || typeof h.putts !== "number" || !Number.isInteger(h.putts)) {
-        return {
-          ok: false,
-          error: `Hole ${holeNumber}: enter the putts — 0 counts (for example holed out from off the green).`,
-        };
-      }
-      const putts = h.putts;
-      const penalties = Number(h.penalties ?? 0);
-      if (![3, 4, 5].includes(par)) {
-        return { ok: false, error: `Hole ${holeNumber}: par should be 3, 4 or 5.` };
-      }
-      if (!Number.isInteger(score) || score < 1 || score > 15) {
-        return { ok: false, error: `Hole ${holeNumber}: score should be between 1 and 15.` };
-      }
-      if (!Number.isInteger(putts) || putts < 0 || putts > 6 || putts > score) {
-        return { ok: false, error: `Hole ${holeNumber}: putts cannot be more than the score on the hole.` };
-      }
-      if (!Number.isInteger(penalties) || penalties < 0 || penalties > 4) {
-        return { ok: false, error: `Hole ${holeNumber}: penalties should be between 0 and 4.` };
-      }
-      const fairwayRaw = h.fairway;
-      const fairway =
-        par === 3
-          ? null
-          : fairwayRaw === "hit" || fairwayRaw === "left" || fairwayRaw === "right"
-            ? fairwayRaw
-            : null;
-      rows.push({
-        hole_number: holeNumber,
-        par,
-        score,
-        putts,
-        gir: h.gir === true,
-        fairway,
-        penalties,
-      });
-    }
-    holeRows = rows;
+    const validated = validateHoleRows(str(fd, "holes_json"), holes, holeStart);
+    if ("error" in validated) return { ok: false, error: validated.error };
+    holeRows = validated.rows;
   }
 
   // Shots entered with the round (hole-by-hole mode only): same
@@ -562,4 +585,124 @@ export async function deleteRound(fd: FormData): Promise<Stage6Result> {
   revalidatePath("/pupil/practice");
   revalidatePath("/coach/practice");
   return { ok: true };
+}
+
+/**
+ * Edit a saved hole-by-hole round's holes: the holes are replaced
+ * and the round totals recomputed. Same permission as deleteRound
+ * (the pupil themselves, or their coach — the pupil comes from
+ * the round, never the form) and the same Paid gate as logRound.
+ * Quick-totals rounds have no holes to edit and are refused.
+ *
+ * Shots are the source of truth for a finished hole: where a
+ * hole's shots are finished (holed out), its score, putts, GIR
+ * and par come from the shots, whatever the form sent — the form
+ * disables those fields for such holes, and the server re-checks
+ * so a forged post cannot change them either. Fairway and
+ * penalties stay hand-entered (shots cannot derive them — no
+ * lateral position is recorded).
+ *
+ * The replace is delete-then-insert: if the insert fails, the
+ * old rows are put back, so the round is never left hole-less.
+ * Totals come from recomputeRoundTotals — the same logic logRound
+ * uses — never a second totals implementation.
+ */
+export async function updateRoundHoles(
+  _prev: Stage6Result,
+  fd: FormData,
+): Promise<Stage6Result> {
+  const session = await getSessionProfile();
+  if (!session) return { ok: false, error: "Sign in first." };
+  const roundId = intOrNull(fd, "round_id");
+  if (roundId == null || roundId <= 0) {
+    return { ok: false, error: "That round was not found." };
+  }
+  const admin = createAdminClient();
+  const { data: row } = await admin
+    .from("rounds")
+    .select("id, pupil_id, holes")
+    .eq("id", roundId)
+    .single();
+  if (!row) return { ok: false, error: "That round was not found." };
+  const pupil = await getScopedPupil(row.pupil_id, session);
+  if (!pupil) return { ok: false, error: "That round is not yours to edit." };
+  if (!canLogRound(pupil)) {
+    return { ok: false, error: "On-course rounds are a Paid feature — on the Free plan your Combine score still updates, but rounds are not tracked. Upgrade to Paid (£12/month) to log rounds." };
+  }
+  // Only hole-by-hole rounds have holes to edit ([] also when the
+  // round_holes table does not exist yet).
+  const existingHoles = await fetchRoundHoles(admin, [roundId]);
+  if (existingHoles.length === 0) {
+    return { ok: false, error: "That round was saved as quick totals — it has no holes to edit. Delete it and re-enter it hole by hole." };
+  }
+  const holes = row.holes === 9 ? 9 : 18;
+  const roundDate = str(fd, "round_date");
+  if (!isDate(roundDate)) {
+    return { ok: false, error: "Add the round date first." };
+  }
+  if (roundDate > todayIso()) {
+    return { ok: false, error: "That date is in the future — pick today or earlier." };
+  }
+  const holeStart = intOrNull(fd, "hole_start") ?? 1;
+  const validated = validateHoleRows(str(fd, "holes_json"), holes, holeStart);
+  if ("error" in validated) return { ok: false, error: validated.error };
+  const rows = validated.rows;
+  const shots = await fetchRoundShots(admin, [roundId]);
+  for (const r of rows) {
+    const derived = deriveHoleFromShots(
+      shots.filter((s) => s.hole_number === r.hole_number),
+    );
+    if (derived) {
+      r.par = derived.par;
+      r.score = derived.score;
+      r.putts = derived.putts;
+      r.gir = derived.gir;
+    }
+  }
+  const { error: deleteError } = await admin
+    .from("round_holes")
+    .delete()
+    .eq("round_id", roundId);
+  if (deleteError) return { ok: false, error: deleteError.message };
+  const { error: insertError } = await admin
+    .from("round_holes")
+    .insert(rows.map((h) => ({ ...h, round_id: roundId })));
+  if (insertError) {
+    // Put the old rows back — never leave the round hole-less.
+    await admin.from("round_holes").insert(
+      existingHoles.map((h) => ({
+        round_id: h.round_id,
+        hole_number: h.hole_number,
+        par: h.par,
+        score: h.score,
+        putts: h.putts,
+        gir: h.gir,
+        fairway: h.fairway,
+        penalties: h.penalties,
+      })),
+    );
+    return {
+      ok: false,
+      error:
+        insertError.message.includes("does not exist") ||
+        insertError.message.includes("relation")
+          ? "Hole-by-hole rounds need the database update first — run supabase/schema-round-holes.sql in Supabase, then save again."
+          : insertError.message,
+    };
+  }
+  // Date, course and note can change with the holes; the totals
+  // are recomputed from the hole rows.
+  const { error: roundError } = await admin
+    .from("rounds")
+    .update({
+      round_date: roundDate,
+      course: str(fd, "course"),
+      note: str(fd, "note"),
+    })
+    .eq("id", roundId);
+  if (roundError) return { ok: false, error: roundError.message };
+  await recomputeRoundTotals(admin, roundId);
+  revalidatePath("/pupil/practice");
+  revalidatePath("/coach/practice");
+  return { ok: true, savedLabel: roundDate };
 }

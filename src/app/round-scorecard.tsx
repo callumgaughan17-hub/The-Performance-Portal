@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { HoleShots } from "@/app/hole-shots";
+import RoundForm from "@/app/round-form";
 import { handicapLabel, useSgBenchmark } from "@/app/sg-benchmark-toggle";
 import {
+  deriveHoleFromShots,
   formatSg,
   shotsByHole,
   summariseRoundHoles,
@@ -43,15 +45,18 @@ export default function RoundScorecard({
   holes,
   shots,
   pupilId,
+  pupilLabel,
   handicap,
   viewerId,
   drills,
   drillsHref,
+  canEdit,
 }: {
   round: RoundRow;
   holes: RoundHoleRow[];
   shots: RoundShotRow[];
   pupilId: string;
+  pupilLabel?: string;
   handicap?: number | null;
   /** The signed-in viewer — scopes the stored SG benchmark to
    *  their account (see sg-benchmark-toggle). */
@@ -60,9 +65,13 @@ export default function RoundScorecard({
   drills?: DrillRow[];
   /** The drills page for this viewer (coach or pupil). */
   drillsHref?: string;
+  /** Same permission as deleting the round: the pupil
+   *  themselves, or their coach. */
+  canEdit?: boolean;
 }) {
   const { benchmark } = useSgBenchmark(handicap ?? null, viewerId ?? null);
   const [expandedHole, setExpandedHole] = useState<number | null>(null);
+  const [editing, setEditing] = useState(false);
   const summary = summariseRoundHoles(holes);
   const byHole = useMemo(() => shotsByHole(shots), [shots]);
   const sg = useMemo(
@@ -99,9 +108,19 @@ export default function RoundScorecard({
   const weakest = sg ? weakestCategoryWithShots(sg.byCategory, shots) : null;
   const weakestDrills =
     weakest && drills ? suggestedDrillsForCategory(weakest, drills) : [];
+  // Holes whose score/putts/par/GIR come from finished shots —
+  // the edit form disables those fields for them.
+  const derivedHoles = useMemo(
+    () =>
+      holes
+        .filter((h) => deriveHoleFromShots(byHole.get(h.hole_number) ?? []) != null)
+        .map((h) => h.hole_number),
+    [holes, byHole],
+  );
 
   return (
-    <details className="mt-2">
+    <>
+      <details className="mt-2">
       <summary className="cursor-pointer text-sm font-semibold text-masters-700 underline">
         Hole by hole
       </summary>
@@ -284,6 +303,38 @@ export default function RoundScorecard({
           </>
         )}
       </p>
-    </details>
+      </details>
+      {canEdit && holes.length > 0 ? (
+        <p className="mt-1">
+          <button
+            type="button"
+            onClick={() => setEditing(!editing)}
+            aria-expanded={editing}
+            className="text-sm font-semibold text-masters-700 underline"
+          >
+            {editing ? "Close editor ▾" : "Edit holes"}
+          </button>
+        </p>
+      ) : null}
+      {editing ? (
+        <div className="mt-3">
+          <RoundForm
+            pupilId={pupilId}
+            pupilLabel={pupilLabel ?? "this pupil"}
+            handicap={handicap ?? null}
+            viewerId={viewerId ?? null}
+            edit={{
+              roundId: round.id,
+              roundDate: round.round_date,
+              course: round.course,
+              note: round.note,
+              holes,
+              derivedHoles,
+            }}
+            onDone={() => setEditing(false)}
+          />
+        </div>
+      ) : null}
+    </>
   );
 }
