@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil, VIDEO_LIMITS } from "@/lib/stage2";
-import { createNotification } from "@/lib/notify";
+import { createNotification, weekDrillProgress } from "@/lib/notify";
 import { maybeIssueCoffeeReward, maybeIssueGoalReward } from "@/lib/rewards";
 import { checkinsUsedSinceLesson, drillUsableForTier } from "@/lib/tiers";
 import { YARDAGES } from "@/lib/combine";
@@ -515,13 +515,20 @@ export async function toggleAssignment(fd: FormData) {
       const pupilName = pupil.full_name ?? pupil.email;
       const drillTitle =
         (drill as { title?: string } | null)?.title ?? "a drill";
+      const progress = await weekDrillProgress(
+        admin,
+        pupil.id,
+        (row as { drill_id: number }).drill_id,
+      );
       await createNotification({
         coachId: pupil.coach_id,
         pupilId: pupil.id,
         recipientRole: "coach",
         kind: "drill_completed",
         title: `${pupilName} completed ${drillTitle}`,
-        body: `${pupilName} ticked off "${drillTitle}" for this week.`,
+        body: progress
+          ? `That's ${progress.done} of ${progress.total} drills done this week.`
+          : "Marked done.",
       });
     } catch (e) {
       console.error(

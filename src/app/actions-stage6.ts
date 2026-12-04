@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
 import { maybeIssueCoffeeReward } from "@/lib/rewards";
-import { createNotification } from "@/lib/notify";
+import { createNotification, weekDrillProgress } from "@/lib/notify";
 import { canLogRound, drillUsableForTier } from "@/lib/tiers";
 import {
   PRACTICE_FEELS,
@@ -249,13 +249,16 @@ export async function logPractice(
       try {
         const pupilName = pupil.full_name ?? pupil.email;
         const title = drillTitle ?? "a drill";
+        const progress = await weekDrillProgress(admin, pupil.id, drillId);
         await createNotification({
           coachId: pupil.coach_id,
           pupilId: pupil.id,
           recipientRole: "coach",
           kind: "drill_completed",
           title: `${pupilName} completed ${title}`,
-          body: `${pupilName} ticked off "${title}" for this week.`,
+          body: progress
+            ? `That's ${progress.done} of ${progress.total} drills done this week.`
+            : "Marked done.",
         });
       } catch (e) {
         console.error(

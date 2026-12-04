@@ -302,6 +302,60 @@ export async function resolveLowCreditNotices(
     console.error("resolveLowCreditNotices failed:", e instanceof Error ? e.message : e);
   }
 }
+/**
+ * This week's drill progress for the "drill_completed" email body.
+ * The title already says WHICH drill the pupil completed, so the
+ * body says how far through the week they are instead of repeating
+ * it ("That's 2 of 3 drills done this week."). Returns null when
+ * the ticked drill is not one of this week's set (e.g. an
+ * earlier-week drill ticked off late) or the read fails — the
+ * caller then falls back to a plain "Marked done."
+ *
+ * "This week" is Mon–Sun by created_at, the same rule as
+ * maybeIssueCoffeeReward in src/lib/rewards.ts. The Monday
+ * calculation is duplicated here because rewards.ts imports
+ * createNotification from this file — importing its weekMondayIso
+ * back would be circular. Keep the two in sync.
+ */
+function mondayIso(date = new Date()): string {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const day = d.getDay(); // 0 = Sunday
+  d.setDate(d.getDate() - ((day + 6) % 7));
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${dd}`;
+}
+
+export async function weekDrillProgress(
+  admin: SupabaseClient,
+  pupilId: string,
+  drillId: number,
+): Promise<{ done: number; total: number } | null> {
+  try {
+    const { data, error } = await admin
+      .from("drill_assignments")
+      .select("drill_id, completed, created_at")
+      .eq("pupil_id", pupilId);
+    if (error || !data) return null;
+    const monday = mondayIso();
+    const rows = (
+      data as {
+        drill_id: number;
+        completed: boolean;
+        created_at: string | null;
+      }[]
+    ).filter((r) => (r.created_at ?? "").slice(0, 10) >= monday);
+    if (!rows.some((r) => r.drill_id === drillId)) return null;
+    return {
+      done: rows.filter((r) => r.completed).length,
+      total: rows.length,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function maybeNotifyLowCredits(input: {
   coachId: string;
   pupilId: string;
