@@ -6,6 +6,7 @@ import { getSessionProfile } from "@/lib/stage2";
 import { PRICING } from "@/lib/pricing";
 import { isTrialActive, trialDaysLeft } from "@/lib/tiers";
 import { getPlanView } from "@/app/actions-stage9";
+import { fmtDayYear } from "@/lib/booking";
 import { CancelButton, UpgradeButton } from "@/app/pupil/plan/plan-actions";
 
 /**
@@ -88,7 +89,7 @@ export default async function PupilPlanPage({
               <p>
                 <strong>Free trial</strong> — your first 30 days of Paid,
                 free. It ends{" "}
-                <strong>{trial.current_period_end?.slice(0, 10)}</strong>
+                <strong>{trial.current_period_end ? fmtDayYear(trial.current_period_end) : ""}</strong>
                 {trialDays === 1
                   ? " (tomorrow)"
                   : trialDays > 0
@@ -115,14 +116,14 @@ export default async function PupilPlanPage({
                   <>
                     {" "}
                     Cancels on{" "}
-                    <strong>{cancelsOn.slice(0, 10)}</strong> — you keep
+                    <strong>{fmtDayYear(cancelsOn)}</strong> — you keep
                     Paid until then.
                   </>
                 ) : stripeSub.current_period_end ? (
                   <>
                     {" "}
                     Next payment{" "}
-                    <strong>{stripeSub.current_period_end.slice(0, 10)}</strong>.
+                    <strong>{fmtDayYear(stripeSub.current_period_end)}</strong>.
                   </>
                 ) : null}
               </p>
@@ -147,7 +148,9 @@ export default async function PupilPlanPage({
               <p>
                 Your free trial ended on{" "}
                 <strong>
-                  {plan.subscription?.current_period_end?.slice(0, 10)}
+                  {plan.subscription?.current_period_end
+                    ? fmtDayYear(plan.subscription.current_period_end)
+                    : ""}
                 </strong>{" "}
                 — you&apos;re on Free now. Upgrade anytime to get Paid
                 back.

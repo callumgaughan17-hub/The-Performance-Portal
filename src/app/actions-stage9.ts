@@ -12,6 +12,7 @@ import {
   appUrl,
 } from "@/lib/stripe";
 import { createNotification } from "@/lib/notify";
+import { fmtDayYear } from "@/lib/booking";
 import {
   checkinsUsedSinceLesson,
   checkinStatus,
@@ -248,7 +249,7 @@ export async function cancelTierSubscription(): Promise<Stage9Result> {
         kind: "tier_cancelled",
         title: "Paid plan cancelled — stays active until the period ends",
         body: cancelsOn
-          ? `Your Paid plan (${paidPriceLabel()}) is cancelled from ${cancelsOn.slice(0, 10)}. You keep all Paid features until then.`
+          ? `Your Paid plan (${paidPriceLabel()}) is cancelled from ${fmtDayYear(cancelsOn)}. You keep all Paid features until then.`
           : `Your Paid plan (${paidPriceLabel()}) is cancelled at the end of the current period. You keep all Paid features until then.`,
       });
     } catch (e) {
@@ -260,7 +261,7 @@ export async function cancelTierSubscription(): Promise<Stage9Result> {
       ok: true,
       cancelsOn,
       message: cancelsOn
-        ? `Cancelled — you stay on Paid until ${cancelsOn.slice(0, 10)}.`
+        ? `Cancelled — you stay on Paid until ${fmtDayYear(cancelsOn)}.`
         : "Cancelled — you stay on Paid until the end of the current period.",
     };
   } catch (e) {

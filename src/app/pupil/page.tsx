@@ -9,7 +9,7 @@ import { getUnreadCounts } from "@/lib/messages";
 import { PRICING } from "@/lib/pricing";
 import { isTrialActive, trialDaysLeft } from "@/lib/tiers";
 import { getPlanView } from "@/app/actions-stage9";
-import { fmtDay, isoDay, mondayOfIso } from "@/lib/booking";
+import { fmtDay, fmtDayYear, isoDay, mondayOfIso } from "@/lib/booking";
 import SectionHeading from "@/app/section-heading";
 
 export default async function PupilDashboard() {
@@ -134,7 +134,7 @@ export default async function PupilDashboard() {
       {trial ? (
         <section className="rounded-xl border border-gold-bright bg-gold-soft px-3 py-2 text-sm text-slate-700">
           <strong>Free trial of Paid</strong> — ends{" "}
-          {trial.current_period_end?.slice(0, 10)}
+          {trial.current_period_end ? fmtDayYear(trial.current_period_end) : ""}
           {trialDays <= 3
             ? ` (in ${trialDays} day${trialDays === 1 ? "" : "s"}) — upgrade to keep it`
             : ` (${trialDays} days left)`}
@@ -270,7 +270,7 @@ export default async function PupilDashboard() {
         </p>
         {cancelsOn ? (
           <p className="text-sm font-semibold text-amber-700">
-            Paid until {fmtDay(cancelsOn)} — cancelled, no further payments.
+            Paid until {fmtDayYear(cancelsOn)} — cancelled, no further payments.
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">

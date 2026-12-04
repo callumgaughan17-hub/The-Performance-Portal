@@ -16,6 +16,7 @@ import {
   creditsLeft,
   creditUsable,
   fmtDay,
+  fmtDayYear,
   fmtPence,
   fmtTime,
   isoDay,
@@ -186,7 +187,7 @@ export default async function PupilBookingsPage(props: {
 
       {cancelsOn ? (
         <p className="card border-amber-300 bg-amber-50 text-sm font-semibold text-amber-800">
-          Paid until {fmtDay(cancelsOn)} — cancelled, no further payments.
+          Paid until {fmtDayYear(cancelsOn)} — cancelled, no further payments.
           Your lesson credits still work until they run out or expire.
         </p>
       ) : null}

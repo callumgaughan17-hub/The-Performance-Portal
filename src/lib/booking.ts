@@ -108,9 +108,12 @@ export function weekDaysFrom(mondayIso: string): string[] {
   return days;
 }
 
-/** "2026-11-28" -> "Sat 28 Nov" (en-GB). */
+/** "2026-11-28" -> "Sat 28 Nov" (en-GB). A full ISO timestamp
+ *  ("2026-12-29T11:21:49+00:00") is read as its date part — the
+ *  subscription period end is stored that way, and it used to
+ *  render raw because the strict day parser rejected it. */
 export function fmtDay(iso: string): string {
-  const d = parseIsoDay(iso);
+  const d = parseIsoDay(typeof iso === "string" ? iso.slice(0, 10) : iso);
   if (!d) return iso;
   return d.toLocaleDateString("en-GB", {
     weekday: "short",
@@ -119,14 +122,28 @@ export function fmtDay(iso: string): string {
   });
 }
 
-/** "2026-11-28" -> "Saturday 28 November 2026". */
+/** "2026-11-28" -> "Saturday 28 November 2026". Also accepts a
+ *  full ISO timestamp (see fmtDay). */
 export function fmtDayLong(iso: string): string {
-  const d = parseIsoDay(iso);
+  const d = parseIsoDay(typeof iso === "string" ? iso.slice(0, 10) : iso);
   if (!d) return iso;
   return d.toLocaleDateString("en-GB", {
     weekday: "long",
     day: "numeric",
     month: "long",
+    year: "numeric",
+  });
+}
+
+/** "2026-12-29T11:21:49+00:00" -> "29 Dec 2026" (en-GB). For
+ *  plan and trial end dates, where the year matters — a bare
+ *  "2026-12-29" or a raw timestamp reads as machine output. */
+export function fmtDayYear(iso: string): string {
+  const d = parseIsoDay(typeof iso === "string" ? iso.slice(0, 10) : iso);
+  if (!d) return iso;
+  return d.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
     year: "numeric",
   });
 }

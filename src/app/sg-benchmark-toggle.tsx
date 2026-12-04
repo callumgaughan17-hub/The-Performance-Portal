@@ -11,25 +11,29 @@ import type { Benchmark } from "@/lib/strokes-gained";
  *
  * Persistence is localStorage, keyed by the signed-in account
  * (tpp-sg-benchmark:<user id>) — a coach and a pupil sharing one
- * device must not inherit each other's benchmark. The old
- * unkeyed value is adopted once for the first account that reads
- * it, so existing users keep their choice. The stored value is
- * read on mount (after hydration) so server rendering never
- * mismatches.
+ * device must not inherit each other's benchmark. The old bare
+ * `tpp-sg-benchmark` key is NEVER read: a user with no key of
+ * their own simply gets Scratch, the default. (The bare key may
+ * still sit in some browsers from before the per-account change;
+ * it is ignored, not migrated.) The stored value is read on
+ * mount (after hydration) so server rendering never mismatches.
  */
 
-const LEGACY_STORAGE_KEY = "tpp-sg-benchmark";
+const STORAGE_PREFIX = "tpp-sg-benchmark";
 
-function storageKey(userId: string | null | undefined): string {
-  return userId ? `${LEGACY_STORAGE_KEY}:${userId}` : LEGACY_STORAGE_KEY;
+/** This account's storage key — null when the viewer is unknown,
+ *  in which case nothing is read or written and Scratch is used. */
+function storageKey(userId: string | null | undefined): string | null {
+  return userId ? `${STORAGE_PREFIX}:${userId}` : null;
 }
 
 /** The benchmark the user picked (default Scratch), from storage. */
 export function useSgBenchmark(
   handicap: number | null,
   /** The signed-in viewer's id — scopes the stored choice to
-   *  their account. Omit only where the viewer is unknown (the
-   *  legacy shared key is then used). */
+   *  their account. When unknown, nothing is read or written and
+   *  the default Scratch is used (the old bare shared key is
+   *  never touched). */
   userId?: string | null,
 ): {
   /** The benchmark actually in force — "handicap" falls back to
@@ -42,12 +46,13 @@ export function useSgBenchmark(
 } {
   const [stored, setStored] = useState<Benchmark>("scratch");
   useEffect(() => {
+    const key = storageKey(userId);
+    // Per-account key only — the old bare key is never read, so
+    // a pupil sharing a device with their coach cannot adopt the
+    // coach's benchmark. No key of their own means Scratch.
+    if (!key) return;
     try {
-      // This account's key first; fall back to the old shared key
-      // (adopted once, so an existing choice is not lost).
-      const raw =
-        window.localStorage.getItem(storageKey(userId)) ??
-        (userId ? window.localStorage.getItem(LEGACY_STORAGE_KEY) : null);
+      const raw = window.localStorage.getItem(key);
       if (raw === "scratch" || raw === "tour" || raw === "handicap") setStored(raw);
     } catch {
       // Storage unavailable (private mode, etc.) — stay on Scratch.
@@ -59,8 +64,10 @@ export function useSgBenchmark(
   const benchmark: Benchmark = handicapMissing ? "scratch" : stored;
   const setBenchmark = (b: Benchmark) => {
     setStored(b);
+    const key = storageKey(userId);
+    if (!key) return;
     try {
-      window.localStorage.setItem(storageKey(userId), b);
+      window.localStorage.setItem(key, b);
     } catch {
       // See above.
     }

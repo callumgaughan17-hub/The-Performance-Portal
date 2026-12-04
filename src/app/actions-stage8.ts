@@ -9,6 +9,8 @@ import {
   boardForMonth,
   currentMonthKey,
   eligibleWinner,
+  fmtImprovement,
+  fmtScoreNum,
   isMonthKey,
   monthLabelOf,
   type CombineTest,
@@ -144,7 +146,7 @@ export async function confirmLeaderboardWinner(fd: FormData): Promise<Stage8Resu
   const issued = await issueReward(admin, {
     pupil: winnerProfile,
     kind: "leaderboard",
-    description: `Biggest ${source.label} improvement in your coach's group in ${monthLabelOf(month)}: ${winner.base.total_score} → ${winner.latest.total_score} (${winner.improvement > 0 ? "+" : ""}${winner.improvement}).`,
+    description: `Biggest ${source.label} improvement in your coach's group in ${monthLabelOf(month)}: ${fmtScoreNum(winner.base.total_score)} → ${fmtScoreNum(winner.latest.total_score)} (${fmtImprovement(winner.improvement)}).`,
     triggerKey,
   });
   let rewardId: number | null = issued.rewardId ?? null;

@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { getPlanView } from "@/app/actions-stage9";
 import { profileDetails } from "@/lib/profile";
-import { fmtDay } from "@/lib/booking";
+import { fmtDay, fmtDayYear } from "@/lib/booking";
 import { fmtHcp } from "@/lib/combine";
 import { PupilProfileForm } from "@/app/pupil-profile-form";
 import PushSubscribeToggle from "@/app/push-subscribe-toggle";
@@ -146,7 +146,7 @@ export default async function PupilProfilePage() {
         </p>
         {cancelsOn ? (
           <p className="text-sm font-semibold text-amber-700">
-            Paid until {fmtDay(cancelsOn)} — cancelled, no further payments.{" "}
+            Paid until {fmtDayYear(cancelsOn)} — cancelled, no further payments.{" "}
             <Link href="/pupil/plan" className="font-semibold text-masters-700 underline">
               See your plan →
             </Link>

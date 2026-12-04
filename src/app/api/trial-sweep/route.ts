@@ -32,6 +32,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { createNotification } from "@/lib/notify";
+import { fmtDayYear } from "@/lib/booking";
 import { PRICING } from "@/lib/pricing";
 import {
   expireTrial,
@@ -104,7 +105,7 @@ export async function GET(req: Request) {
           recipientRole: "pupil",
           kind: "trial_ended",
           title: "Your free trial ended",
-          body: `Your 30-day free trial of Paid ended on ${row.current_period_end.slice(0, 10)} — you're on the Free plan now. Upgrade to Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month) from your plan page to get it back.`,
+          body: `Your 30-day free trial of Paid ended on ${fmtDayYear(row.current_period_end)} — you're on the Free plan now. Upgrade to Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month) from your plan page to get it back.`,
         });
         expired++;
         continue;
@@ -128,7 +129,7 @@ export async function GET(req: Request) {
           recipientRole: "pupil",
           kind: "trial_ending",
           title: `Your free trial ends in ${days} day${days === 1 ? "" : "s"}`,
-          body: `Your 30-day free trial of Paid ends on ${row.current_period_end.slice(0, 10)}. Upgrade to Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month) from your plan page to keep it — otherwise you drop back to Free.`,
+          body: `Your 30-day free trial of Paid ends on ${fmtDayYear(row.current_period_end)}. Upgrade to Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month) from your plan page to keep it — otherwise you drop back to Free.`,
         });
         nudged++;
       } else {
