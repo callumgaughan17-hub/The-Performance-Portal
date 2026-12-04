@@ -11,6 +11,7 @@ import PracticeSessionsPanel from "@/app/practice-sessions-panel";
 import RoundForm from "@/app/round-form";
 import RoundsPanel from "@/app/rounds-panel";
 import type { RoundRow } from "@/lib/practice";
+import type { DrillRow } from "@/lib/round-drills";
 import {
   fetchPracticeSessions,
   fetchPracticeShots,
@@ -46,7 +47,7 @@ export default async function CoachPracticePage({
 
   const { data: drills } = await supabase
     .from("drills")
-    .select("id, title, is_basic")
+    .select("id, title, category, focus_area, is_basic")
     .order("id", { ascending: true });
   const { data: assignments } = pupil
     ? await supabase
@@ -191,6 +192,8 @@ export default async function CoachPracticePage({
                 pupilId={pupil.id}
                 handicap={handicap}
                 viewerId={session.userId}
+                drills={(drills ?? []) as DrillRow[]}
+                drillsHref="/coach/drills"
               />
 
               <RoundForm

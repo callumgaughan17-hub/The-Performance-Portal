@@ -7,6 +7,7 @@ import type { CombineRow } from "@/lib/combine";
 import type { PracticeLogRow, RoundRow } from "@/lib/practice";
 import { fetchRoundShots } from "@/lib/practice";
 import { fetchPuttingTests } from "@/lib/putting-test";
+import type { DrillRow } from "@/lib/round-drills";
 import PerformanceView from "@/app/performance-view";
 import { buildPerformanceData } from "@/app/performance-data";
 
@@ -50,6 +51,12 @@ export default async function PupilPerformancePage() {
     goal_handicap: number | null;
   } | null;
 
+  // Drill library for the suggested-drills lines (display-only).
+  const { data: drills } = await supabase
+    .from("drills")
+    .select("id, title, category, focus_area, is_basic")
+    .order("id", { ascending: true });
+
   const data = buildPerformanceData({
     pupilName: session.profile.full_name ?? session.profile.email,
     dashboardHref: "/pupil",
@@ -71,6 +78,9 @@ export default async function PupilPerformancePage() {
     // yet (schema-putting-tests.sql not run) — the putting fallback
     // then stays the 32-putt comparison.
     puttingTests: await fetchPuttingTests(supabase, session.userId),
+    // Drill library for the suggested-drills lines (display-only).
+    drills: (drills ?? []) as DrillRow[],
+    drillsHref: "/pupil/drills",
   });
 
   return <PerformanceView data={data} />;

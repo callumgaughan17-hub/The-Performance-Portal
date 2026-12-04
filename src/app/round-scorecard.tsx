@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { HoleShots } from "@/app/hole-shots";
 import { handicapLabel, useSgBenchmark } from "@/app/sg-benchmark-toggle";
@@ -12,6 +13,12 @@ import {
   type RoundShotRow,
 } from "@/lib/practice";
 import { roundSG } from "@/lib/strokes-gained";
+import {
+  SG_CATEGORY_LABELS,
+  suggestedDrillsForCategory,
+  weakestCategoryWithShots,
+  type DrillRow,
+} from "@/lib/round-drills";
 
 /**
  * The expandable "Hole by hole" scorecard for a saved round —
@@ -38,6 +45,8 @@ export default function RoundScorecard({
   pupilId,
   handicap,
   viewerId,
+  drills,
+  drillsHref,
 }: {
   round: RoundRow;
   holes: RoundHoleRow[];
@@ -47,6 +56,10 @@ export default function RoundScorecard({
   /** The signed-in viewer — scopes the stored SG benchmark to
    *  their account (see sg-benchmark-toggle). */
   viewerId?: string | null;
+  /** The drill library — for the weakest-category suggestion. */
+  drills?: DrillRow[];
+  /** The drills page for this viewer (coach or pupil). */
+  drillsHref?: string;
 }) {
   const { benchmark } = useSgBenchmark(handicap ?? null, viewerId ?? null);
   const [expandedHole, setExpandedHole] = useState<number | null>(null);
@@ -80,6 +93,12 @@ export default function RoundScorecard({
       : benchmark === "tour"
         ? "PGA Tour"
         : handicapLabel(handicap ?? null);
+  // Weakest SG category in this round, among categories that had
+  // shots — with drills to work on. Display-only: the links open
+  // the drills page, they assign nothing.
+  const weakest = sg ? weakestCategoryWithShots(sg.byCategory, shots) : null;
+  const weakestDrills =
+    weakest && drills ? suggestedDrillsForCategory(weakest, drills) : [];
 
   return (
     <details className="mt-2">
@@ -235,6 +254,23 @@ export default function RoundScorecard({
           .filter(Boolean)
           .join(" · ")}
       </p>
+      {weakest && weakestDrills.length > 0 && drillsHref ? (
+        <p className="mt-1 text-sm text-slate-600">
+          Weakest in this round:{" "}
+          <span className="font-semibold text-slate-900">
+            {SG_CATEGORY_LABELS[weakest]} ({formatSg(sg!.byCategory[weakest])})
+          </span>{" "}
+          — try{" "}
+          {weakestDrills.map((d, i) => (
+            <span key={d.id}>
+              {i > 0 ? " · " : ""}
+              <Link href={drillsHref} className="font-semibold text-masters-700 underline">
+                {d.title}
+              </Link>
+            </span>
+          ))}
+        </p>
+      ) : null}
       <p className="mt-1 text-xs text-slate-500">
         {shots.length > 0 ? (
           <>

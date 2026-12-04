@@ -2,6 +2,7 @@ import Link from "next/link";
 import { deleteRound } from "@/app/actions-stage6";
 import RoundScorecard from "@/app/round-scorecard";
 import { SubmitButton } from "@/app/submit-button";
+import type { DrillRow } from "@/lib/round-drills";
 import {
   formatSg,
   puttsVsBenchmark,
@@ -35,6 +36,8 @@ export default function RoundsPanel({
   pupilId,
   handicap,
   viewerId,
+  drills,
+  drillsHref,
 }: {
   rounds: RoundRow[];
   canDelete: boolean;
@@ -53,6 +56,11 @@ export default function RoundsPanel({
   /** The signed-in viewer — scopes the stored SG benchmark to
    *  their account (see sg-benchmark-toggle). */
   viewerId?: string | null;
+  /** The drill library — for the weakest-category suggestion on
+   *  each scorecard. */
+  drills?: DrillRow[];
+  /** The drills page for this viewer (coach or pupil). */
+  drillsHref?: string;
 }) {
   const sorted = rounds
     .slice()
@@ -186,6 +194,8 @@ export default function RoundsPanel({
                     pupilId={pupilId}
                     handicap={handicap ?? null}
                     viewerId={viewerId ?? null}
+                    drills={drills}
+                    drillsHref={drillsHref}
                   />
                 ) : null}
                 {r.note ? <p className="mt-0.5 text-sm text-slate-700">{r.note}</p> : null}

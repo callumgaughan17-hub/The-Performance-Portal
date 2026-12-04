@@ -11,6 +11,10 @@ import {
   type Benchmark,
   type SgCategory,
 } from "@/lib/strokes-gained";
+import {
+  suggestedDrillsForCategory,
+  type DrillRow,
+} from "@/lib/round-drills";
 
 /** SG under each benchmark (Scratch / PGA Tour / My handicap). */
 export type SgByBenchmark = Record<Benchmark, number | null>;
@@ -85,6 +89,12 @@ export type PerformanceData = {
    *  outranks the 32-putt fallback below. */
   puttingTestSg: SgByBenchmark;
   puttingTestDate: string | null;
+  /** The drill library — for the suggested-drills lines under
+   *  each SG category. Suggestions are display-only, never
+   *  assignments. */
+  drills: DrillRow[];
+  /** The drills page for this viewer (coach or pupil). */
+  drillsHref: string;
   /** Rolling per-18 SG by category over the last 5 rounds with
    *  shots, or null when no round has shots yet. */
   roundSg: Record<
@@ -126,6 +136,27 @@ function SgBar({ value, scale }: { value: number | null; scale: number }) {
         {formatSg(value)}
       </span>
     </span>
+  );
+}
+
+/** "Suggested drills" line under an SG category row — up to 3
+ *  drill names linking to the drills page (there is no per-drill
+ *  route). Display-only: tapping a name opens the drills page,
+ *  it assigns nothing. */
+function DrillSuggestion({ drills, href }: { drills: DrillRow[]; href: string }) {
+  if (drills.length === 0) return null;
+  return (
+    <p className="text-xs text-slate-500">
+      Suggested drills:{" "}
+      {drills.map((d, i) => (
+        <span key={d.id}>
+          {i > 0 ? " · " : ""}
+          <Link href={href} className="font-semibold text-masters-700 underline">
+            {d.title}
+          </Link>
+        </span>
+      ))}
+    </p>
   );
 }
 
@@ -185,6 +216,12 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
       : puttingTest != null
         ? "putting test"
         : "32-putt comparison";
+  // Suggested drills per category, from the real library — shown
+  // under each SG row that has a value (see round-drills.ts).
+  const teeDrills = suggestedDrillsForCategory("tee", data.drills);
+  const approachDrills = suggestedDrillsForCategory("approach", data.drills);
+  const aroundDrills = suggestedDrillsForCategory("around", data.drills);
+  const puttingDrills = suggestedDrillsForCategory("putting", data.drills);
   // The heading must follow the numbers: "Where you lose shots"
   // is only honest when some category is actually losing. When
   // every category is gaining, the same list runs weakest first
@@ -302,63 +339,83 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
         ) : (
           <>
             <ul className="space-y-2.5">
-              <li className="flex items-center gap-3 text-sm">
-                <span className="w-36 shrink-0 font-medium text-slate-700">
-                  Off the tee{" "}
-                  <span className="font-normal text-slate-500">(rounds, per 18)</span>
-                </span>
+              <li className="space-y-1 text-sm">
+                <div className="flex items-center gap-3">
+                  <span className="w-36 shrink-0 font-medium text-slate-700">
+                    Off the tee{" "}
+                    <span className="font-normal text-slate-500">(rounds, per 18)</span>
+                  </span>
+                  {roundSg?.tee != null ? (
+                    <SgBar value={roundSg.tee} scale={25} />
+                  ) : (
+                    <span className="text-sm text-slate-400">Needs shot-by-shot rounds</span>
+                  )}
+                </div>
                 {roundSg?.tee != null ? (
-                  <SgBar value={roundSg.tee} scale={25} />
-                ) : (
-                  <span className="text-sm text-slate-400">Needs shot-by-shot rounds</span>
-                )}
+                  <DrillSuggestion drills={teeDrills} href={data.drillsHref} />
+                ) : null}
               </li>
-              <li className="flex items-center gap-3 text-sm">
-                <span className="w-36 shrink-0 font-medium text-slate-700">
-                  Approach{" "}
-                  <span className="font-normal text-slate-500">
-                    {approach.source === "rounds"
-                      ? "(rounds, per 18)"
-                      : "(Combine, per shot)"}
+              <li className="space-y-1 text-sm">
+                <div className="flex items-center gap-3">
+                  <span className="w-36 shrink-0 font-medium text-slate-700">
+                    Approach{" "}
+                    <span className="font-normal text-slate-500">
+                      {approach.source === "rounds"
+                        ? "(rounds, per 18)"
+                        : "(Combine, per shot)"}
+                    </span>
                   </span>
-                </span>
+                  {approach.value != null ? (
+                    <SgBar value={approach.value} scale={approach.source === "rounds" ? 25 : 50} />
+                  ) : (
+                    <span className="text-sm text-slate-400">No Combine test yet</span>
+                  )}
+                </div>
                 {approach.value != null ? (
-                  <SgBar value={approach.value} scale={approach.source === "rounds" ? 25 : 50} />
-                ) : (
-                  <span className="text-sm text-slate-400">No Combine test yet</span>
-                )}
+                  <DrillSuggestion drills={approachDrills} href={data.drillsHref} />
+                ) : null}
               </li>
-              <li className="flex items-center gap-3 text-sm">
-                <span className="w-36 shrink-0 font-medium text-slate-700">
-                  Around the green{" "}
-                  <span className="font-normal text-slate-500">(rounds, per 18)</span>
-                </span>
-                {roundSg?.around != null ? (
-                  <SgBar value={roundSg.around} scale={25} />
-                ) : (
-                  <span className="text-sm text-slate-400">Needs shot-by-shot rounds</span>
-                )}
-              </li>
-              <li className="flex items-center gap-3 text-sm">
-                <span className="w-36 shrink-0 font-medium text-slate-700">
-                  Putting{" "}
-                  <span className="font-normal text-slate-500">
-                    {puttingSource === "rounds"
-                      ? "(rounds, per 18)"
-                      : puttingSource === "putting test"
-                        ? "(putting test, per putt)"
-                        : "(rounds, per round)"}
+              <li className="space-y-1 text-sm">
+                <div className="flex items-center gap-3">
+                  <span className="w-36 shrink-0 font-medium text-slate-700">
+                    Around the green{" "}
+                    <span className="font-normal text-slate-500">(rounds, per 18)</span>
                   </span>
-                </span>
-                {putting != null ? (
-                  <SgBar value={putting} scale={25} />
-                ) : puttingTest != null ? (
-                  <SgBar value={puttingTest} scale={50} />
-                ) : puttingFallback != null ? (
-                  <SgBar value={puttingFallback} scale={22} />
-                ) : (
-                  <span className="text-sm text-slate-400">No rounds logged yet</span>
-                )}
+                  {roundSg?.around != null ? (
+                    <SgBar value={roundSg.around} scale={25} />
+                  ) : (
+                    <span className="text-sm text-slate-400">Needs shot-by-shot rounds</span>
+                  )}
+                </div>
+                {roundSg?.around != null ? (
+                  <DrillSuggestion drills={aroundDrills} href={data.drillsHref} />
+                ) : null}
+              </li>
+              <li className="space-y-1 text-sm">
+                <div className="flex items-center gap-3">
+                  <span className="w-36 shrink-0 font-medium text-slate-700">
+                    Putting{" "}
+                    <span className="font-normal text-slate-500">
+                      {puttingSource === "rounds"
+                        ? "(rounds, per 18)"
+                        : puttingSource === "putting test"
+                          ? "(putting test, per putt)"
+                          : "(rounds, per round)"}
+                    </span>
+                  </span>
+                  {putting != null ? (
+                    <SgBar value={putting} scale={25} />
+                  ) : puttingTest != null ? (
+                    <SgBar value={puttingTest} scale={50} />
+                  ) : puttingFallback != null ? (
+                    <SgBar value={puttingFallback} scale={22} />
+                  ) : (
+                    <span className="text-sm text-slate-400">No rounds logged yet</span>
+                  )}
+                </div>
+                {(putting ?? puttingTest ?? puttingFallback) != null ? (
+                  <DrillSuggestion drills={puttingDrills} href={data.drillsHref} />
+                ) : null}
               </li>
             </ul>
             <p className="text-sm text-slate-600">

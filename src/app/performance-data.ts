@@ -25,6 +25,7 @@ import {
   type RoundShotRow,
 } from "@/lib/practice";
 import type { PerformanceData, PerformanceTest } from "@/app/performance-view";
+import type { DrillRow } from "@/lib/round-drills";
 
 /**
  * Build the Performance page data for one pupil, from the rows the
@@ -54,6 +55,12 @@ export function buildPerformanceData(args: {
   rounds: RoundRow[];
   shots: RoundShotRow[];
   logs: PracticeLogRow[];
+  /** The drill library (id, title, category, focus_area,
+   *  is_basic) — for the suggested-drills lines under each SG
+   *  category. Suggestions are display-only, never assignments. */
+  drills: DrillRow[];
+  /** The drills page for this viewer (coach or pupil). */
+  drillsHref: string;
 }): PerformanceData {
   const historyScratch = combineHistorySG(args.tests, "scratch");
   const historyTour = combineHistorySG(args.tests, "tour");
@@ -179,6 +186,8 @@ export function buildPerformanceData(args: {
     puttingSgPer18: puttingByBenchmark,
     puttingTestSg,
     puttingTestDate: latestPutting?.test_date ?? null,
+    drills: args.drills,
+    drillsHref: args.drillsHref,
     roundSg: {
       scratch: rollingScratch,
       tour: rollingTour,
