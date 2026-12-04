@@ -1,4 +1,5 @@
 import { deletePracticeSession } from "@/app/actions-practice-import";
+import SetClubTargetForm from "@/app/set-club-target-form";
 import { SubmitButton } from "@/app/submit-button";
 import {
   formatSg,
@@ -82,6 +83,46 @@ function SessionCard({
           </span>
         )}
       </div>
+
+      {canDelete ? (
+        <div className="mt-2">
+          <p className="text-sm font-medium text-slate-700">Target per club</p>
+          <p className="text-xs text-slate-500">
+            Set a target after importing and the shots are scored
+            Combine-style against it. Leave it blank and save to clear
+            the target.
+          </p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            {(session.clubs.length > 0
+              ? session.clubs
+              : [...new Set(shots.map((s) => s.club))]
+            ).map((club) => {
+              const clubShots = shots.filter((s) => s.club === club);
+              if (clubShots.length === 0) return null;
+              const currentTarget =
+                clubShots.find((s) => s.target_yards != null)?.target_yards ?? null;
+              const clubSummary = summarisePracticeShots(
+                clubShots.map((s) => ({
+                  carryYds: s.carry_yds,
+                  ballSpeedMph: s.ball_speed_mph,
+                  offlineYds: s.offline_yds,
+                  sg: s.sg,
+                })),
+              );
+              return (
+                <SetClubTargetForm
+                  key={club}
+                  sessionId={session.id}
+                  club={club}
+                  shotCount={clubShots.length}
+                  avgCarryYds={clubSummary.avgCarryYds}
+                  currentTarget={currentTarget}
+                />
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       <details className="mt-2">
         <summary className="cursor-pointer text-sm font-semibold text-masters-700 underline">

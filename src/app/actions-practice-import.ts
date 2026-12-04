@@ -256,3 +256,75 @@ export async function deletePracticeSession(fd: FormData): Promise<{ ok: boolean
   revalidatePath("/coach/practice");
   return { ok: true };
 }
+
+export type SetSessionClubTarget = {
+  ok: boolean;
+  error?: string;
+};
+
+/** Set (or clear) the target for one club's shots in an already
+ * imported session, and re-score those shots Combine-style. The
+ * target can otherwise only be set on the import preview before
+ * saving — this is the post-import equivalent, using the same
+ * 20–400 yard rule and the same scratch-benchmark scoring, so the
+ * numbers match what the preview would have shown. A blank target
+ * clears the target and the SG for that club's shots. The pupil
+ * themselves, or their coach. No schema change: target_yards and
+ * sg already exist per shot. */
+export async function setSessionClubTarget(
+  _prev: SetSessionClubTarget,
+  fd: FormData,
+): Promise<SetSessionClubTarget> {
+  const session = await getSessionProfile();
+  if (!session) return { ok: false, error: "Sign in first." };
+  const sessionId = Number(String(fd.get("session_id") ?? "").trim());
+  if (!Number.isFinite(sessionId)) return { ok: false, error: "Pick a session first." };
+  const club = str(fd, "club");
+  if (!club) return { ok: false, error: "Pick a club first." };
+  const rawTarget = str(fd, "target_yards");
+  let target: number | null = null;
+  if (rawTarget !== "") {
+    const v = Number(rawTarget);
+    if (!Number.isFinite(v) || v < 20 || v > 400) {
+      return { ok: false, error: "Target should be between 20 and 400 yards." };
+    }
+    target = v;
+  }
+  const admin = createAdminClient();
+  const { data: sessionRow } = await admin
+    .from("practice_sessions")
+    .select("id, pupil_id")
+    .eq("id", sessionId)
+    .single();
+  if (!sessionRow) return { ok: false, error: "That session is not there any more." };
+  const pupil = await getScopedPupil((sessionRow as { pupil_id: string }).pupil_id, session);
+  if (!pupil) return { ok: false, error: "That session is not one of yours." };
+  const { data: shots } = await admin
+    .from("practice_shots")
+    .select("id, carry_yds, offline_yds")
+    .eq("session_id", sessionId)
+    .eq("club", club);
+  if (!shots || shots.length === 0) {
+    return { ok: false, error: `No ${club} shots in that session.` };
+  }
+  for (const s of shots as {
+    id: number;
+    carry_yds: number | null;
+    offline_yds: number | null;
+  }[]) {
+    // scorePracticeShot only reads carry/offline — the cast is
+    // just the rest of the ImportShot shape it does not use.
+    const sg = scorePracticeShot(
+      { carryYds: s.carry_yds, offlineYds: s.offline_yds } as ImportShot,
+      target,
+    );
+    const { error } = await admin
+      .from("practice_shots")
+      .update({ target_yards: target, sg })
+      .eq("id", s.id);
+    if (error) return { ok: false, error: error.message ?? "Could not save that target. Try again." };
+  }
+  revalidatePath("/pupil/practice");
+  revalidatePath("/coach/practice");
+  return { ok: true };
+}
