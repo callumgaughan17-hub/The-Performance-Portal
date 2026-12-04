@@ -21,7 +21,7 @@ import SettingsSection from "@/app/settings-section";
 
 /**
  * A Supabase query that never rejects — the safeQuery pattern from
- * /coach/bookings: a failed fetch degrades to empty data instead of
+ * /coach/diary (the merged Diary + Bookings page): a failed fetch degrades to empty data instead of
  * crashing the whole page. It also covers the period before
  * supabase/schema-settings.sql has been run, when the profile
  * columns do not exist yet.
@@ -327,7 +327,7 @@ export default async function CoachPupilProfilePage(props: {
                 );
               })}
             </ul>
-            <Link href="/coach/drills" className="inline-block text-sm font-semibold text-masters-700 underline">
+            <Link href={`/coach/practice?pupil=${pupil.id}#drill-library`} className="inline-block text-sm font-semibold text-masters-700 underline">
               Manage drills →
             </Link>
           </div>

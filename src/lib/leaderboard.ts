@@ -235,7 +235,7 @@ export function boardMonths(tests: CombineTest[], pupils: PupilLite[]): string[]
 }
 
 /* ------------------------------------------------------------------ */
-/* Error-tolerant reads for the Leaderboard pages (Stage 4            */
+/* Error-tolerant reads for the Most Improved board (Stage 4         */
 /* messages.ts / Stage 7 rewards.ts pattern): when                   */
 /* schema-stage8.sql has not been run yet the table does not exist,  */
 /* and the pages show an empty board + a setup note instead of       */

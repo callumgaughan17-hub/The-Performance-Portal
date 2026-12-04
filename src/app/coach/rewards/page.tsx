@@ -5,9 +5,29 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { confirmReferral } from "@/app/actions-stage7";
+import { confirmLeaderboardWinner } from "@/app/actions-stage8";
 import { SubmitButton } from "@/app/submit-button";
 import RewardCard from "@/app/reward-card";
+import LeaderboardBoard from "@/app/leaderboard-board";
 import SettingsSection from "@/app/settings-section";
+import {
+  boardForMonth,
+  boardMonths,
+  currentMonthKey,
+  eligibleWinner,
+  fmtImprovement,
+  getCoachAwardsSafe,
+  getCoachCombinesSafe,
+  monthLabelOf,
+  pupilsOffBoard,
+  type PupilLite,
+} from "@/lib/leaderboard";
+import {
+  TEST_SOURCES,
+  defaultTestSource,
+  isTestSource,
+  testSource,
+} from "@/lib/launch-monitor";
 import {
   fmtHcp,
   getCoachReferralsSafe,
@@ -22,8 +42,16 @@ import {
  * "Close to earning", "Referrals to confirm", "Active rewards"
  * and "Used & past rewards" sections. Error-tolerant: if
  * schema-stage7.sql has not been run yet the lists are empty and
- * a setup note shows instead of breaking. */
-export default async function CoachRewardsPage() {
+ * a setup note shows instead of breaking.
+ *
+ * The Most Improved leaderboard lives here too (merged 4 Dec
+ * 2026): the board is the first section, open by default — the
+ * old /coach/leaderboard route redirects here. */
+export default async function CoachRewardsPage({
+  searchParams,
+}: {
+  searchParams?: { month?: string; source?: string };
+}) {
   const session = await getSessionProfile();
   if (!session) redirect("/sign-in");
   if (session.profile.role !== "coach") redirect("/pupil/rewards");
@@ -35,7 +63,7 @@ export default async function CoachRewardsPage() {
     .eq("coach_id", session.userId)
     .eq("role", "pupil")
     .order("created_at", { ascending: true });
-  const list = pupils ?? [];
+  const list = (pupils ?? []) as PupilLite[];
   const pupilIds = list.map((p) => p.id);
   const pupilName = (id: string) =>
     list.find((p) => p.id === id)?.full_name ??
@@ -51,7 +79,7 @@ export default async function CoachRewardsPage() {
         .in("pupil_id", pupilIds)
     : { data: [] as { pupil_id: string; completed: boolean; created_at?: string | null }[] };
   // "This week" is the real current week (Mon–Sun, by created_at) —
-  // the same set the dashboard, drills page and pupil pages read.
+  // the same set the dashboard, practice page and pupil pages read.
   // The old query read week_label = "This week" (a literal that
   // never rotates), so a drill set last Sunday still counted as
   // this week's — and a coffee could be issued while a later
@@ -76,6 +104,99 @@ export default async function CoachRewardsPage() {
     .from("rewards")
     .select("id", { count: "exact", head: true });
   const rewardsNotSetUp = rewardsProbeError != null;
+
+  // Most Improved board (merged from /coach/leaderboard — same
+  // queries, same ranking by monthly improvement only, one board
+  // per test source). The month/source picks arrive as search
+  // params and are preserved by the old route's redirect.
+  const tests = await getCoachCombinesSafe(supabase, session.userId);
+  const awards = await getCoachAwardsSafe(supabase, session.userId);
+  const sources = TEST_SOURCES.filter((s) =>
+    tests.some((t) => t.source === s.id),
+  ).map((s) => s.id);
+  const defaultSource = defaultTestSource(session.profile.launch_monitor);
+  const requestedSource = searchParams?.source;
+  const selectedSource =
+    requestedSource && isTestSource(requestedSource) && sources.includes(requestedSource)
+      ? requestedSource
+      : sources.includes(defaultSource)
+        ? defaultSource
+        : (sources[0] ?? "trackman");
+  const source = testSource(selectedSource);
+  const sourceTests = tests.filter((t) => t.source === source.id);
+  const scoreNoun = source.scoreLabel.replace(/^Total /, "");
+  // Setup probe: a real error here means schema-stage8.sql has not
+  // been run yet (the leaderboard_awards table does not exist).
+  const { error: awardsProbeError } = await supabase
+    .from("leaderboard_awards")
+    .select("id", { count: "exact", head: true });
+  const leaderboardNotSetUp = awardsProbeError != null;
+
+  const months = boardMonths(sourceTests, list);
+  const selected =
+    searchParams?.month && months.includes(searchParams.month)
+      ? searchParams.month
+      : months[0] ?? currentMonthKey();
+  const isCurrent = selected === currentMonthKey();
+  const board = boardForMonth(sourceTests, list, selected, {
+    direction: source.direction,
+  });
+  const offBoard = pupilsOffBoard(sourceTests, list, selected, board, source.testNoun);
+  const award = awards.find((a) => a.month === selected) ?? null;
+  const awardReward = award?.reward_id != null
+    ? rewards.find((r) => r.id === award.reward_id) ?? null
+    : null;
+  const eligible = eligibleWinner(board);
+  const pastAwards = awards
+    .filter((a) => a.month !== selected)
+    .map((a) => {
+      const r = a.reward_id != null ? rewards.find((x) => x.id === a.reward_id) ?? null : null;
+      return {
+        award: a,
+        winnerName: pupilName(a.pupil_id),
+        isMe: false,
+        rewardStatus: r?.status ?? null,
+        rewardCode: r?.code ?? null,
+      };
+    });
+  // Collapsed-header summary for the board box: month + who is on
+  // top of it (winner once confirmed, leader otherwise).
+  const boardLeader = board[0] ?? null;
+  const boardSummary = award
+    ? `${monthLabelOf(selected)} winner: ${pupilName(award.pupil_id)}`
+    : boardLeader
+      ? `${monthLabelOf(selected)} · ${(boardLeader.pupil.full_name ?? boardLeader.pupil.email)} leading`
+      : monthLabelOf(selected);
+
+  const confirmForm =
+    !award && eligible ? (
+      <form
+        action={async (fd: FormData) => {
+          "use server";
+          await confirmLeaderboardWinner(fd);
+        }}
+      >
+        <input type="hidden" name="month" value={selected} />
+        <input type="hidden" name="source" value={source.id} />
+        <p className="text-sm leading-6 text-slate-800">
+          Confirm{" "}
+          <span className="font-semibold">
+            {eligible.pupil.full_name ?? eligible.pupil.email}
+          </span>{" "}
+          as {monthLabelOf(selected)}&rsquo;s Most Improved winner (
+          {fmtImprovement(eligible.improvement)})? This records the win and issues their
+          10% off next package voucher into Rewards as{" "}
+          <span className="font-semibold">pending</span> — you approve it there, and both
+          of you get an inbox notification. It can&rsquo;t be undone.
+          {isCurrent ? " The month isn't over yet — you can confirm now, or wait until it ends." : ""}
+        </p>
+        <div className="mt-3">
+          <SubmitButton className="btn-primary w-auto px-4 py-2" pendingLabel="Confirming…">
+            Yes — confirm winner &amp; issue voucher
+          </SubmitButton>
+        </div>
+      </form>
+    ) : undefined;
 
   const pending = rewards.filter((r) => r.status === "pending" && !isRewardExpired(r));
   const available = rewards.filter((r) => r.status === "available" && !isRewardExpired(r));
@@ -139,11 +260,55 @@ export default async function CoachRewardsPage() {
         </section>
       ) : null}
 
+      <SettingsSection
+        title="Most Improved leaderboard"
+        summary={boardSummary}
+        defaultOpen
+        id="board"
+        contentClassName="space-y-5 pt-3"
+      >
+        {leaderboardNotSetUp ? (
+          <section className="card">
+            <p className="text-sm text-slate-600">
+              The leaderboard is not set up yet — run supabase/schema-stage8.sql in Supabase
+              (SQL Editor, after schema-stage2.sql and schema-stage7.sql). Until then, no
+              winner can be confirmed.
+            </p>
+          </section>
+        ) : null}
+        <LeaderboardBoard
+          bare
+          basePath={`/coach/rewards?source=${source.id}`}
+          months={months}
+          selected={selected}
+          sourceTabs={sources.map((id) => ({
+            id,
+            label: testSource(id).shortLabel,
+            href: `/coach/rewards?source=${id}&month=${selected}`,
+          }))}
+          selectedSource={source.id}
+          scoreNoun={scoreNoun}
+          testNoun={source.testNoun}
+          board={board}
+          offBoard={offBoard}
+          award={award}
+          awardWinnerName={award ? pupilName(award.pupil_id) : null}
+          awardRewardStatus={awardReward?.status ?? null}
+          awardRewardCode={awardReward?.code ?? null}
+          eligibleLeader={eligible}
+          isCoach
+          meId={null}
+          pastAwards={pastAwards}
+          confirmForm={confirmForm}
+        />
+      </SettingsSection>
+
       {pending.length > 0 ? (
         <SettingsSection
           title="Waiting for your approval"
           summary={`${pending.length}`}
           defaultOpen
+          id="approvals"
           contentClassName="space-y-3 pt-3"
         >
           <div className="space-y-3">
@@ -157,7 +322,6 @@ export default async function CoachRewardsPage() {
       <SettingsSection
         title="Close to earning"
         summary={closeList.length > 0 ? `${closeList.length}` : undefined}
-        defaultOpen
         contentClassName="space-y-3 pt-3"
       >
         {closeList.length === 0 ? (

@@ -192,7 +192,7 @@ export async function saveLessonNote(
     console.error("lesson_note notification failed:", e instanceof Error ? e.message : e);
   }
 
-  revalidatePath("/coach/bookings");
+  revalidatePath("/coach/diary");
   revalidatePath("/pupil/bookings");
   return { ok: true };
 }

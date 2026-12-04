@@ -132,7 +132,7 @@ export async function saveLessonPrice(_prev: Stage3Result, fd: FormData): Promis
     updated_at: new Date().toISOString(),
   });
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/coach/bookings");
+  revalidatePath("/coach/diary");
   revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
@@ -217,7 +217,7 @@ export async function savePackage(_prev: Stage3Result, fd: FormData): Promise<St
     const { error } = await admin.from("lesson_packages").insert(row);
     if (error) return { ok: false, error: error.message };
   }
-  revalidatePath("/coach/bookings");
+  revalidatePath("/coach/diary");
   revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
@@ -277,7 +277,7 @@ export async function togglePackage(_prev: Stage3Result, fd: FormData): Promise<
       .eq("id", packageId);
     if (error) return { ok: false, error: error.message };
   }
-  revalidatePath("/coach/bookings");
+  revalidatePath("/coach/diary");
   revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
@@ -332,7 +332,7 @@ export async function deletePackage(_prev: Stage3Result, fd: FormData): Promise<
     .delete()
     .eq("id", packageId);
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/coach/bookings");
+  revalidatePath("/coach/diary");
   revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
@@ -365,7 +365,6 @@ export async function saveAvailability(_prev: Stage3Result, fd: FormData): Promi
     );
     if (error) return { ok: false, error: error.message };
   }
-  revalidatePath("/coach/bookings");
   revalidatePath("/coach/diary");
   revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
@@ -407,7 +406,6 @@ export async function blockSlot(_prev: Stage3Result, fd: FormData): Promise<Stag
     { onConflict: "coach_id,lesson_date,start_time" },
   );
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/coach/bookings");
   revalidatePath("/coach/diary");
   revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
@@ -428,7 +426,6 @@ export async function unblockSlot(_prev: Stage3Result, fd: FormData): Promise<St
     .eq("lesson_date", date)
     .eq("start_time", time);
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/coach/bookings");
   revalidatePath("/coach/diary");
   revalidatePath("/coach/settings");
   revalidatePath("/pupil/bookings");
@@ -635,7 +632,6 @@ export async function bookLesson(
     bookingId,
   });
   await maybeNotifyLowCredits({ coachId, pupilId: pupil.id, pupilName: who });
-  revalidatePath("/coach/bookings");
   revalidatePath("/coach/diary");
   revalidatePath("/pupil/bookings");
   return { ok: true };
@@ -713,7 +709,6 @@ export async function cancelBooking(_prev: Stage3Result, fd: FormData): Promise<
     body: `${who}'s lesson on ${when} was cancelled. Their package credit has been returned.`,
     bookingId,
   });
-  revalidatePath("/coach/bookings");
   revalidatePath("/coach/diary");
   revalidatePath("/pupil/bookings");
   return { ok: true };
@@ -741,7 +736,6 @@ export async function completeBooking(_prev: Stage3Result, fd: FormData): Promis
     .update({ status: "completed" })
     .eq("id", bookingId);
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/coach/bookings");
   revalidatePath("/coach/diary");
   revalidatePath("/pupil/bookings");
   return { ok: true };
@@ -871,7 +865,6 @@ export async function rescheduleBooking(_prev: Stage3Result, fd: FormData): Prom
     bookingId,
   });
   revalidatePath("/coach/diary");
-  revalidatePath("/coach/bookings");
   revalidatePath("/pupil/bookings");
   return { ok: true };
 }
@@ -1032,7 +1025,6 @@ export async function recordManualPayment(_prev: Stage3Result, fd: FormData): Pr
     body: `You recorded a manual (cash/bank) payment of ${fmtPence(amountPence)} for ${who} — ${pkg.name}. Receipt ${issued.receiptCode}.`,
     paymentId: issued.paymentId,
   });
-  revalidatePath("/coach/bookings");
   revalidatePath("/coach/diary");
   revalidatePath("/pupil/bookings");
   return { ok: true };
@@ -1164,7 +1156,7 @@ export async function refundPayment(_prev: Stage3Result, fd: FormData): Promise<
     body: `You refunded ${who}'s payment of ${fmtPence(pay.amount_pence)} for ${pay.package_name}. Receipt ${pay.receipt_code}. The credits from that package have been removed.`,
     paymentId: pay.id,
   });
-  revalidatePath("/coach/bookings");
+  revalidatePath("/coach/diary");
   revalidatePath("/pupil/bookings");
   return { ok: true };
 }

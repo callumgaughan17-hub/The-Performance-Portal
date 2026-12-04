@@ -17,7 +17,7 @@ export type BookableSlot = {
 };
 
 /**
- * Book a lesson — shared by /pupil/bookings and /coach/bookings
+ * Book a lesson — shared by /pupil/bookings and /coach/diary
  * (Stage 11). useFormState so a clash, a validation failure or no
  * credits shows inline instead of crashing the page with Next.js
  * "Application error", and a success shows a persistent SavedNote.

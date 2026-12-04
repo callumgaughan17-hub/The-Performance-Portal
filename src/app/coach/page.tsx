@@ -206,7 +206,7 @@ export default async function CoachDashboard() {
   );
   const atRiskByPupil = new Map(atRisk.map((a) => [a.pupilId, a]));
   // Drills this week, per pupil — counted from the same
-  // drill_assignments rows the drills page and pupil page read,
+  // drill_assignments rows the practice page and pupil page read,
   // filtered to assignments created in the real current week
   // (Mon–Sun). The dashboard used to show no drill counts at all,
   // so a stale or misread card could never be reconciled with the
@@ -350,23 +350,14 @@ export default async function CoachDashboard() {
         <Link href="/coach/swings" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Swings
         </Link>
-        <Link href="/coach/drills" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Drills
+        <Link href="/coach/practice" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+          Practice &amp; Drills
         </Link>
         <Link href="/coach/test-area" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Test Area
-        </Link>
-        <Link href="/coach/performance" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Performance
-        </Link>
-        <Link href="/coach/practice" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Practice
-        </Link>
-        <Link href="/coach/bookings" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Bookings
+          Test Area &amp; Performance
         </Link>
         <Link href="/coach/diary" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Diary
+          Lessons
         </Link>
         <Link href="/coach/messages" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Messages
@@ -386,9 +377,6 @@ export default async function CoachDashboard() {
         </Link>
         <Link href="/coach/rewards" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Rewards
-        </Link>
-        <Link href="/coach/leaderboard" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Leaderboard
         </Link>
         <Link href="/coach/settings" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Settings

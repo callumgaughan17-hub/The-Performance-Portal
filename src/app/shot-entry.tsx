@@ -28,8 +28,9 @@ import {
  *
  * Running SG is worked out here, in the browser, against the
  * benchmark picked in the toggle (persisted in localStorage and
- * shared with the Performance page and the Combine panel) — the
- * same engine as the Performance page. The handicap benchmark is
+ * shared with the Test Area & Performance page and the Combine
+ * panel) — the same engine as the Test Area & Performance page.
+ * The handicap benchmark is
  * modelled (see strokes-gained.ts).
  */
 
@@ -343,7 +344,7 @@ export default function ShotEntry({
       <p className="text-xs leading-5 text-slate-500">
         Strokes gained is worked out against the benchmark picked
         above (Mark Broadie&apos;s expected-strokes tables, same as
-        the Performance page) — Scratch, PGA Tour, or your handicap.
+        the Test Area & Performance page) — Scratch, PGA Tour, or your handicap.
         The handicap benchmark is modelled from Broadie&apos;s
         published strokes lost per round, not measured data. Roughly
         two minutes for a full round once you get the rhythm — club,

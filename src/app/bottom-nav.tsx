@@ -10,10 +10,10 @@ const TABS = {
   coach: [
     { href: "/coach", label: "Dashboard", icon: "⌂" },
     { href: "/coach/swings", label: "Swings", icon: "▶" },
-    { href: "/coach/bookings", label: "Bookings", icon: "▦" },
+    { href: "/coach/diary", label: "Lessons", icon: "▦" },
     { href: "/coach/messages", label: "Messages", icon: "✉" },
     { href: "/coach/inbox", label: "Inbox", icon: "▤" },
-    { href: "/coach/leaderboard", label: "Leaderboard", icon: "♛" },
+    { href: "/coach/rewards#board", label: "Rewards", icon: "♛" },
   ],
   pupil: [
     { href: "/pupil", label: "Dashboard", icon: "⌂" },
@@ -21,7 +21,7 @@ const TABS = {
     { href: "/pupil/bookings", label: "Bookings", icon: "▦" },
     { href: "/pupil/messages", label: "Messages", icon: "✉" },
     { href: "/pupil/inbox", label: "Inbox", icon: "▤" },
-    { href: "/pupil/leaderboard", label: "Leaderboard", icon: "♛" },
+    { href: "/pupil/rewards#board", label: "Rewards", icon: "♛" },
   ],
 } as const;
 
@@ -38,10 +38,13 @@ export default function BottomNav({ role }: { role: "coach" | "pupil" }) {
       <div className="mx-auto grid max-w-md grid-cols-6 sm:max-w-lg">
         {tabs.map((t) => {
           // The Dashboard tab is active only on the dashboard itself;
-          // the others stay active on their sub-pages too.
+          // the others stay active on their sub-pages too. A tab href
+          // may carry a #section hash (Rewards → #board); compare
+          // against the path part so the tab still lights up.
+          const hrefPath = t.href.split("#")[0];
           const active =
-            pathname === t.href ||
-            (t.href !== home && pathname.startsWith(`${t.href}/`));
+            pathname === hrefPath ||
+            (hrefPath !== home && pathname.startsWith(`${hrefPath}/`));
           return (
             <Link
               key={t.href}

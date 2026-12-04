@@ -163,13 +163,13 @@ export default function DiaryView(props: {
     <div className="space-y-5">
       <section className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold text-masters-800">Diary</h1>
+          <h1 className="font-display text-2xl font-bold text-masters-800">Lessons</h1>
           <p className="text-sm text-slate-500">
-            Your week at a glance — tap a lesson to view it, tap a free slot to book.
+            Your week at a glance — tap a lesson to view it, tap a free slot to book. Booking, availability, pricing and receipts are below.
           </p>
         </div>
-        <Link href="/coach/bookings" className="shrink-0 text-sm font-semibold text-masters-700 underline">
-          Bookings →
+        <Link href="/coach" className="shrink-0 text-sm font-semibold text-masters-700 underline">
+          ← Dashboard
         </Link>
       </section>
 

@@ -54,6 +54,7 @@ export default function LeaderboardBoard({
   meId,
   pastAwards,
   confirmForm,
+  bare = false,
 }: {
   basePath: string;
   months: string[];
@@ -78,6 +79,10 @@ export default function LeaderboardBoard({
   /** Coach confirm-winner form; only rendered when there is an
    * eligible winner and the month is not already confirmed. */
   confirmForm?: ReactNode;
+  /** Rendered inside the merged Rewards page: skip the page
+   * header (the Rewards page has its own) — the board section
+   * heading is the SettingsSection title instead. */
+  bare?: boolean;
 }) {
   const isCurrent = selected === currentMonthKey();
   const label = monthLabelOf(selected);
@@ -100,20 +105,22 @@ export default function LeaderboardBoard({
 
   return (
     <div className="space-y-5">
-      <section className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-masters-800">Most Improved leaderboard</h1>
-          <p className="text-sm text-slate-500">
-            Ranked purely by who improved their {scoreNoun} most in the month — never by
-            the highest score. The winner gets 10% off their next package, issued through
-            Rewards. Free pupils can top the board on improvement, but the voucher goes to
-            the most improved pupil on the Paid plan.
-          </p>
-        </div>
-        <Link href={isCoach ? "/coach" : "/pupil"} className="text-sm font-semibold text-masters-700 underline">
-          ← Dashboard
-        </Link>
-      </section>
+      {!bare ? (
+        <section className="flex items-center justify-between gap-3">
+          <div>
+            <h1 className="font-display text-2xl font-bold text-masters-800">Most Improved leaderboard</h1>
+            <p className="text-sm text-slate-500">
+              Ranked purely by who improved their {scoreNoun} most in the month — never by
+              the highest score. The winner gets 10% off their next package, issued through
+              Rewards. Free pupils can top the board on improvement, but the voucher goes to
+              the most improved pupil on the Paid plan.
+            </p>
+          </div>
+          <Link href={isCoach ? "/coach" : "/pupil"} className="text-sm font-semibold text-masters-700 underline">
+            ← Dashboard
+          </Link>
+        </section>
+      ) : null}
 
       {sourceTabs && sourceTabs.length > 1 ? (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Choose a tracking system for the leaderboard">
@@ -193,12 +200,12 @@ export default function LeaderboardBoard({
             </p>
           )}
           {award && awardRewardStatus === "pending" && isCoach ? (
-            <Link href="/coach/rewards" className="btn-primary mt-3 inline-block w-auto px-4 py-2">
+            <Link href="#approvals" className="btn-primary mt-3 inline-block w-auto px-4 py-2">
               Approve the voucher in Rewards →
             </Link>
           ) : null}
           {award && !isCoach && topIsMe && awardRewardStatus === "available" ? (
-            <Link href="/pupil/rewards" className="btn-primary mt-3 inline-block w-auto px-4 py-2">
+            <Link href="#ready-to-use" className="btn-primary mt-3 inline-block w-auto px-4 py-2">
               See your voucher in Rewards →
             </Link>
           ) : null}

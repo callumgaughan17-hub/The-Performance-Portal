@@ -121,7 +121,8 @@ export async function saveLaunchMonitor(
   revalidatePath("/coach/settings");
   revalidatePath("/coach");
   revalidatePath("/coach/test-area");
-  revalidatePath("/coach/leaderboard");
+  revalidatePath("/coach/rewards");
+  revalidatePath("/pupil/rewards");
   return { ok: true };
 }
 

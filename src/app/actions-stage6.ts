@@ -162,7 +162,7 @@ async function resolvePupil(fd: FormData) {
  * drill_id is optional — blank means "General practice". When the
  * pupil ticks "also tick this drill off", an uncompleted assignment
  * for that drill this week is marked done, same as the tick box on
- * the Drills page.
+ * the practice page ("This week's drills" section).
  */
 export async function logPractice(
   _prev: Stage6Result,
@@ -267,8 +267,6 @@ export async function logPractice(
   }
   revalidatePath("/pupil/practice");
   revalidatePath("/coach/practice");
-  revalidatePath("/pupil/drills");
-  revalidatePath("/coach/drills");
   revalidatePath(`/coach/pupil/${pupil.id}`);
   revalidatePath("/coach");
   return { ok: true, savedLabel: logDate };

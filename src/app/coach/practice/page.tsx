@@ -4,6 +4,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
+import { addDrill } from "@/app/actions-stage2";
+import { AssignDrillForm } from "@/app/assign-drill-form";
 import PracticeLogForm from "@/app/practice-log-form";
 import PracticeHistory, { type PracticeLogView } from "@/app/practice-history";
 import PracticeImportForm from "@/app/practice-import-form";
@@ -13,19 +15,26 @@ import RoundsPanel from "@/app/rounds-panel";
 import type { RoundRow } from "@/lib/practice";
 import type { DrillRow } from "@/lib/round-drills";
 import SettingsSection from "@/app/settings-section";
+import { SubmitButton } from "@/app/submit-button";
 import {
   fetchPracticeSessions,
   fetchPracticeShots,
   fetchRoundHoles,
   fetchRoundShots,
   holesByRound,
+  lastPracticedLabel,
+  practiceStreak,
+  sessionsThisWeek,
   shotCountsByRound,
   shotsByRound,
   shotsBySession,
 } from "@/lib/practice";
 import EmptyState from "@/app/empty-state";
 
-/** Coach practice — pick a pupil, see their logs and rounds, log for them. */
+/** Coach practice & drills — pick a pupil, see their logs and
+    rounds, log for them, and manage their drills (assign, the
+    library, add to the library). The old /coach/drills route
+    redirects here. */
 export default async function CoachPracticePage({
   searchParams,
 }: {
@@ -48,7 +57,7 @@ export default async function CoachPracticePage({
 
   const { data: drills } = await supabase
     .from("drills")
-    .select("id, title, category, focus_area, is_basic")
+    .select("*")
     .order("id", { ascending: true });
   const { data: assignments } = pupil
     ? await supabase
@@ -56,6 +65,24 @@ export default async function CoachPracticePage({
         .select("drill_id, completed")
         .eq("pupil_id", pupil.id)
     : { data: [] as { drill_id: number; completed: boolean }[] };
+  // Every pupil's assignments this week — drives the per-drill
+  // "Assigned to N pupils · N done" lines in the library below.
+  const { data: allAssignments } = list.length
+    ? await supabase
+        .from("drill_assignments")
+        .select("drill_id, pupil_id, completed, created_at")
+        .in(
+          "pupil_id",
+          list.map((p) => p.id),
+        )
+    : {
+        data: [] as {
+          drill_id: number;
+          pupil_id: string;
+          completed: boolean;
+          created_at: string | null;
+        }[],
+      };
   const { data: logs } = pupil
     ? await supabase
         .from("practice_logs")
@@ -113,15 +140,63 @@ export default async function CoachPracticePage({
     .filter((a) => !a.completed)
     .map((a) => a.drill_id);
 
+  // The real current week (Mon–Sun), computed from today's date.
+  // week_label in the database holds the literal string "This
+  // week" for every row ever written, so it can never tell weeks
+  // apart — the "this week" counts below are filtered on
+  // created_at instead, and the label shows the actual dates.
+  const now = new Date();
+  const monday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - ((now.getDay() + 6) % 7),
+  );
+  const sunday = new Date(
+    monday.getFullYear(),
+    monday.getMonth(),
+    monday.getDate() + 6,
+  );
+  const mondayIso = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
+  const fmtShort = (d: Date) =>
+    d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const weekRange =
+    monday.getMonth() === sunday.getMonth()
+      ? `${monday.getDate()} – ${fmtShort(sunday)} ${sunday.getFullYear()}`
+      : `${fmtShort(monday)} – ${fmtShort(sunday)} ${sunday.getFullYear()}`;
+  const weekAssignments = (allAssignments ?? []).filter(
+    (a) => (a.created_at ?? "").slice(0, 10) >= mondayIso,
+  );
+  const pupilName = (id: string) => {
+    const p = (list ?? []).find((pp) => pp.id === id);
+    return p ? (p.full_name ?? p.email) : "Pupil";
+  };
+
+  // Header summary for the collapsed history box — the same
+  // numbers the panel shows inside, so nothing hides when it
+  // is closed.
+  const logViews = (logs ?? []) as PracticeLogView[];
+  const latestRoundDate = ((rounds ?? []) as RoundRow[])[0]?.round_date ?? null;
+  const streak = practiceStreak(logViews);
+  const thisWeekCount = sessionsThisWeek(logViews);
+  const historySummary = [
+    streak > 0 ? `🔥 ${streak}-day streak` : null,
+    `${thisWeekCount} this week`,
+    lastPracticedLabel(logViews, latestRoundDate),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const basicCount = (drills ?? []).filter((d) => d.is_basic).length;
+
   return (
     <div className="space-y-5">
       <section className="flex items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-masters-800">
-            Practice &amp; rounds
+            Practice &amp; drills
           </h1>
           <p className="text-sm text-slate-500">
-            What your pupils practised between lessons, and how they scored on the course.
+            What your pupils practised between lessons, how they scored
+            on the course — and their drills.
           </p>
         </div>
         <Link href="/coach" className="text-sm font-semibold text-masters-700 underline">
@@ -158,14 +233,14 @@ export default async function CoachPracticePage({
             <>
               <p>
                 <Link
-                  href={`/coach/performance?pupil=${pupil.id}`}
+                  href={`/coach/test-area?pupil=${pupil.id}#where-you-lose-shots`}
                   className="text-sm font-semibold text-masters-700 underline"
                 >
-                  See the Performance page — strokes gained, rounds and practice in one place →
+                  See the Test Area &amp; Performance page — strokes gained, rounds and practice in one place →
                 </Link>
               </p>
 
-              <SettingsSection title="Log a session">
+              <SettingsSection title="Log a session" defaultOpen>
                 <PracticeLogForm
                   pupilId={pupil.id}
                   pupilLabel={pupil.full_name ?? pupil.email}
@@ -181,14 +256,14 @@ export default async function CoachPracticePage({
 
               <SettingsSection
                 title="Practice history"
-                summary={`${(logs ?? []).length} session${(logs ?? []).length === 1 ? "" : "s"}`}
+                summary={historySummary}
               >
                 <PracticeHistory
                   pupilName={pupil.full_name ?? pupil.email}
-                  logs={(logs ?? []) as PracticeLogView[]}
+                  logs={logViews}
                   coachView
                   canDelete
-                  latestRoundDate={((rounds ?? []) as RoundRow[])[0]?.round_date ?? null}
+                  latestRoundDate={latestRoundDate}
                   bare
                 />
               </SettingsSection>
@@ -200,7 +275,6 @@ export default async function CoachPracticePage({
                     ? "No rounds yet"
                     : `${(rounds ?? []).length} round${(rounds ?? []).length === 1 ? "" : "s"}`
                 }
-                defaultOpen
               >
                 <RoundsPanel
                   rounds={(rounds ?? []) as RoundRow[]}
@@ -213,7 +287,7 @@ export default async function CoachPracticePage({
                   handicap={handicap}
                   viewerId={session.userId}
                   drills={(drills ?? []) as DrillRow[]}
-                  drillsHref="/coach/drills"
+                  drillsHref="/coach/practice#drill-library"
                   pupilLabel={pupil.full_name ?? pupil.email}
                 />
               </SettingsSection>
@@ -246,10 +320,109 @@ export default async function CoachPracticePage({
                   bare
                 />
               </SettingsSection>
+
             </>
           ) : null}
         </>
       )}
+
+      {(pupils ?? []).length > 0 && (drills ?? []).length > 0 ? (
+        <SettingsSection
+          title="Assign a drill"
+          summary={`This week · ${weekRange}`}
+        >
+          <AssignDrillForm pupils={pupils ?? []} drills={drills ?? []} bare />
+        </SettingsSection>
+      ) : null}
+
+      <SettingsSection
+        title="Drill library"
+        summary={`${(drills ?? []).length} drill${(drills ?? []).length === 1 ? "" : "s"} · ${basicCount} basic ★`}
+        id="drill-library"
+        contentClassName="space-y-3 pt-3"
+      >
+        <p className="text-sm text-slate-500">
+          ★ = one of the {basicCount} basic drills (Free plan)
+        </p>
+        <p className="text-sm text-slate-500">This week · {weekRange}</p>
+        {!(drills ?? []).length ? (
+          <div className="card text-center">
+            <p className="font-display text-xl text-masters-800">No drills yet</p>
+            <p className="mt-2 text-sm text-slate-500">
+              Run supabase/schema-stage2.sql — it seeds the 9-drill library.
+              You can also add your own below.
+            </p>
+          </div>
+        ) : (
+          <ul className="space-y-3">
+            {(drills ?? []).map((d) => {
+              const assigned = weekAssignments.filter((a) => a.drill_id === d.id);
+              return (
+                <li key={d.id} className="card space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-semibold text-slate-900">
+                      {d.title} {d.is_basic ? <span title="Basic drill (Free plan)">★</span> : null}
+                    </h3>
+                    <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                      {d.category}
+                    </span>
+                  </div>
+                  {d.description ? <p className="text-sm text-slate-600">{d.description}</p> : null}
+                  <p className="text-sm text-slate-500">
+                    {d.reps ? `${d.reps} · ` : ""}
+                    {d.focus_area ? `Focus: ${d.focus_area}` : ""}
+                  </p>
+                  {assigned.length ? (
+                    <>
+                      <p className="text-xs text-slate-500">
+                        Assigned to {assigned.length} pupil{assigned.length > 1 ? "s" : ""} this
+                        week · {assigned.filter((a) => a.completed).length} done
+                      </p>
+                      <ul className="space-y-0.5 text-xs text-slate-500">
+                        {assigned.map((a) => (
+                          <li key={`${a.pupil_id}-${d.id}`}>
+                            {pupilName(a.pupil_id)} — {a.completed ? "done" : "to do"}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </SettingsSection>
+
+      <SettingsSection title="Add a drill" contentClassName="space-y-3 pt-3">
+        <form action={addDrill} className="space-y-3">
+          <div>
+            <label className="label" htmlFor="drill-title">Title</label>
+            <input id="drill-title" name="title" className="input" required placeholder="e.g. Towel Under Arm" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label" htmlFor="drill-category">Category</label>
+              <input id="drill-category" name="category" className="input" placeholder="e.g. Full Swing" />
+            </div>
+            <div>
+              <label className="label" htmlFor="drill-reps">Reps</label>
+              <input id="drill-reps" name="reps" className="input" placeholder="e.g. 3 sets of 10" />
+            </div>
+          </div>
+          <div>
+            <label className="label" htmlFor="drill-focus">Focus area</label>
+            <input id="drill-focus" name="focus_area" className="input" placeholder="e.g. Approach 60–100y" />
+          </div>
+          <div>
+            <label className="label" htmlFor="drill-desc">Instructions</label>
+            <textarea id="drill-desc" name="description" rows={3} className="input" />
+          </div>
+          <SubmitButton className="btn-primary" pendingLabel="Adding drill…">
+            Add drill
+          </SubmitButton>
+        </form>
+      </SettingsSection>
     </div>
   );
 }

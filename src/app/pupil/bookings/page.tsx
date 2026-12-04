@@ -28,7 +28,7 @@ import {
 
 /**
  * A Supabase query that never rejects — see the same helper in
- * src/app/coach/bookings/page.tsx. One failed fetch (network error
+ * src/app/coach/diary/page.tsx. One failed fetch (network error
  * between Vercel and Supabase) would otherwise reject the page's
  * Promise.all and crash the whole page with "Application error";
  * every query here already renders an empty section when its data
@@ -46,7 +46,7 @@ export default async function PupilBookingsPage(props: {
 }) {
   const session = await getSessionProfile();
   if (!session) redirect("/sign-in");
-  if (session.profile.role !== "pupil") redirect("/coach/bookings");
+  if (session.profile.role !== "pupil") redirect("/coach/diary");
   const pupil = session.profile;
 
   const days = bookingDays();

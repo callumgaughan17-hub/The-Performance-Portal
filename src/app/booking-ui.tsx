@@ -1,7 +1,7 @@
 /**
  * Stage 3 — shared booking UI (server components).
  * Day chips for the 14-day picker and the upcoming/history lists,
- * used by both /coach/bookings and /pupil/bookings. Styled with the
+ * used by both /coach/diary and /pupil/bookings. Styled with the
  * hosted .card / .btn / .badge classes, Masters green + pink azalea.
  */
 import Link from "next/link";
@@ -31,7 +31,7 @@ export type LessonNoteRow = {
 };
 
 /** Coach's debrief form for one lesson — shown under completed (or
- * past) bookings on /coach/bookings, and in the diary detail sheet.
+ * past) bookings on /coach/diary, and in the diary detail sheet.
  * Prefilled when a note already exists; saving again edits the same
  * note. */
 export function LessonNoteForm(props: { bookingId: number; note: LessonNoteRow | null }) {

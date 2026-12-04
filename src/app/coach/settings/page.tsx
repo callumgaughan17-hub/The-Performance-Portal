@@ -66,7 +66,7 @@ const WEEKDAYS: { n: number; label: string }[] = [
 
 /**
  * A Supabase query that never rejects — see the same helper in
- * src/app/coach/bookings/page.tsx. One failed fetch would
+ * src/app/coach/diary/page.tsx. One failed fetch would
  * otherwise reject the page's Promise.all and crash the whole
  * page; every section here already renders an empty state when
  * its data is null, so a failed request degrades instead.

@@ -5,6 +5,11 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { type CombineRow, fmtHcp } from "@/lib/combine";
+import type { PracticeLogRow, RoundRow } from "@/lib/practice";
+import { fetchRoundShots } from "@/lib/practice";
+import type { DrillRow } from "@/lib/round-drills";
+import PerformanceView from "@/app/performance-view";
+import { buildPerformanceData } from "@/app/performance-data";
 import {
   defaultTestSource,
   effectiveMonitor,
@@ -24,7 +29,10 @@ import { parseMakes } from "@/lib/putting-test";
 import { puttingTestSG } from "@/lib/strokes-gained";
 import { formatSg } from "@/lib/practice";
 
-/** Pupil Test Area — own tests, SG-style view, Targets & Goals. */
+/** Pupil Testing & Performance — own tests, SG-style view,
+    Targets & Goals. The old Performance page is merged in here
+    (its sections render first, via PerformanceView `bare`);
+    /pupil/performance now redirects here. */
 export default async function PupilCombinePage({
   searchParams,
 }: {
@@ -91,14 +99,66 @@ export default async function PupilCombinePage({
   const goalsSummary = g
     ? `Current ${fmtHcp(g.current_handicap)} → Goal ${fmtHcp(g.goal_handicap)}`
     : "No goals set yet";
+  // Latest Combine test — tests arrive oldest first.
+  const latestTest = (tests ?? [])[(tests ?? []).length - 1] ?? null;
+
+  // Performance sections (merged in from the old Performance
+  // page): rounds, shots, practice logs and the drill library.
+  const { data: rounds } = await supabase
+    .from("rounds")
+    .select("*")
+    .eq("pupil_id", session.userId)
+    .order("round_date", { ascending: false })
+    .order("id", { ascending: false });
+  // Round shots: [] when the round_shots table does not exist yet
+  // (schema-round-shots.sql not run) — the page still renders.
+  const shots = await fetchRoundShots(
+    supabase,
+    (rounds ?? []).map((r) => (r as RoundRow).id),
+  );
+  const { data: logs } = await supabase
+    .from("practice_logs")
+    .select("id, log_date")
+    .eq("pupil_id", session.userId);
+  // Drill library for the suggested-drills lines (display-only).
+  const { data: drills } = await supabase
+    .from("drills")
+    .select("id, title, category, focus_area, is_basic")
+    .order("id", { ascending: true });
+  // combineHref points at this page, so the SG-trend rows open
+  // the old test here (?test=<id>).
+  const performanceData = buildPerformanceData({
+    pupilName: session.profile.full_name ?? session.profile.email,
+    dashboardHref: "/pupil",
+    combineHref: "/pupil/test-area",
+    practiceHref: "/pupil/practice",
+    shotsBase: "/pupil/practice/shots",
+    planHref: "/pupil/plan",
+    viewerId: session.userId,
+    handicap: g?.current_handicap ?? null,
+    goalHandicap: g?.goal_handicap ?? null,
+    // Strokes gained detail and rounds are Paid features, matching
+    // the Combine page and the practice page.
+    limited: !isPaid,
+    tests: (tests ?? []) as CombineRow[],
+    rounds: (rounds ?? []) as RoundRow[],
+    shots,
+    logs: (logs ?? []) as PracticeLogRow[],
+    // Putting tests: [] when the putting_tests table does not
+    // exist yet — the putting fallback then stays the 32-putt
+    // comparison.
+    puttingTests,
+    drills: (drills ?? []) as DrillRow[],
+    drillsHref: "/pupil/practice#drill-library",
+  });
 
   return (
     <div className="space-y-5">
       <section className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold text-masters-800">Test Area</h1>
+          <h1 className="font-display text-2xl font-bold text-masters-800">Testing &amp; Performance</h1>
           <p className="text-sm text-slate-500">
-            Your skills tests and your Targets &amp; Goals.
+            Your skills tests, your Targets &amp; Goals and your strokes gained.
           </p>
         </div>
         <Link href="/pupil" className="text-sm font-semibold text-masters-700 underline">
@@ -106,13 +166,29 @@ export default async function PupilCombinePage({
         </Link>
       </section>
 
+      {/* Performance is merged into this page now — the synthesis
+        section below is the same content the old Performance page
+        showed. */}
       <p>
-        <Link href="/pupil/performance" className="text-sm font-semibold text-masters-700 underline">
-          See the Performance page — strokes gained by yardage →
+        <Link href="#where-you-lose-shots" className="text-sm font-semibold text-masters-700 underline">
+          See where you lose shots — strokes gained by yardage →
         </Link>
       </p>
 
-      <SettingsSection title="Combine test" defaultOpen>
+      {/* "Where you lose shots" is the merged page's headline and
+        the only box that starts open — the Combine test box below
+        starts collapsed (its header keeps "Latest: {score}"). */}
+      <PerformanceView data={performanceData} bare />
+
+      <SettingsSection
+        title="Combine test"
+        id="combine-tests"
+        summary={
+          latestTest && latestTest.total_score > 0
+            ? `Latest: ${latestTest.total_score}`
+            : undefined
+        }
+      >
         <CombinePanel
           tests={(tests ?? []) as CombineRow[]}
           limited={!isPaid}
@@ -123,11 +199,11 @@ export default async function PupilCombinePage({
         />
       </SettingsSection>
 
-      <SettingsSection title="Putting test" summary={puttingSummary}>
+      <SettingsSection title="Putting test" id="putting-test" summary={puttingSummary}>
         <p className="text-sm text-slate-500">
           Foot by foot, 3 to 20 feet — the Combine does not test
           putting, so this is the measured putting figure the
-          Performance page falls back to.
+          Where you lose shots section above falls back to.
         </p>
         <PuttingTestPanel
           tests={puttingTests}
@@ -144,7 +220,7 @@ export default async function PupilCombinePage({
         />
       </SettingsSection>
 
-      <SettingsSection title="Import a test">
+      <SettingsSection title="Import a test" id="import-a-test">
         {showsTrackmanImport(mySystem) ? (
           <>
             <CombineImportForm pupilId={session.userId} pupilLabel="you" bare />
@@ -160,11 +236,11 @@ export default async function PupilCombinePage({
         )}
       </SettingsSection>
 
-      <SettingsSection title="Add a test by hand">
+      <SettingsSection title="Add a test by hand" id="add-a-test">
         <ManualCombineForm pupilId={session.userId} defaultSource={defaultTestSource(mySystem)} bare />
       </SettingsSection>
 
-      <SettingsSection title="Targets & Goals" summary={goalsSummary}>
+      <SettingsSection title="Targets & Goals" id="targets-goals" summary={goalsSummary}>
         <TargetsGoalsForm
           pupilId={session.userId}
           pupilLabel={session.profile.full_name ?? "you"}

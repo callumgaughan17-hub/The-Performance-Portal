@@ -202,8 +202,6 @@ export async function confirmLeaderboardWinner(fd: FormData): Promise<Stage8Resu
     }
     return { ok: false, error: "The win could not be recorded — try again." };
   }
-  revalidatePath("/coach/leaderboard");
-  revalidatePath("/pupil/leaderboard");
   revalidatePath("/coach/rewards");
   revalidatePath("/pupil/rewards");
   return { ok: true, awardId: (award as { id: number }).id, rewardId };

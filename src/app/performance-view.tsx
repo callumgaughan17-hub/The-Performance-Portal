@@ -93,7 +93,7 @@ export type PerformanceData = {
    *  each SG category. Suggestions are display-only, never
    *  assignments. */
   drills: DrillRow[];
-  /** The drills page for this viewer (coach or pupil). */
+  /** The drill-library link for this viewer (practice page, #drill-library). */
   drillsHref: string;
   /** Rolling per-18 SG by category over the last 5 rounds with
    *  shots, or null when no round has shots yet. */
@@ -140,9 +140,9 @@ function SgBar({ value, scale }: { value: number | null; scale: number }) {
 }
 
 /** "Suggested drills" line under an SG category row — up to 3
- *  drill names linking to the drills page (there is no per-drill
- *  route). Display-only: tapping a name opens the drills page,
- *  it assigns nothing. */
+ *  drill names linking to the drill library on the practice page
+ *  (there is no per-drill route). Display-only: tapping a name
+ *  opens the drill library, it assigns nothing. */
 function DrillSuggestion({ drills, href }: { drills: DrillRow[]; href: string }) {
   if (drills.length === 0) return null;
   return (
@@ -181,6 +181,11 @@ function PaidNotice({ planHref, what }: { planHref: string; what: string }) {
  * in localStorage and shared with the shot-entry page and the
  * Combine panel — all three benchmarks are pre-computed
  * server-side, so switching is instant.
+ * `bare` embeds the sections in the merged Testing & Performance
+ * page (the Test Area page): no page header of its own — the page
+ * supplies the title and dashboard link — just the benchmark
+ * toggle row, the plain-English read and the section boxes. The
+ * toggle stays visible: it changes every SG figure on the page.
  */
 /** vsExpected is gross minus expected score: negative means the
  * round beat the handicap expectation, positive means it fell
@@ -193,7 +198,15 @@ function vsExpectedLabel(v: number): string {
   return "level with handicap expectation";
 }
 
-export default function PerformanceView({ data }: { data: PerformanceData }) {
+export default function PerformanceView({
+  data,
+  bare = false,
+}: {
+  data: PerformanceData;
+  /** Embedded in the merged Testing & Performance page — see the
+   *  comment above. */
+  bare?: boolean;
+}) {
   const { benchmark, setBenchmark } = useSgBenchmark(data.handicap, data.viewerId);
   const roundSg = data.roundSg[benchmark];
   // Approach comes from shot-by-shot rounds when they exist, and
@@ -298,55 +311,81 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
         data.rounds.filter((r) => r.vsExpected != null).length
       : null;
 
+  // Shared by the standalone header and the bare (embedded)
+  // header: the handicap line and the plain-English read stay
+  // outside the boxes in both renderings.
+  const handicapLine = (
+    <p className="mt-1 text-sm text-slate-600">
+      Current handicap: <span className="font-semibold">{fmtHcp(data.handicap)}</span>
+      {data.goalHandicap != null ? (
+        <>
+          {" → "}Goal: <span className="font-semibold">{fmtHcp(data.goalHandicap)}</span>
+        </>
+      ) : null}
+      {data.handicap == null ? " — set in Targets & Goals" : ""}
+    </p>
+  );
+  // Plain-English read — the headline conclusion. Suppressed for
+  // Free pupils: the detail behind it is Paid.
+  const plainEnglish = !data.limited ? (
+    <p className="text-sm text-slate-600">
+      {leakBits.length > 0
+        ? `${leakBits.join("; ")}.`
+        : "Add a Combine test or log a round and this card fills in."}
+      {roundSg ? ` (${roundSg.rounds} round${roundSg.rounds === 1 ? "" : "s"} with shots)` : ""}
+      {approach.source === "combine" && approach.value != null
+        ? " Approach is estimated from the Combine until shot-by-shot rounds exist."
+        : ""}
+    </p>
+  ) : null;
+
   return (
     <div className="space-y-5">
-      <section className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-masters-800">Performance</h1>
-          <p className="text-sm text-slate-500">
-            Strokes gained, Combine and rounds — for {data.pupilName}.
-          </p>
-          <p className="mt-1 text-sm text-slate-600">
-            Current handicap: <span className="font-semibold">{fmtHcp(data.handicap)}</span>
-            {data.goalHandicap != null ? (
-              <>
-                {" → "}Goal: <span className="font-semibold">{fmtHcp(data.goalHandicap)}</span>
-              </>
-            ) : null}
-            {data.handicap == null ? " — set in Targets & Goals" : ""}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <SgBenchmarkToggle
-            handicap={data.handicap}
-            benchmark={benchmark}
-            onChange={setBenchmark}
-          />
-          <Link href={data.dashboardHref} className="text-sm font-semibold text-masters-700 underline">
-            ← Dashboard
-          </Link>
-        </div>
-      </section>
-
-      {/* Plain-English read — the headline conclusion — stays
-        outside the boxes, under the benchmark toggle. Suppressed
-        for Free pupils: the detail behind it is Paid. */}
-      {!data.limited ? (
-        <p className="text-sm text-slate-600">
-          {leakBits.length > 0
-            ? `${leakBits.join("; ")}.`
-            : "Add a Combine test or log a round and this card fills in."}
-          {roundSg ? ` (${roundSg.rounds} round${roundSg.rounds === 1 ? "" : "s"} with shots)` : ""}
-          {approach.source === "combine" && approach.value != null
-            ? " Approach is estimated from the Combine until shot-by-shot rounds exist."
-            : ""}
-        </p>
-      ) : null}
+      {bare ? (
+        <>
+          {/* Embedded in the merged Testing & Performance page:
+            the page supplies the title and dashboard link, so this
+            is just the handicap line and the benchmark toggle. */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {handicapLine}
+            <SgBenchmarkToggle
+              handicap={data.handicap}
+              benchmark={benchmark}
+              onChange={setBenchmark}
+            />
+          </div>
+          {plainEnglish}
+        </>
+      ) : (
+        <>
+          <section className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h1 className="font-display text-2xl font-bold text-masters-800">Performance</h1>
+              <p className="text-sm text-slate-500">
+                Strokes gained, Combine and rounds — for {data.pupilName}.
+              </p>
+              {handicapLine}
+            </div>
+            <div className="flex items-center gap-2">
+              <SgBenchmarkToggle
+                handicap={data.handicap}
+                benchmark={benchmark}
+                onChange={setBenchmark}
+              />
+              <Link href={data.dashboardHref} className="text-sm font-semibold text-masters-700 underline">
+                ← Dashboard
+              </Link>
+            </div>
+          </section>
+          {plainEnglish}
+        </>
+      )}
 
       {/* Where you lose shots — or gain the least, when every
         category is gaining (see anyLosing above). */}
       <SettingsSection
         title={anyLosing ? "Where you lose shots" : "Where you gain the least"}
+        id="where-you-lose-shots"
         defaultOpen
         contentClassName="space-y-3 pt-3"
       >
@@ -481,7 +520,7 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
         ) : data.tests.length === 0 ? (
           <EmptyState
             title="No Combine test yet"
-            ctaHref={data.combineHref}
+            ctaHref={bare ? "#add-a-test" : data.combineHref}
             ctaLabel="Add a Combine test"
           >
             Once the first test is in, this page shows strokes gained for
@@ -570,8 +609,14 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
               </>
             ) : null}
             <p>
-              <Link href={data.combineHref} className="text-sm font-semibold text-masters-700 underline">
-                See the full Combine page →
+              {/* Merged page: the full Combine tests live in the
+                box below on this same page — jump to it (the
+                anchor opens the box) instead of leaving. */}
+              <Link
+                href={bare ? "#combine-tests" : data.combineHref}
+                className="text-sm font-semibold text-masters-700 underline"
+              >
+                See the full Combine tests →
               </Link>
             </p>
           </>

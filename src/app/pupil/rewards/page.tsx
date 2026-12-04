@@ -2,12 +2,32 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { getOrCreateReferralCode } from "@/app/actions-stage7";
 import RewardCard from "@/app/reward-card";
+import LeaderboardBoard from "@/app/leaderboard-board";
 import ReferralCodeCopy from "@/app/referral-code-copy";
 import RecordReferralForm from "@/app/record-referral-form";
+import {
+  boardForMonth,
+  boardMonths,
+  currentMonthKey,
+  eligibleWinner,
+  getCoachAwardsSafe,
+  getCoachCombinesSafe,
+  monthLabelOf,
+  pupilsOffBoard,
+  type PupilLite,
+} from "@/lib/leaderboard";
+import {
+  TEST_SOURCES,
+  defaultTestSource,
+  effectiveMonitor,
+  isTestSource,
+  testSource,
+} from "@/lib/launch-monitor";
 import {
   fmtHcp,
   getPupilReferralsSafe,
@@ -19,6 +39,7 @@ import {
   weekMondayIso,
   type CoachRewardSetting,
   type RewardKind,
+  type RewardRow,
 } from "@/lib/rewards";
 import { PRICING } from "@/lib/pricing";
 import SettingsSection from "@/app/settings-section";
@@ -44,13 +65,177 @@ function defaultRewardSettings(
   };
 }
 
+/** Most Improved board for the merged Rewards page (moved from
+ * /pupil/leaderboard — same queries, same ranking by monthly
+ * improvement only, one board per test source, and the pupil only
+ * ever sees their own vouchers' status). Returns the
+ * collapsed-header summary and the board section's content; with
+ * no coach yet the content is a join note instead of a board. */
+async function loadPupilBoard(
+  supabase: ReturnType<typeof createClient>,
+  pupil: { id: string; coach_id: string | null; launch_monitor?: unknown },
+  myRewards: RewardRow[],
+  searchParams?: { month?: string; source?: string },
+): Promise<{ summary: string; content: ReactNode }> {
+  if (!pupil.coach_id) {
+    return {
+      summary: "Join a coach to see the board",
+      content: (
+        <section className="card space-y-3">
+          <p className="text-sm text-slate-600">
+            You haven&apos;t joined a coach yet. Ask your coach for their invite code, then
+            join them to see your group&apos;s Most Improved board.
+          </p>
+          <Link href="/join" className="btn-primary w-auto px-4 py-2">
+            Join my coach
+          </Link>
+        </section>
+      ),
+    };
+  }
+
+  const coachId = pupil.coach_id;
+  const { data: pupils } = await supabase
+    .from("profiles")
+    .select("id, full_name, email, pupil_tier")
+    .eq("coach_id", coachId)
+    .eq("role", "pupil")
+    .order("created_at", { ascending: true });
+  const list = (pupils ?? []) as PupilLite[];
+  const pupilName = (id: string) =>
+    list.find((p) => p.id === id)?.full_name ??
+    list.find((p) => p.id === id)?.email ??
+    "Pupil";
+
+  const tests = await getCoachCombinesSafe(supabase, coachId);
+  const awards = await getCoachAwardsSafe(supabase, coachId);
+  // Source tabs: one per system the group has tests on. Default is
+  // the pupil's own system (else their coach's) when it has tests.
+  const { data: coachRow } = await supabase
+    .from("profiles")
+    .select("launch_monitor")
+    .eq("id", coachId)
+    .maybeSingle();
+  const myMonitor = effectiveMonitor(
+    pupil.launch_monitor,
+    (coachRow as { launch_monitor?: unknown } | null)?.launch_monitor,
+  );
+  const sources = TEST_SOURCES.filter((s) =>
+    tests.some((t) => t.source === s.id),
+  ).map((s) => s.id);
+  const defaultSource = defaultTestSource(myMonitor);
+  const requestedSource = searchParams?.source;
+  const selectedSource =
+    requestedSource && isTestSource(requestedSource) && sources.includes(requestedSource)
+      ? requestedSource
+      : sources.includes(defaultSource)
+        ? defaultSource
+        : (sources[0] ?? "trackman");
+  const source = testSource(selectedSource);
+  const sourceTests = tests.filter((t) => t.source === source.id);
+  const scoreNoun = source.scoreLabel.replace(/^Total /, "");
+  // Setup probe: a real error here means schema-stage8.sql has not
+  // been run yet (the leaderboard_awards table does not exist).
+  const { error: awardsProbeError } = await supabase
+    .from("leaderboard_awards")
+    .select("id", { count: "exact", head: true });
+  const leaderboardNotSetUp = awardsProbeError != null;
+
+  const months = boardMonths(sourceTests, list);
+  const selected =
+    searchParams?.month && months.includes(searchParams.month)
+      ? searchParams.month
+      : months[0] ?? currentMonthKey();
+  const board = boardForMonth(sourceTests, list, selected, {
+    direction: source.direction,
+  });
+  const offBoard = pupilsOffBoard(sourceTests, list, selected, board, source.testNoun);
+  const award = awards.find((a) => a.month === selected) ?? null;
+  const awardReward =
+    award?.reward_id != null && award.pupil_id === pupil.id
+      ? myRewards.find((r) => r.id === award.reward_id) ?? null
+      : null;
+  const eligible = eligibleWinner(board);
+  const pastAwards = awards
+    .filter((a) => a.month !== selected)
+    .map((a) => {
+      const r =
+        a.reward_id != null && a.pupil_id === pupil.id
+          ? myRewards.find((x) => x.id === a.reward_id) ?? null
+          : null;
+      return {
+        award: a,
+        winnerName: pupilName(a.pupil_id),
+        isMe: a.pupil_id === pupil.id,
+        rewardStatus: r?.status ?? null,
+        rewardCode: r?.code ?? null,
+      };
+    });
+  // Collapsed-header summary for the board box: month + who is on
+  // top of it (winner once confirmed, leader otherwise).
+  const leader = board[0] ?? null;
+  const summary = award
+    ? `${monthLabelOf(selected)} winner: ${pupilName(award.pupil_id)}`
+    : leader
+      ? `${monthLabelOf(selected)} · ${(leader.pupil.full_name ?? leader.pupil.email)} leading`
+      : monthLabelOf(selected);
+
+  return {
+    summary,
+    content: (
+      <>
+        {leaderboardNotSetUp ? (
+          <section className="card">
+            <p className="text-sm text-slate-600">
+              The leaderboard is not set up yet — ask your coach to run the Stage 8 database
+              update (supabase/schema-stage8.sql). Your Combine tests still work as normal.
+            </p>
+          </section>
+        ) : null}
+        <LeaderboardBoard
+          bare
+          basePath={`/pupil/rewards?source=${source.id}`}
+          months={months}
+          selected={selected}
+          sourceTabs={sources.map((id) => ({
+            id,
+            label: testSource(id).shortLabel,
+            href: `/pupil/rewards?source=${id}&month=${selected}`,
+          }))}
+          selectedSource={source.id}
+          scoreNoun={scoreNoun}
+          testNoun={source.testNoun}
+          board={board}
+          offBoard={offBoard}
+          award={award}
+          awardWinnerName={award ? pupilName(award.pupil_id) : null}
+          awardRewardStatus={awardReward?.status ?? null}
+          awardRewardCode={awardReward?.code ?? null}
+          eligibleLeader={eligible}
+          isCoach={false}
+          meId={pupil.id}
+          pastAwards={pastAwards}
+        />
+      </>
+    ),
+  };
+}
+
 /** Pupil Rewards — their vouchers, referral code, and progress
  * towards the next reward. Ported from the Muse prototype's
  * RewardsHub (pupil side): same "How you earn" cards, same
  * progress panels, same Ready to use / Used & past lists.
  * Error-tolerant: if schema-stage7.sql has not been run yet the
- * lists are empty and a setup note shows instead of breaking. */
-export default async function PupilRewardsPage() {
+ * lists are empty and a setup note shows instead of breaking.
+ *
+ * The Most Improved leaderboard lives here too (merged 4 Dec
+ * 2026): the board is the first section, open by default — the
+ * old /pupil/leaderboard route redirects here. */
+export default async function PupilRewardsPage({
+  searchParams,
+}: {
+  searchParams?: { month?: string; source?: string };
+}) {
   const session = await getSessionProfile();
   if (!session) redirect("/sign-in");
   if (session.profile.role !== "pupil") redirect("/coach/rewards");
@@ -115,7 +300,7 @@ export default async function PupilRewardsPage() {
   const pending = rewards.filter((r) => r.status === "pending" && !isRewardExpired(r));
   const usedOrExpired = rewards.filter((r) => r.status === "used" || isRewardExpired(r));
   // "This week" is the real current week (Mon–Sun, by created_at) —
-  // the same set the dashboard, drills page and coach Rewards read.
+  // the same set the dashboard, practice page and coach Rewards read.
   // The old query read week_label = "This week" (a literal that
   // never rotates), so last week's drills still counted — which is
   // how the page could say "one drill left" while a coffee voucher
@@ -146,6 +331,9 @@ export default async function PupilRewardsPage() {
     `${joinedCount} referral${joinedCount === 1 ? "" : "s"} joined`,
   ].join(" · ");
   const readySummary = `${available.length} ready${pending.length > 0 ? ` · ${pending.length} awaiting approval` : ""}`;
+
+  // Most Improved board (merged from /pupil/leaderboard).
+  const boardData = await loadPupilBoard(supabase, pupil, rewards, searchParams);
 
   return (
     <div className="space-y-5">
@@ -198,6 +386,16 @@ export default async function PupilRewardsPage() {
           )}
         </p>
       ) : null}
+
+      <SettingsSection
+        title="Most Improved leaderboard"
+        summary={boardData.summary}
+        defaultOpen
+        id="board"
+        contentClassName="space-y-5 pt-3"
+      >
+        {boardData.content}
+      </SettingsSection>
 
       <SettingsSection title="How you earn" summary="4 ways">
         <div className="grid gap-2 sm:grid-cols-2">
@@ -302,7 +500,7 @@ export default async function PupilRewardsPage() {
                     ? `All done — your ${lcFirst(coffeeRewardText)} has been earned. It lands below once your coach approves it.`
                     : `${weekAssignments.length - weekDone} to go for ${lcFirst(coffeeRewardText)}.`}
           </p>
-          <Link href="/pupil/drills" className="mt-2 inline-block text-sm font-semibold text-masters-700 underline">
+          <Link href="/pupil/practice#this-weeks-drills" className="mt-2 inline-block text-sm font-semibold text-masters-700 underline">
             Go to this week&apos;s drills →
           </Link>
         </div>
@@ -371,7 +569,7 @@ export default async function PupilRewardsPage() {
         </div>
       </SettingsSection>
 
-      <SettingsSection title="Ready to use" summary={readySummary} defaultOpen>
+      <SettingsSection title="Ready to use" summary={readySummary} id="ready-to-use">
         {available.length === 0 && pending.length === 0 ? (
           <p className="card text-sm leading-6 text-slate-500">
             Nothing waiting right now — finish this week&apos;s drills, chase your goal, or refer

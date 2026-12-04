@@ -79,8 +79,8 @@ const START_LIES = ["tee", "fairway", "rough", "sand", "recovery", "green"] as c
 function revalidateShotPaths() {
   revalidatePath("/pupil/practice");
   revalidatePath("/coach/practice");
-  revalidatePath("/pupil/performance");
-  revalidatePath("/coach/performance");
+  revalidatePath("/pupil/test-area");
+  revalidatePath("/coach/test-area");
   revalidatePath("/pupil/practice/shots");
   revalidatePath("/coach/practice/shots");
 }

@@ -395,8 +395,8 @@ export async function addDrill(fd: FormData) {
     coach_id: session.userId,
   });
   if (error) throw new Error(error.message);
-  revalidatePath("/coach/drills");
-  revalidatePath("/pupil/drills");
+  revalidatePath("/coach/practice");
+  revalidatePath("/pupil/practice");
 }
 
 /**
@@ -457,8 +457,8 @@ export async function assignDrill(
   } catch (e) {
     console.error("drill_assigned notification failed:", e instanceof Error ? e.message : e);
   }
-  revalidatePath("/coach/drills");
-  revalidatePath("/pupil/drills");
+  revalidatePath("/coach/practice");
+  revalidatePath("/pupil/practice");
   return { ok: true };
 }
 
@@ -530,8 +530,8 @@ export async function toggleAssignment(fd: FormData) {
       );
     }
   }
-  revalidatePath("/pupil/drills");
-  revalidatePath("/coach/drills");
+  revalidatePath("/pupil/practice");
+  revalidatePath("/coach/practice");
   revalidatePath(`/coach/pupil/${pupil.id}`);
   revalidatePath("/coach");
 }

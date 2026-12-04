@@ -11,7 +11,8 @@ import { formatSg } from "@/lib/practice";
  * history. Same shape as the Combine panel: `limited` = Free-tier
  * pupil, who sees the latest test's makes only (no SG detail, no
  * history). The benchmark toggle is the shared one, so switching
- * here sticks on the Performance page and the Combine panel too.
+ * here sticks on the Where you lose shots section and the Combine
+ * panel too.
  * SG is estimated (from a 5-putt sample at each distance) and
  * labelled so wherever it appears.
  */

@@ -78,7 +78,7 @@ export default async function PupilDashboard() {
   // read just shows "no lesson booked") and this week's drills.
   const todayStr = isoDay(new Date());
   // "This week" is the real current week (Mon–Sun, by created_at) —
-  // the same set the coach dashboard, drills page and Rewards read.
+  // the same set the coach dashboard, practice page and Rewards read.
   // Counting every assignment ever made "this week" wrongly kept
   // last week's drills in this week's total.
   const monday = mondayOfIso(todayStr);
@@ -179,17 +179,11 @@ export default async function PupilDashboard() {
         <Link href="/pupil/swings" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Swings
         </Link>
-        <Link href="/pupil/drills" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Drills
+        <Link href="/pupil/practice" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
+          Practice &amp; Drills
         </Link>
         <Link href="/pupil/test-area" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Test Area
-        </Link>
-        <Link href="/pupil/performance" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Performance
-        </Link>
-        <Link href="/pupil/practice" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Practice
+          Test Area &amp; Performance
         </Link>
         <Link href="/pupil/bookings" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Bookings
@@ -212,9 +206,6 @@ export default async function PupilDashboard() {
         </Link>
         <Link href="/pupil/rewards" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Rewards
-        </Link>
-        <Link href="/pupil/leaderboard" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Leaderboard
         </Link>
         <Link href="/pupil/profile" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
           Profile

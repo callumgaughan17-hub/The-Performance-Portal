@@ -60,7 +60,7 @@ export default function RoundsPanel({
   /** The drill library — for the weakest-category suggestion on
    *  each scorecard. */
   drills?: DrillRow[];
-  /** The drills page for this viewer (coach or pupil). */
+  /** The drill-library link for this viewer (practice page, #drill-library). */
   drillsHref?: string;
   /** Name shown on the edit-holes form. */
   pupilLabel?: string;

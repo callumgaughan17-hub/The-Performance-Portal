@@ -63,7 +63,7 @@ export default function RoundScorecard({
   viewerId?: string | null;
   /** The drill library — for the weakest-category suggestion. */
   drills?: DrillRow[];
-  /** The drills page for this viewer (coach or pupil). */
+  /** The drill-library link for this viewer (practice page, #drill-library). */
   drillsHref?: string;
   /** Same permission as deleting the round: the pupil
    *  themselves, or their coach. */
@@ -104,7 +104,7 @@ export default function RoundScorecard({
         : handicapLabel(handicap ?? null);
   // Weakest SG category in this round, among categories that had
   // shots — with drills to work on. Display-only: the links open
-  // the drills page, they assign nothing.
+  // the drill library on the practice page, they assign nothing.
   const weakest = sg ? weakestCategoryWithShots(sg.byCategory, shots) : null;
   const weakestDrills =
     weakest && drills ? suggestedDrillsForCategory(weakest, drills) : [];
@@ -294,7 +294,7 @@ export default function RoundScorecard({
         {shots.length > 0 ? (
           <>
             Hole SG is against {benchmarkName} — the same benchmark as the
-            Performance page. Tap “Shots” on a hole to see or add its shots.
+            Test Area & Performance page. Tap “Shots” on a hole to see or add its shots.
           </>
         ) : (
           <>

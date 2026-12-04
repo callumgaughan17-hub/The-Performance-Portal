@@ -28,7 +28,7 @@ import type { PerformanceData, PerformanceTest } from "@/app/performance-view";
 import type { DrillRow } from "@/lib/round-drills";
 
 /**
- * Build the Performance page data for one pupil, from the rows the
+ * Build the Test Area & Performance data for one pupil, from the rows the
  * server pages fetch. All three benchmarks are pre-computed here
  * so the client-side benchmark toggle is instant. No new queries,
  * no schema changes. The handicap benchmark is modelled (see
@@ -59,7 +59,7 @@ export function buildPerformanceData(args: {
    *  is_basic) — for the suggested-drills lines under each SG
    *  category. Suggestions are display-only, never assignments. */
   drills: DrillRow[];
-  /** The drills page for this viewer (coach or pupil). */
+  /** The drill-library link for this viewer (practice page, #drill-library). */
   drillsHref: string;
 }): PerformanceData {
   const historyScratch = combineHistorySG(args.tests, "scratch");

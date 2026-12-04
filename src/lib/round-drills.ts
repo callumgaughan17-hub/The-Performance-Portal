@@ -3,14 +3,15 @@ import type { RoundShotRow } from "@/lib/practice";
 
 /**
  * Round → drill link: the weakest strokes-gained category in a
- * round (or on the Performance page) suggests drills from the
+ * round (or on the Test Area & Performance page) suggests drills from the
  * library the coach actually has. Suggestions are display-only —
  * nothing here assigns a drill; the coach assigns from the drills
  * page as normal.
  *
  * There is NO per-drill route (no drills/[id]) — drills live only
- * on /coach/drills and /pupil/drills — so suggested drills link
- * to the drills page, not to a drill.
+ * on /coach/practice and /pupil/practice (the drill library
+ * section) — so suggested drills link to the practice page, not
+ * to a drill.
  */
 
 export type DrillRow = {

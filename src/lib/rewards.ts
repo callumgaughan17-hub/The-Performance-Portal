@@ -521,7 +521,7 @@ export async function maybeIssueGoalReward(
  * from a past week block this week's coffee forever, and let a
  * coffee earned in an earlier week sit next to a "one drill left"
  * count for this week. Every surface that talks about "this week"
- * (dashboard counts, drills page, pupil drills, Rewards) now
+ * (dashboard counts, practice page, pupil drills, Rewards) now
  * reads the same created_at >= Monday set.
  */
 export async function maybeIssueCoffeeReward(

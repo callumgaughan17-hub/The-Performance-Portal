@@ -86,13 +86,16 @@ function pushUrlFor(
     case "payment_receipt":
     case "credits_low":
     case "credits_expired":
-      return `${base}/bookings`;
+      // Coach bookings live on the merged Diary page now
+      // (/coach/bookings redirects there); pupil bookings stay
+      // on /pupil/bookings.
+      return role === "coach" ? "/coach/diary" : "/pupil/bookings";
     case "feedback_ready":
       return role === "pupil" ? "/pupil/swings" : "/coach/swings";
     case "drill_assigned":
-      return "/pupil/drills";
+      return "/pupil/practice#this-weeks-drills";
     case "drill_completed":
-      return role === "coach" && pupilId ? `/coach/pupil/${pupilId}` : "/pupil/drills";
+      return role === "coach" && pupilId ? `/coach/pupil/${pupilId}` : "/pupil/practice#this-weeks-drills";
     case "reward_earned":
     case "reward_approved":
       return `${base}/rewards`;
