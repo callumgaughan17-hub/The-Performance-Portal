@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
 import { maybeIssueCoffeeReward } from "@/lib/rewards";
+import { createNotification } from "@/lib/notify";
 import { canLogRound, drillUsableForTier } from "@/lib/tiers";
 import {
   PRACTICE_FEELS,
@@ -77,7 +78,7 @@ export async function logPractice(
 ): Promise<Stage6Result> {
   const resolved = await resolvePupil(fd);
   if ("error" in resolved) return { ok: false, error: resolved.error };
-  const { pupil } = resolved;
+  const { session, pupil } = resolved;
 
   const logDate = str(fd, "log_date");
   if (!isDate(logDate)) {
@@ -99,13 +100,15 @@ export async function logPractice(
   const drillId = drillRaw != null && drillRaw > 0 ? drillRaw : null;
 
   const admin = createAdminClient();
+  let drillTitle: string | null = null;
   if (drillId != null) {
     const { data: drill } = await admin
       .from("drills")
-      .select("id, is_basic")
+      .select("id, is_basic, title")
       .eq("id", drillId)
       .single();
     if (!drill) return { ok: false, error: "That drill was not found." };
+    drillTitle = (drill as { title?: string | null }).title ?? null;
     // Stage 9 — a Free pupil cannot log practice against a non-basic
     // drill (the full library is Paid); basic drills and general
     // practice are open to everyone.
@@ -127,14 +130,17 @@ export async function logPractice(
 
   // "Also tick this drill off for the week" — the prototype's form
   // does the same when the drill is an uncompleted assignment.
+  // The update only flips rows that are still uncompleted, so
+  // `ticked` tells us whether this log actually completed a drill.
   if (drillId != null && fd.get("tick_off") === "on") {
-    await admin
+    const { data: ticked } = await admin
       .from("drill_assignments")
       .update({ completed: true })
       .eq("pupil_id", pupil.id)
       .eq("drill_id", drillId)
       .eq("week_label", "This week")
-      .eq("completed", false);
+      .eq("completed", false)
+      .select("id");
     // Stage 7: ticking off the last drill set for the week earns
     // the free-coffee voucher (Paid pupils only, once per week).
     // Best effort — the log already saved.
@@ -143,11 +149,36 @@ export async function logPractice(
     } catch (e) {
       console.error("coffee reward check failed:", e instanceof Error ? e.message : e);
     }
+    // Drill completed: tell the coach — but only when the pupil
+    // logged it themselves (a coach logging for them already
+    // knows) and only when a drill was actually ticked off.
+    // Best-effort, like the reward check above.
+    if ((ticked ?? []).length > 0 && session.profile.role === "pupil") {
+      try {
+        const pupilName = pupil.full_name ?? pupil.email;
+        const title = drillTitle ?? "a drill";
+        await createNotification({
+          coachId: pupil.coach_id,
+          pupilId: pupil.id,
+          recipientRole: "coach",
+          kind: "drill_completed",
+          title: `${pupilName} completed ${title}`,
+          body: `${pupilName} ticked off "${title}" for this week.`,
+        });
+      } catch (e) {
+        console.error(
+          "drill_completed notification failed:",
+          e instanceof Error ? e.message : e,
+        );
+      }
+    }
   }
   revalidatePath("/pupil/practice");
   revalidatePath("/coach/practice");
   revalidatePath("/pupil/drills");
   revalidatePath("/coach/drills");
+  revalidatePath(`/coach/pupil/${pupil.id}`);
+  revalidatePath("/coach");
   return { ok: true, savedLabel: logDate };
 }
 

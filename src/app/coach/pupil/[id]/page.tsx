@@ -8,6 +8,7 @@ import { profileDetails, handednessLabel } from "@/lib/profile";
 import { fmtHcp } from "@/lib/combine";
 import { launchMonitorLabel, testSource } from "@/lib/launch-monitor";
 import { creditUsable } from "@/lib/booking";
+import { mondayOfIso } from "@/lib/booking";
 import {
   practiceStreak,
   sessionsThisWeek,
@@ -114,6 +115,34 @@ export default async function CoachPupilProfilePage(props: {
   );
   const credits = (creditsRes.data ?? []) as CreditRow[];
 
+  // Drills — every assignment for this pupil, newest first,
+  // completed included: a ticked-off drill must stay visible to
+  // the coach (it used to vanish from /coach/practice once done,
+  // and this page had no drills section at all).
+  type DrillAssignmentRow = {
+    id: number;
+    completed: boolean;
+    week_label: string | null;
+    created_at: string;
+    drills: { title: string; category: string | null } | null;
+  };
+  const drillsRes = await safeQuery(
+    admin
+      .from("drill_assignments")
+      .select("id, completed, week_label, created_at, drills(title, category)")
+      .eq("pupil_id", pupil.id)
+      .order("created_at", { ascending: false }),
+  );
+  const drillRows = (drillsRes.data ?? []) as DrillAssignmentRow[];
+  // "This week" is the real current week (Mon–Sun), not the stored
+  // week_label — that column holds the literal string "This week"
+  // for every row ever written, so it can never tell weeks apart.
+  const mondayStr = mondayOfIso(practiceIsoDay(0));
+  const weekDrillRows = drillRows.filter(
+    (a) => (a.created_at ?? "").slice(0, 10) >= mondayStr,
+  );
+  const weekDrillsDone = weekDrillRows.filter((a) => a.completed).length;
+
   const rows: { label: string; value: string }[] = [
     { label: "Home club", value: details.home_club ?? "Not set" },
     { label: "Handedness", value: handednessLabel(details.handedness) },
@@ -218,6 +247,55 @@ export default async function CoachPupilProfilePage(props: {
           </div>
         ) : (
           <p className="text-sm text-slate-600">No practice logged yet.</p>
+        )}
+      </section>
+
+      <section className="card space-y-3">
+        <SectionHeading>Drills</SectionHeading>
+        {drillRows.length > 0 ? (
+          <div className="space-y-2 text-sm">
+            <p className="text-slate-600">
+              {weekDrillsDone} of {weekDrillRows.length} done this week
+              {drillRows.length > weekDrillRows.length
+                ? ` · ${drillRows.length - weekDrillRows.length} from earlier weeks`
+                : ""}
+            </p>
+            <ul className="space-y-2">
+              {drillRows.map((a) => {
+                const d = a.drills;
+                const isThisWeek = (a.created_at ?? "").slice(0, 10) >= mondayStr;
+                return (
+                  <li
+                    key={a.id}
+                    className="flex items-start justify-between gap-3 border-t border-slate-100 pt-2"
+                  >
+                    <div className="min-w-0">
+                      <p
+                        className={`font-semibold ${a.completed ? "text-slate-400 line-through" : "text-slate-900"}`}
+                      >
+                        {d?.title ?? "Drill"}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {d?.category ? `${d.category} · ` : ""}Assigned{" "}
+                        {fmtDate(a.created_at)}
+                        {isThisWeek ? " · This week" : ""}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${a.completed ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}
+                    >
+                      {a.completed ? "✓ Done" : "To do"}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <Link href="/coach/drills" className="inline-block text-sm font-semibold text-masters-700 underline">
+              Manage drills →
+            </Link>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-600">No drills assigned yet.</p>
         )}
       </section>
 

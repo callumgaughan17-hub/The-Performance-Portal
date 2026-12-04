@@ -31,6 +31,7 @@ export type NotificationKind =
   | "lesson_reminder"
   | "feedback_ready"
   | "drill_assigned"
+  | "drill_completed"
   | "reward_earned"
   | "reward_approved"
   | "tier_upgraded"
@@ -63,9 +64,15 @@ function coachEmailPrefFor(kind: NotificationKind): string | null {
 
 /**
  * Which page a push notification opens when tapped, for this
- * notification kind and recipient.
+ * notification kind and recipient. drill_completed goes to the
+ * coach's view of that pupil (their profile page, which carries
+ * the drills section) — so pass the pupil id through.
  */
-function pushUrlFor(kind: NotificationKind, role: "coach" | "pupil"): string {
+function pushUrlFor(
+  kind: NotificationKind,
+  role: "coach" | "pupil",
+  pupilId?: string | null,
+): string {
   const base = role === "coach" ? "/coach" : "/pupil";
   switch (kind) {
     case "message":
@@ -82,6 +89,8 @@ function pushUrlFor(kind: NotificationKind, role: "coach" | "pupil"): string {
       return role === "pupil" ? "/pupil/swings" : "/coach/swings";
     case "drill_assigned":
       return "/pupil/drills";
+    case "drill_completed":
+      return role === "coach" && pupilId ? `/coach/pupil/${pupilId}` : "/pupil/drills";
     case "reward_earned":
     case "reward_approved":
       return `${base}/rewards`;
@@ -193,7 +202,7 @@ export async function createNotification(input: {
     sendPushToUser(targetId, {
       title: input.title,
       body: input.body,
-      url: pushUrlFor(input.kind, input.recipientRole),
+      url: pushUrlFor(input.kind, input.recipientRole, input.pupilId),
       tag: `${input.kind}-${input.bookingId ?? input.paymentId ?? row.id}`,
     }).catch(() => {
       // Already logged inside sendPushToUser; never reject.

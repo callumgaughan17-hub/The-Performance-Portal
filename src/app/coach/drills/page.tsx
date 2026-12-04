@@ -27,8 +27,39 @@ export default async function CoachDrillsPage() {
     .order("created_at", { ascending: true });
   const { data: assignments } = await supabase
     .from("drill_assignments")
-    .select("drill_id, pupil_id, completed")
+    .select("drill_id, pupil_id, completed, created_at")
     .in("pupil_id", (pupils ?? []).map((p) => p.id));
+
+  // The real current week (Mon–Sun), computed from today's date.
+  // week_label in the database holds the literal string "This
+  // week" for every row ever written, so it can never tell weeks
+  // apart — the "this week" counts below are filtered on
+  // created_at instead, and the label shows the actual dates.
+  const now = new Date();
+  const monday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - ((now.getDay() + 6) % 7),
+  );
+  const sunday = new Date(
+    monday.getFullYear(),
+    monday.getMonth(),
+    monday.getDate() + 6,
+  );
+  const mondayIso = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
+  const fmtShort = (d: Date) =>
+    d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const weekRange =
+    monday.getMonth() === sunday.getMonth()
+      ? `${monday.getDate()} – ${fmtShort(sunday)} ${sunday.getFullYear()}`
+      : `${fmtShort(monday)} – ${fmtShort(sunday)} ${sunday.getFullYear()}`;
+  const weekAssignments = (assignments ?? []).filter(
+    (a) => (a.created_at ?? "").slice(0, 10) >= mondayIso,
+  );
+  const pupilName = (id: string) => {
+    const p = (pupils ?? []).find((pp) => pp.id === id);
+    return p ? (p.full_name ?? p.email) : "Pupil";
+  };
 
   return (
     <div className="space-y-5">
@@ -39,6 +70,7 @@ export default async function CoachDrillsPage() {
             {(drills ?? []).length} drills · ★ = one of the 5 basic drills
             (Free plan)
           </p>
+          <p className="text-sm text-slate-500">This week · {weekRange}</p>
         </div>
         <Link href="/coach" className="text-sm font-semibold text-masters-700 underline">
           ← Dashboard
@@ -60,7 +92,7 @@ export default async function CoachDrillsPage() {
       ) : (
         <ul className="space-y-3">
           {(drills ?? []).map((d) => {
-            const assigned = (assignments ?? []).filter((a) => a.drill_id === d.id);
+            const assigned = weekAssignments.filter((a) => a.drill_id === d.id);
             return (
               <li key={d.id} className="card space-y-2">
                 <div className="flex items-start justify-between gap-2">
@@ -77,10 +109,19 @@ export default async function CoachDrillsPage() {
                   {d.focus_area ? `Focus: ${d.focus_area}` : ""}
                 </p>
                 {assigned.length ? (
-                  <p className="text-xs text-slate-500">
-                    Assigned to {assigned.length} pupil{assigned.length > 1 ? "s" : ""} this
-                    week · {assigned.filter((a) => a.completed).length} done
-                  </p>
+                  <>
+                    <p className="text-xs text-slate-500">
+                      Assigned to {assigned.length} pupil{assigned.length > 1 ? "s" : ""} this
+                      week · {assigned.filter((a) => a.completed).length} done
+                    </p>
+                    <ul className="space-y-0.5 text-xs text-slate-500">
+                      {assigned.map((a) => (
+                        <li key={`${a.pupil_id}-${d.id}`}>
+                          {pupilName(a.pupil_id)} — {a.completed ? "done" : "to do"}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
                 ) : null}
               </li>
             );

@@ -467,7 +467,7 @@ export async function toggleAssignment(fd: FormData) {
   const admin = createAdminClient();
   const { data: row } = await admin
     .from("drill_assignments")
-    .select("id, pupil_id, drill_id, drills(is_basic, title)")
+    .select("id, pupil_id, drill_id, completed, drills(is_basic, title)")
     .eq("id", assignmentId)
     .single();
   if (!row) throw new Error("That assignment was not found.");
@@ -499,8 +499,37 @@ export async function toggleAssignment(fd: FormData) {
       console.error("coffee reward check failed:", e instanceof Error ? e.message : e);
     }
   }
+  // Drill completed: tell the coach — but only when the pupil did
+  // it themselves (a coach ticking it off for them already knows)
+  // and only on a fresh tick, not a re-save of an already-done
+  // drill. Best-effort, like the reward check above: the tick
+  // already saved, so a notification failure must never undo it.
+  const wasCompleted =
+    (row as { completed?: boolean | null }).completed === true;
+  if (completed && !wasCompleted && session.userId === row.pupil_id) {
+    try {
+      const pupilName = pupil.full_name ?? pupil.email;
+      const drillTitle =
+        (drill as { title?: string } | null)?.title ?? "a drill";
+      await createNotification({
+        coachId: pupil.coach_id,
+        pupilId: pupil.id,
+        recipientRole: "coach",
+        kind: "drill_completed",
+        title: `${pupilName} completed ${drillTitle}`,
+        body: `${pupilName} ticked off "${drillTitle}" for this week.`,
+      });
+    } catch (e) {
+      console.error(
+        "drill_completed notification failed:",
+        e instanceof Error ? e.message : e,
+      );
+    }
+  }
   revalidatePath("/pupil/drills");
   revalidatePath("/coach/drills");
+  revalidatePath(`/coach/pupil/${pupil.id}`);
+  revalidatePath("/coach");
 }
 
 /* ------------------------------------------------------------------ */

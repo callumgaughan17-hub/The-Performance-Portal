@@ -24,6 +24,8 @@ function kindLabel(kind: string): string {
       return "Feedback ready";
     case "drill_assigned":
       return "New drill";
+    case "drill_completed":
+      return "Drill completed";
     case "message":
       return "New message";
     default:

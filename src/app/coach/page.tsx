@@ -9,7 +9,7 @@ import { SubmitButton } from "@/app/submit-button";
 import InviteCodeForm from "@/app/coach/invite-code-form";
 import { getUnreadCounts } from "@/lib/messages";
 import { GiftButtons } from "@/app/coach/gift-buttons";
-import { fmtDay, isoDay as bookingIsoDay } from "@/lib/booking";
+import { fmtDay, isoDay as bookingIsoDay, mondayOfIso } from "@/lib/booking";
 import { fmtHcp } from "@/lib/combine";
 import { publicAppUrl, inviteLink } from "@/lib/appUrl";
 import SectionHeading from "@/app/section-heading";
@@ -24,6 +24,7 @@ type CreditLite = { pupil_id: string; package_name: string; lessons_total: numbe
 type PracticeLite = { pupil_id: string; log_date: string };
 type SwingLite = { pupil_id: string; created_at: string };
 type CompletedLite = { pupil_id: string; lesson_date: string };
+type DrillLite = { pupil_id: string; completed: boolean; created_at: string };
 
 function initialsOf(p: { full_name: string | null; email: string }): string {
   const name = (p.full_name ?? "").trim();
@@ -77,7 +78,7 @@ export default async function CoachDashboard() {
   const tomorrowDate = new Date();
   tomorrowDate.setDate(tomorrowDate.getDate() + 1);
   const tomorrowStr = bookingIsoDay(tomorrowDate);
-  const [awaitingData, bookingsData, goalsData, creditsData, pendingRewardsCount, practiceData, swingsData, completedData]: [
+  const [awaitingData, bookingsData, goalsData, creditsData, pendingRewardsCount, practiceData, swingsData, completedData, drillsData]: [
     AwaitingLite[],
     BookingLite[],
     GoalsLite[],
@@ -86,6 +87,7 @@ export default async function CoachDashboard() {
     PracticeLite[],
     SwingLite[],
     CompletedLite[],
+    DrillLite[],
   ] = pupilIds.length
     ? await Promise.all([
         supabase.from("swings").select("pupil_id").eq("coach_id", user.id).eq("status", "awaiting"),
@@ -132,7 +134,15 @@ export default async function CoachDashboard() {
           .eq("status", "completed")
           .order("lesson_date", { ascending: false })
           .limit(500),
-      ]).then(([a, b, c, d, e, f, g, h]) => [
+        // Drill counts — every assignment for these pupils; the
+        // "this week" filter is applied below from created_at,
+        // because week_label holds the literal "This week" for
+        // every row ever written and can never tell weeks apart.
+        supabase
+          .from("drill_assignments")
+          .select("pupil_id, completed, created_at")
+          .in("pupil_id", pupilIds),
+      ]).then(([a, b, c, d, e, f, g, h, i]) => [
         (a.data ?? []) as AwaitingLite[],
         (b.data ?? []) as BookingLite[],
         (c.data ?? []) as GoalsLite[],
@@ -141,8 +151,9 @@ export default async function CoachDashboard() {
         (f.data ?? []) as PracticeLite[],
         (g.data ?? []) as SwingLite[],
         (h.data ?? []) as CompletedLite[],
+        (i.data ?? []) as DrillLite[],
       ])
-    : [[], [], [], [], 0, [], [], []];
+    : [[], [], [], [], 0, [], [], [], []];
 
   const waitingByPupil = new Map<string, number>();
   for (const s of awaitingData) waitingByPupil.set(s.pupil_id, (waitingByPupil.get(s.pupil_id) ?? 0) + 1);
@@ -176,6 +187,21 @@ export default async function CoachDashboard() {
     })),
   );
   const atRiskByPupil = new Map(atRisk.map((a) => [a.pupilId, a]));
+  // Drills this week, per pupil — counted from the same
+  // drill_assignments rows the drills page and pupil page read,
+  // filtered to assignments created in the real current week
+  // (Mon–Sun). The dashboard used to show no drill counts at all,
+  // so a stale or misread card could never be reconciled with the
+  // database; now the three surfaces share one source of truth.
+  const mondayStr = mondayOfIso(todayStr);
+  const drillsByPupil = new Map<string, { assigned: number; done: number }>();
+  for (const a of drillsData) {
+    if ((a.created_at ?? "").slice(0, 10) < mondayStr) continue;
+    const cur = drillsByPupil.get(a.pupil_id) ?? { assigned: 0, done: 0 };
+    cur.assigned += 1;
+    if (a.completed) cur.done += 1;
+    drillsByPupil.set(a.pupil_id, cur);
+  }
   const needsAttention =
     tomorrowLessons.length > 0 || pendingRewardsCount > 0 || counts.unreadNotifications > 0 || atRisk.length > 0;
 
@@ -391,6 +417,7 @@ export default async function CoachDashboard() {
               const next = nextLesson.get(p.id);
               const goals = goalsByPupil.get(p.id);
               const packageName = packageByPupil.get(p.id);
+              const drillCount = drillsByPupil.get(p.id);
               // Sub-line: handicap range when set, then the package —
               // no stray "—" separator when there is no handicap.
               const subLine = [
@@ -410,6 +437,12 @@ export default async function CoachDashboard() {
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-slate-900">{p.full_name ?? p.email}</p>
                       <p className="text-xs text-slate-500">{subLine}</p>
+                      {drillCount && drillCount.assigned > 0 ? (
+                        <p className="text-xs text-slate-500">
+                          {drillCount.assigned} drill{drillCount.assigned === 1 ? "" : "s"} assigned ·{" "}
+                          {drillCount.done} done · {drillCount.assigned - drillCount.done} to do
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                   {goals?.focus ? (
