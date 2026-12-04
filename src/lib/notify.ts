@@ -194,21 +194,31 @@ export async function createNotification(input: {
     `notification created: id=${row.id} kind=${input.kind} recipient=${input.recipientRole}`,
   );
 
-  // Web push: the same notification, as a device push. Fire-and-
-  // forget and never throwing — sendPushToUser() no-ops when the
-  // VAPID keys aren't set and never rejects, so a push failure
-  // can never break the in-app notification (or the booking /
+  // Web push: the same notification, as a device push. AWAITED —
+  // this project is on Next 14, which has no `after()` /
+  // `waitUntil`, so awaiting is the only way to stop the
+  // serverless function freezing mid-send and silently dropping
+  // the push (which is what happened to Nik: his subscriptions
+  // exist server-side, yet nothing ever arrived). The wait is
+  // bounded inside sendPushToUser (5s per subscription, sends in
+  // parallel), so a dead push endpoint can't hang the request —
+  // and sendPushToUser never throws, so a push failure still
+  // can't break the in-app notification (or the booking /
   // payment behind it). This also covers the 07:00 lesson
-  // reminders, which go through createNotification too.
+  // reminders and chat messages, which all go through
+  // createNotification.
   if (targetId) {
-    sendPushToUser(targetId, {
-      title: input.title,
-      body: input.body,
-      url: pushUrlFor(input.kind, input.recipientRole, input.pupilId),
-      tag: `${input.kind}-${input.bookingId ?? input.paymentId ?? row.id}`,
-    }).catch(() => {
+    try {
+      await sendPushToUser(targetId, {
+        title: input.title,
+        body: input.body,
+        url: pushUrlFor(input.kind, input.recipientRole, input.pupilId),
+        tag: `${input.kind}-${input.bookingId ?? input.paymentId ?? row.id}`,
+      });
+    } catch (err) {
       // Already logged inside sendPushToUser; never reject.
-    });
+      console.error("push send failed:", err instanceof Error ? err.message : err);
+    }
   }
 
   if (coachEmailMuted) {

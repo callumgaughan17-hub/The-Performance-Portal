@@ -5,6 +5,12 @@
  * at a time. Subscribes this browser via the service worker's
  * pushManager and saves the subscription with POST
  * /api/push/subscribe; unsubscribing removes it server-side too.
+ * On mount it never trusts the browser alone: it asks the server
+ * (GET /api/push/subscribe?endpoint=…) whether this browser's
+ * subscription is actually registered, and shows unticked when it
+ * isn't — a failed subscribe POST used to leave the box ticked
+ * with no server row. A failed POST also removes the orphaned
+ * browser subscription so the next attempt starts clean.
  *
  * Renders nothing when this browser can't do push at all. On
  * iPhone push only works for the app installed to the home screen
@@ -57,8 +63,27 @@ export default function PushSubscribeToggle() {
     let cancelled = false;
     navigator.serviceWorker.ready
       .then((reg) => reg.pushManager.getSubscription())
-      .then((sub) => {
-        if (!cancelled) setState(sub ? "on" : "off");
+      .then(async (sub) => {
+        if (!sub) {
+          if (!cancelled) setState("off");
+          return;
+        }
+        // The browser holds a subscription — but is it registered
+        // server-side? A failed subscribe POST used to leave the
+        // box showing ticked with no server row, so the toggle
+        // never trusts the browser alone: it asks the server.
+        try {
+          const res = await fetch(
+            `/api/push/subscribe?endpoint=${encodeURIComponent(sub.endpoint)}`,
+          );
+          if (!res.ok) throw new Error(`check failed: ${res.status}`);
+          const data = (await res.json()) as { registered?: boolean };
+          if (!cancelled) setState(data.registered ? "on" : "off");
+        } catch {
+          // Can't reach the server — fall back to the local
+          // subscription state rather than claiming either way.
+          if (!cancelled) setState("on");
+        }
       })
       .catch(() => {
         if (!cancelled) setState("error");
@@ -87,7 +112,14 @@ export default function PushSubscribeToggle() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(sub.toJSON()),
       });
-      if (!res.ok) throw new Error(`subscribe failed: ${res.status}`);
+      if (!res.ok) {
+        // Don't leave an orphaned browser subscription the server
+        // knows nothing about — the toggle would show ticked next
+        // time with no server row. Remove it so the next attempt
+        // starts clean, then show unticked.
+        await sub.unsubscribe().catch(() => undefined);
+        throw new Error(`subscribe failed: ${res.status}`);
+      }
       setState("on");
     } catch (err) {
       console.error("push subscribe failed:", err);
