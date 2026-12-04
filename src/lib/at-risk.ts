@@ -6,7 +6,9 @@
  * Fixed thresholds (no settings UI for these):
  *  1. No practice logged in the last 14 days — only once the pupil
  *     joined more than 14 days ago, so a brand-new pupil is never
- *     flagged for this.
+ *     flagged for this. A round on the course counts as practice:
+ *     the date the caller passes is the later of the latest
+ *     practice log and the latest round.
  *  2. No completed lesson in the last 30 days AND no upcoming
  *     lesson booked.
  *  3. No swing uploaded in the last 21 days — only once the pupil
@@ -36,7 +38,9 @@ export type AtRiskInputs = {
   pupilId: string;
   /** profiles.created_at of the pupil. */
   joinedAt: string | null;
-  /** Latest practice_logs.log_date (YYYY-MM-DD), or null if never. */
+  /** Latest practice activity (YYYY-MM-DD) — the later of the
+   *  latest practice_logs.log_date and the latest rounds.round_date —
+   *  or null if neither exists. A round counts as practice. */
   lastPracticeDate: string | null;
   /** Latest swings.created_at, or null if never. */
   lastSwingAt: string | null;

@@ -22,6 +22,7 @@ type BookingLite = { pupil_id: string; lesson_date: string; start_time: string; 
 type GoalsLite = { pupil_id: string; current_handicap: number | null; goal_handicap: number | null; focus: string };
 type CreditLite = { pupil_id: string; package_name: string; lessons_total: number; lessons_used: number; expires_at: string | null };
 type PracticeLite = { pupil_id: string; log_date: string };
+type RoundLite = { pupil_id: string; round_date: string };
 type SwingLite = { pupil_id: string; created_at: string };
 type CompletedLite = { pupil_id: string; lesson_date: string };
 type DrillLite = { pupil_id: string; completed: boolean; created_at: string };
@@ -78,7 +79,7 @@ export default async function CoachDashboard() {
   const tomorrowDate = new Date();
   tomorrowDate.setDate(tomorrowDate.getDate() + 1);
   const tomorrowStr = bookingIsoDay(tomorrowDate);
-  const [awaitingData, bookingsData, goalsData, creditsData, pendingRewardsCount, practiceData, swingsData, completedData, drillsData]: [
+  const [awaitingData, bookingsData, goalsData, creditsData, pendingRewardsCount, practiceData, swingsData, completedData, drillsData, roundsData]: [
     AwaitingLite[],
     BookingLite[],
     GoalsLite[],
@@ -88,6 +89,7 @@ export default async function CoachDashboard() {
     SwingLite[],
     CompletedLite[],
     DrillLite[],
+    RoundLite[],
   ] = pupilIds.length
     ? await Promise.all([
         supabase.from("swings").select("pupil_id").eq("coach_id", user.id).eq("status", "awaiting"),
@@ -142,7 +144,16 @@ export default async function CoachDashboard() {
           .from("drill_assignments")
           .select("pupil_id, completed, created_at")
           .in("pupil_id", pupilIds),
-      ]).then(([a, b, c, d, e, f, g, h, i]) => [
+        // Rounds count as practice too (a pupil who played 9 holes
+        // today has practised today) — latest round per pupil feeds
+        // the same "last practice" date as the practice logs.
+        supabase
+          .from("rounds")
+          .select("pupil_id, round_date")
+          .in("pupil_id", pupilIds)
+          .order("round_date", { ascending: false })
+          .limit(500),
+      ]).then(([a, b, c, d, e, f, g, h, i, j]) => [
         (a.data ?? []) as AwaitingLite[],
         (b.data ?? []) as BookingLite[],
         (c.data ?? []) as GoalsLite[],
@@ -152,8 +163,9 @@ export default async function CoachDashboard() {
         (g.data ?? []) as SwingLite[],
         (h.data ?? []) as CompletedLite[],
         (i.data ?? []) as DrillLite[],
+        (j.data ?? []) as RoundLite[],
       ])
-    : [[], [], [], [], 0, [], [], [], []];
+    : [[], [], [], [], 0, [], [], [], [], []];
 
   const waitingByPupil = new Map<string, number>();
   for (const s of awaitingData) waitingByPupil.set(s.pupil_id, (waitingByPupil.get(s.pupil_id) ?? 0) + 1);
@@ -169,9 +181,14 @@ export default async function CoachDashboard() {
     if (!packageByPupil.has(cr.pupil_id)) packageByPupil.set(cr.pupil_id, cr.package_name);
   }
   // At-risk pupils — latest date per pupil wins (the reads above
-  // are ordered newest first); no rows means "never".
+  // are ordered newest first); no rows means "never". A round
+  // counts as practice, so the latest round date can win too.
   const lastPractice = new Map<string, string>();
   for (const r of practiceData) if (!lastPractice.has(r.pupil_id)) lastPractice.set(r.pupil_id, r.log_date);
+  for (const r of roundsData) {
+    const cur = lastPractice.get(r.pupil_id);
+    if (!cur || r.round_date > cur) lastPractice.set(r.pupil_id, r.round_date);
+  }
   const lastSwing = new Map<string, string>();
   for (const s of swingsData) if (!lastSwing.has(s.pupil_id)) lastSwing.set(s.pupil_id, s.created_at);
   const lastCompletedLesson = new Map<string, string>();

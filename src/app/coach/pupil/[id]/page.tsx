@@ -104,6 +104,19 @@ export default async function CoachPupilProfilePage(props: {
       .gte("log_date", practiceIsoDay(-30)),
   );
   const logs = (logsRes.data ?? []) as PracticeLogRow[];
+  // Latest round — a round counts as practice for the "Last
+  // practised" line, so the label uses whichever is newer.
+  const latestRoundRes = await safeQuery(
+    admin
+      .from("rounds")
+      .select("round_date")
+      .eq("pupil_id", pupil.id)
+      .order("round_date", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  );
+  const latestRoundDate =
+    (latestRoundRes.data as { round_date: string } | null)?.round_date ?? null;
   const streak = practiceStreak(logs);
   const weekSessions = sessionsThisWeek(logs);
   const creditsRes = await safeQuery(
@@ -240,7 +253,7 @@ export default async function CoachPupilProfilePage(props: {
               ) : null}
               {weekSessions} session{weekSessions === 1 ? "" : "s"} this week
             </p>
-            <p>{lastPracticedLabel(logs)}</p>
+            <p>{lastPracticedLabel(logs, latestRoundDate)}</p>
             <Link href="/coach/practice" className="inline-block text-sm font-semibold text-masters-700 underline">
               See practice and rounds →
             </Link>

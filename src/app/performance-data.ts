@@ -236,7 +236,9 @@ export function buildPerformanceData(args: {
     practice: {
       sessionsThisWeek: sessionsThisWeek(args.logs),
       streak: practiceStreak(args.logs),
-      lastPractised: lastPracticedLabel(args.logs),
+      // A round counts as practice — the label uses whichever is
+      // newer, the latest logged session or the latest round.
+      lastPractised: lastPracticedLabel(args.logs, sortedRounds[0]?.round_date ?? null),
       totalSessions: args.logs.length,
     },
   };

@@ -180,6 +180,7 @@ export default async function CoachPracticePage({
                 logs={(logs ?? []) as PracticeLogView[]}
                 coachView
                 canDelete
+                latestRoundDate={((rounds ?? []) as RoundRow[])[0]?.round_date ?? null}
               />
 
               <RoundsPanel

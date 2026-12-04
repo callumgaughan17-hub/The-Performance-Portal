@@ -35,12 +35,17 @@ export default function PracticeHistory({
   coachView,
   canDelete,
   limited = false,
+  latestRoundDate = null,
 }: {
   pupilName: string;
   logs: PracticeLogView[];
   coachView: boolean;
   canDelete: boolean;
   limited?: boolean;
+  /** Latest round date — a round counts as practice for the "Last
+   *  practised" line and the stale nudge, so the latest activity is
+   *  whichever is newer, session or round. */
+  latestRoundDate?: string | null;
 }) {
   const sorted = logs
     .slice()
@@ -59,9 +64,11 @@ export default function PracticeHistory({
       </section>
     );
   }
-  const stale =
-    sorted.length === 0 ||
-    (sorted[0] != null && sorted[0].log_date < isoDay(-6));
+  const latestActivity = [sorted[0]?.log_date ?? "", latestRoundDate ?? ""]
+    .filter(Boolean)
+    .sort()
+    .reverse()[0] ?? "";
+  const stale = !latestActivity || latestActivity < isoDay(-6);
   const firstName = pupilName.split(" ")[0];
 
   return (
@@ -77,7 +84,7 @@ export default function PracticeHistory({
           {thisWeek} session{thisWeek === 1 ? "" : "s"} this week
         </span>
       </div>
-      <p className="mt-1 text-sm text-slate-500">{lastPracticedLabel(sorted)}.</p>
+      <p className="mt-1 text-sm text-slate-500">{lastPracticedLabel(sorted, latestRoundDate)}.</p>
       {coachView && stale ? (
         <p className="mt-2 rounded-xl bg-amber-100 px-3 py-2 text-sm font-medium text-slate-700">
           ⚠ No practice logged in over a week — worth a nudge in your next message.

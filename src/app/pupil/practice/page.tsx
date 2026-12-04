@@ -132,6 +132,7 @@ export default async function PupilPracticePage() {
         coachView={false}
         canDelete
         limited={!isPaid}
+        latestRoundDate={((rounds ?? []) as RoundRow[])[0]?.round_date ?? null}
       />
 
       {isPaid ? (

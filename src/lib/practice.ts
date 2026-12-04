@@ -63,13 +63,16 @@ export function sessionsThisWeek(logs: PracticeLogRow[]): number {
   return logs.filter((l) => l.log_date >= from).length;
 }
 
-/** "Last practised …" label for the history header. */
-export function lastPracticedLabel(logs: PracticeLogRow[]): string {
-  if (logs.length === 0) return "No practice logged yet";
-  const latest = logs
-    .map((l) => l.log_date)
-    .sort()
-    .reverse()[0] ?? "";
+/** "Last practised …" label for the history header. A round on the
+ *  course counts as practice too (a pupil who played 9 holes today
+ *  has practised today), so the latest round date is folded in when
+ *  the caller passes it. Streaks and sessions-this-week stay
+ *  log-only — a round is not a practice session. */
+export function lastPracticedLabel(logs: PracticeLogRow[], latestRoundDate?: string | null): string {
+  const latestLog =
+    logs.length === 0 ? "" : (logs.map((l) => l.log_date).sort().reverse()[0] ?? "");
+  const latest = [latestLog, latestRoundDate ?? ""].filter(Boolean).sort().reverse()[0] ?? "";
+  if (!latest) return "No practice logged yet";
   if (latest === todayIso()) return "Last practised today";
   if (latest === isoDay(-1)) return "Last practised yesterday";
   return `Last practised ${latest}`;
