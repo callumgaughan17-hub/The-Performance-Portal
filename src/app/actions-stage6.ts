@@ -179,6 +179,14 @@ export async function deletePracticeLog(fd: FormData): Promise<Stage6Result> {
  * 72/14 for 18. Strokes Gained-style putting is worked out from
  * putts against the benchmark (32 for 18 holes, 16 for 9) — see
  * src/lib/practice.ts — and stored, so the averages tile can use it.
+ *
+ * Two entry modes, same action. "Quick totals" is the form as it
+ * always was. "Hole by hole" sends `entry_mode=hole-by-hole` with
+ * the holes as JSON (`holes_json`): the totals are computed from
+ * the holes on the server, never trusted from the client, the
+ * round row is inserted, then the hole rows — and if the hole
+ * insert fails the round row is deleted again, so a round is
+ * never left half-saved.
  */
 export async function logRound(
   _prev: Stage6Result,
@@ -204,50 +212,152 @@ export async function logRound(
   }
   const holesRaw = intOrNull(fd, "holes");
   const holes = holesRaw === 9 ? 9 : 18;
-  const gross = intOrNull(fd, "gross_score");
+
+  // Hole-by-hole mode: validate the holes, work the totals out
+  // from them, and fall through to the shared insert below.
+  type HoleRowInput = {
+    hole_number: number;
+    par: number;
+    score: number;
+    putts: number;
+    gir: boolean;
+    fairway: "hit" | "left" | "right" | null;
+    penalties: number;
+  };
+  let holeRows: HoleRowInput[] | null = null;
+  if (str(fd, "entry_mode") === "hole-by-hole") {
+    const holeStart = intOrNull(fd, "hole_start") ?? 1;
+    if (holes === 9 && holeStart !== 1 && holeStart !== 10) {
+      return { ok: false, error: "Pick the front 9 or the back 9." };
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(str(fd, "holes_json"));
+    } catch {
+      return { ok: false, error: "The hole-by-hole scorecard did not save — try again." };
+    }
+    if (!Array.isArray(parsed) || parsed.length !== holes) {
+      return { ok: false, error: `Fill in all ${holes} holes before saving.` };
+    }
+    const expected = Array.from({ length: holes }, (_, i) => holeStart + i);
+    const rows: HoleRowInput[] = [];
+    for (let i = 0; i < parsed.length; i++) {
+      const h = parsed[i] as Record<string, unknown>;
+      const holeNumber = Number(h.hole_number);
+      if (holeNumber !== expected[i]) {
+        return { ok: false, error: "The hole-by-hole scorecard did not save — try again." };
+      }
+      const par = Number(h.par);
+      const score = Number(h.score);
+      const putts = Number(h.putts);
+      const penalties = Number(h.penalties ?? 0);
+      if (![3, 4, 5].includes(par)) {
+        return { ok: false, error: `Hole ${holeNumber}: par should be 3, 4 or 5.` };
+      }
+      if (!Number.isInteger(score) || score < 1 || score > 15) {
+        return { ok: false, error: `Hole ${holeNumber}: score should be between 1 and 15.` };
+      }
+      if (!Number.isInteger(putts) || putts < 0 || putts > 6 || putts > score) {
+        return { ok: false, error: `Hole ${holeNumber}: putts cannot be more than the score on the hole.` };
+      }
+      if (!Number.isInteger(penalties) || penalties < 0 || penalties > 4) {
+        return { ok: false, error: `Hole ${holeNumber}: penalties should be between 0 and 4.` };
+      }
+      const fairwayRaw = h.fairway;
+      const fairway =
+        par === 3
+          ? null
+          : fairwayRaw === "hit" || fairwayRaw === "left" || fairwayRaw === "right"
+            ? fairwayRaw
+            : null;
+      rows.push({
+        hole_number: holeNumber,
+        par,
+        score,
+        putts,
+        gir: h.gir === true,
+        fairway,
+        penalties,
+      });
+    }
+    holeRows = rows;
+  }
+
+  const gross = holeRows
+    ? holeRows.reduce((s, h) => s + h.score, 0)
+    : intOrNull(fd, "gross_score");
   if (gross == null || gross <= 0 || gross > 250) {
     return { ok: false, error: "Add the gross score — total strokes for the round." };
   }
-  const parRaw = intOrNull(fd, "par");
-  const par = parRaw ?? (holes === 9 ? 36 : 72);
+  const par = holeRows
+    ? holeRows.reduce((s, h) => s + h.par, 0)
+    : (intOrNull(fd, "par") ?? (holes === 9 ? 36 : 72));
   if (par < 27 || par > 80) {
     return { ok: false, error: "Par should be between 27 and 80." };
   }
-  const gir = intOrNull(fd, "gir") ?? 0;
+  const gir = holeRows
+    ? holeRows.filter((h) => h.gir).length
+    : (intOrNull(fd, "gir") ?? 0);
   if (gir < 0 || gir > holes) {
     return { ok: false, error: `Greens in regulation should be between 0 and ${holes}.` };
   }
-  const putts = intOrNull(fd, "putts") ?? 0;
+  const putts = holeRows
+    ? holeRows.reduce((s, h) => s + h.putts, 0)
+    : (intOrNull(fd, "putts") ?? 0);
   if (putts < 0 || putts > 108) {
     return { ok: false, error: "Putts should be between 0 and 108." };
   }
-  const fairwaysTotalRaw = intOrNull(fd, "fairways_total");
-  const fairwaysTotal = fairwaysTotalRaw ?? (holes === 9 ? 7 : 14);
+  const fairwaysTotal = holeRows
+    ? holeRows.filter((h) => h.par !== 3).length
+    : (intOrNull(fd, "fairways_total") ?? (holes === 9 ? 7 : 14));
   if (fairwaysTotal < 0 || fairwaysTotal > 14) {
     return { ok: false, error: "Fairways in play should be between 0 and 14." };
   }
-  const fairwaysHit = intOrNull(fd, "fairways_hit") ?? 0;
+  const fairwaysHit = holeRows
+    ? holeRows.filter((h) => h.fairway === "hit").length
+    : (intOrNull(fd, "fairways_hit") ?? 0);
   if (fairwaysHit < 0 || fairwaysHit > fairwaysTotal) {
     return { ok: false, error: "Fairways hit cannot be more than fairways in play." };
   }
 
   const admin = createAdminClient();
-  const { error } = await admin.from("rounds").insert({
-    pupil_id: pupil.id,
-    coach_id: pupil.coach_id,
-    round_date: roundDate,
-    course: str(fd, "course"),
-    holes,
-    gross_score: gross,
-    par,
-    gir,
-    putts,
-    fairways_hit: fairwaysHit,
-    fairways_total: fairwaysTotal,
-    sg_putting: sgPuttingStyle(putts, holes),
-    note: str(fd, "note"),
-  });
-  if (error) return { ok: false, error: error.message };
+  const { data: round, error } = await admin
+    .from("rounds")
+    .insert({
+      pupil_id: pupil.id,
+      coach_id: pupil.coach_id,
+      round_date: roundDate,
+      course: str(fd, "course"),
+      holes,
+      gross_score: gross,
+      par,
+      gir,
+      putts,
+      fairways_hit: fairwaysHit,
+      fairways_total: fairwaysTotal,
+      sg_putting: sgPuttingStyle(putts, holes),
+      note: str(fd, "note"),
+    })
+    .select("id")
+    .single();
+  if (error || !round) return { ok: false, error: error?.message ?? "That round did not save." };
+  if (holeRows) {
+    const { error: holesError } = await admin.from("round_holes").insert(
+      holeRows.map((h) => ({ ...h, round_id: round.id })),
+    );
+    if (holesError) {
+      // Never leave a round half-saved: the totals row goes too.
+      await admin.from("rounds").delete().eq("id", round.id);
+      return {
+        ok: false,
+        error:
+          holesError.message.includes("does not exist") ||
+          holesError.message.includes("relation")
+            ? "Hole-by-hole rounds need the database update first — run supabase/schema-round-holes.sql in Supabase, then save again."
+            : holesError.message,
+      };
+    }
+  }
   revalidatePath("/pupil/practice");
   revalidatePath("/coach/practice");
   return { ok: true, savedLabel: roundDate };

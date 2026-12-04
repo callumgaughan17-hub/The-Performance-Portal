@@ -5,6 +5,8 @@ import {
   formatSg,
   puttsVsBenchmark,
   roundAverages,
+  summariseRoundHoles,
+  type RoundHoleRow,
   type RoundRow,
 } from "@/lib/practice";
 
@@ -13,13 +15,18 @@ import {
  * normalised per 18 holes, Strokes Gained-style putting) plus the
  * round-by-round history. Averages mix 9- and 18-hole rounds by
  * scaling per-hole rates to 18 holes, so the numbers stay
- * comparable — the footnote says so.
+ * comparable — the footnote says so. Rounds saved hole by hole
+ * show their scorecard (front/back totals, par 3/4/5 splits,
+ * 3-putts, fairway miss side); rounds saved as totals only —
+ * every round logged before hole-by-hole entry — display exactly
+ * as they always have.
  */
 export default function RoundsPanel({
   rounds,
   canDelete,
   shotCounts,
   shotsBase,
+  holesByRound: holesByRoundProp,
 }: {
   rounds: RoundRow[];
   canDelete: boolean;
@@ -27,11 +34,29 @@ export default function RoundsPanel({
   shotCounts?: Record<number, number>;
   /** Base path of the shot-entry page, e.g. "/coach/practice/shots". */
   shotsBase?: string;
+  /** Hole rows per round id, for rounds saved hole by hole. */
+  holesByRound?: Map<number, RoundHoleRow[]>;
 }) {
   const sorted = rounds
     .slice()
     .sort((a, b) => b.round_date.localeCompare(a.round_date) || b.id - a.id);
   const avg = roundAverages(sorted);
+  const holeRounds = sorted.filter((r) => (holesByRoundProp?.get(r.id)?.length ?? 0) > 0);
+  const threePuttsPerRound =
+    holeRounds.length === 0
+      ? null
+      : holeRounds.reduce(
+          (s, r) => s + summariseRoundHoles(holesByRoundProp?.get(r.id) ?? []).threePutts,
+          0,
+        ) / holeRounds.length;
+  const missLeft = holeRounds.reduce(
+    (s, r) => s + summariseRoundHoles(holesByRoundProp?.get(r.id) ?? []).missLeft,
+    0,
+  );
+  const missRight = holeRounds.reduce(
+    (s, r) => s + summariseRoundHoles(holesByRoundProp?.get(r.id) ?? []).missRight,
+    0,
+  );
 
   return (
     <div className="space-y-4">
@@ -76,6 +101,16 @@ export default function RoundsPanel({
             comparable. Strokes Gained-style putting is putts against
             the 32-putt benchmark (16 for 9 holes) — a simple
             benchmark comparison, not official Strokes Gained.
+            {threePuttsPerRound != null ? (
+              <>
+                {" "}Hole-by-hole rounds ({holeRounds.length}) average{" "}
+                {threePuttsPerRound.toFixed(1)} three-putts a round
+                {missLeft + missRight > 0
+                  ? `, with ${missLeft} fairway${missLeft === 1 ? "" : "s"} missed left and ${missRight} missed right`
+                  : ""}
+                .
+              </>
+            ) : null}
           </p>
         </section>
       ) : (
@@ -94,7 +129,12 @@ export default function RoundsPanel({
         <section className="card">
           <h2 className="font-display text-xl text-masters-800">Rounds</h2>
           <ul className="mt-2 divide-y divide-slate-100">
-            {sorted.map((r) => (
+            {sorted.map((r) => {
+              const holes = holesByRoundProp?.get(r.id) ?? [];
+              const summary = holes.length > 0 ? summariseRoundHoles(holes) : null;
+              const frontCount = holes.filter((h) => h.hole_number <= 9).length;
+              const backCount = holes.filter((h) => h.hole_number > 9).length;
+              return (
               <li key={r.id} className="py-3">
                 <div className="flex items-baseline justify-between gap-2">
                   <p className="font-semibold text-slate-900">
@@ -115,6 +155,114 @@ export default function RoundsPanel({
                     ? ` · SG putting ${formatSg(r.sg_putting)}`
                     : ""}
                 </p>
+                {summary ? (
+                  <p className="text-sm text-slate-500">
+                    3-putts: {summary.threePutts}
+                    {summary.missLeft + summary.missRight > 0
+                      ? ` · Missed fairways — ${summary.missLeft} left, ${summary.missRight} right`
+                      : ""}
+                  </p>
+                ) : null}
+                {summary ? (
+                  <details className="mt-2">
+                    <summary className="cursor-pointer text-sm font-semibold text-masters-700 underline">
+                      Hole by hole
+                    </summary>
+                    <div className="mt-2 overflow-x-auto">
+                      <table className="w-full min-w-[420px] text-sm">
+                        <thead>
+                          <tr className="text-left text-xs font-bold tracking-wide text-slate-500">
+                            <th className="py-1 pr-2">Hole</th>
+                            <th className="py-1 pr-2">Par</th>
+                            <th className="py-1 pr-2">Score</th>
+                            <th className="py-1 pr-2">Putts</th>
+                            <th className="py-1 pr-2">GIR</th>
+                            <th className="py-1 pr-2">Fairway</th>
+                            <th className="py-1">Pen.</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {holes.map((h) => (
+                            <tr key={h.hole_number} className="border-t border-slate-100">
+                              <td className="py-1 pr-2 font-semibold">{h.hole_number}</td>
+                              <td className="py-1 pr-2">{h.par}</td>
+                              <td className="py-1 pr-2 font-semibold">
+                                {h.score}
+                                <span className="font-normal text-slate-500">
+                                  {" "}
+                                  ({h.score - h.par > 0 ? "+" : ""}
+                                  {h.score - h.par})
+                                </span>
+                              </td>
+                              <td className="py-1 pr-2">{h.putts}</td>
+                              <td className="py-1 pr-2">{h.gir ? "✓" : "—"}</td>
+                              <td className="py-1 pr-2">
+                                {h.par === 3
+                                  ? "—"
+                                  : h.fairway === "hit"
+                                    ? "Hit"
+                                    : h.fairway === "left"
+                                      ? "Left"
+                                      : h.fairway === "right"
+                                        ? "Right"
+                                        : "—"}
+                              </td>
+                              <td className="py-1">{h.penalties > 0 ? h.penalties : "—"}</td>
+                            </tr>
+                          ))}
+                          {frontCount > 0 && backCount > 0 ? (
+                            <>
+                              <tr className="border-t border-slate-200 font-semibold">
+                                <td className="py-1 pr-2">Out</td>
+                                <td className="py-1 pr-2">{summary.front.par}</td>
+                                <td className="py-1 pr-2">
+                                  {summary.front.gross} (
+                                  {summary.front.gross - summary.front.par > 0 ? "+" : ""}
+                                  {summary.front.gross - summary.front.par})
+                                </td>
+                                <td className="py-1 pr-2">{summary.front.putts}</td>
+                                <td className="py-1 pr-2">
+                                  {summary.front.gir}/{frontCount}
+                                </td>
+                                <td className="py-1 pr-2" colSpan={2} />
+                              </tr>
+                              <tr className="border-t border-slate-200 font-semibold">
+                                <td className="py-1 pr-2">In</td>
+                                <td className="py-1 pr-2">{summary.back.par}</td>
+                                <td className="py-1 pr-2">
+                                  {summary.back.gross} (
+                                  {summary.back.gross - summary.back.par > 0 ? "+" : ""}
+                                  {summary.back.gross - summary.back.par})
+                                </td>
+                                <td className="py-1 pr-2">{summary.back.putts}</td>
+                                <td className="py-1 pr-2">
+                                  {summary.back.gir}/{backCount}
+                                </td>
+                                <td className="py-1 pr-2" colSpan={2} />
+                              </tr>
+                            </>
+                          ) : null}
+                        </tbody>
+                      </table>
+                    </div>
+                    <p className="mt-2 text-sm text-slate-600">
+                      {([3, 4, 5] as const)
+                        .map((par) => {
+                          const b = summary.byPar[par];
+                          if (b.holes === 0) return null;
+                          const avgScore = (b.gross / b.holes).toFixed(1);
+                          const girPct = Math.round((b.gir / b.holes) * 100);
+                          const fw =
+                            par === 3
+                              ? null
+                              : ` · Fairways ${b.fairwaysHit}/${b.fairwaysInPlay}`;
+                          return `Par ${par}s: ${avgScore} avg over ${b.holes} hole${b.holes === 1 ? "" : "s"} · GIR ${girPct}%${fw ?? ""}`;
+                        })
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </details>
+                ) : null}
                 {r.note ? <p className="mt-0.5 text-sm text-slate-700">{r.note}</p> : null}
                 {shotsBase ? (
                   <p className="mt-1">
@@ -146,7 +294,8 @@ export default function RoundsPanel({
                   </form>
                 ) : null}
               </li>
-            ))}
+              );
+            })}
           </ul>
         </section>
       ) : null}

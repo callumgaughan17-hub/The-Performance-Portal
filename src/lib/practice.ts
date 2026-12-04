@@ -85,7 +85,7 @@ export function lastPracticedLabel(logs: PracticeLogRow[]): string {
  * benchmark minus putts — 29 putts over 18 holes is +3.0. This is
  * a plain benchmark comparison, labelled "Strokes Gained-style"
  * wherever it is shown — never official on-course Strokes Gained,
- * which needs hole-by-hole data the app does not collect.
+ * which needs per-putt distances the app does not collect.
  * (The Muse prototype takes this number by hand; the hosted app
  * works it out from putts instead, so the pupil never has to.)
  */
@@ -234,4 +234,151 @@ export function shotCountsByRound(shots: RoundShotRow[]): Record<number, number>
   const counts: Record<number, number> = {};
   for (const s of shots) counts[s.round_id] = (counts[s.round_id] ?? 0) + 1;
   return counts;
+}
+
+/* ------------------------------------------------------------------ */
+/* Hole-by-hole rounds (round_holes table)                             */
+/* ------------------------------------------------------------------ */
+
+/** One row of the round_holes table, as the app reads it. */
+export type RoundHoleRow = {
+  id: number;
+  round_id: number;
+  hole_number: number;
+  par: number;
+  score: number;
+  putts: number;
+  gir: boolean;
+  fairway: "hit" | "left" | "right" | null;
+  penalties: number;
+};
+
+/**
+ * GIR, derived: the green was reached in (score − putts) strokes,
+ * and it counts as in regulation when that is ≤ par − 2. The form
+ * shows the derived value and lets the pupil/coach tap to override
+ * it (a chip-in, say, can read oddly against the formula).
+ */
+export function deriveGir(par: number, score: number, putts: number): boolean {
+  return score - putts <= par - 2;
+}
+
+/**
+ * Fetch a pupil's round holes for the given round ids, hole order.
+ * Returns [] when the table does not exist yet
+ * (supabase/schema-round-holes.sql not run) or the query fails —
+ * the pages render totals-only, never crash. The code push and the
+ * SQL run can happen in either order.
+ */
+export async function fetchRoundHoles(
+  supabase: SupabaseClient,
+  roundIds: number[],
+): Promise<RoundHoleRow[]> {
+  if (roundIds.length === 0) return [];
+  try {
+    const { data, error } = await supabase
+      .from("round_holes")
+      .select("*")
+      .in("round_id", roundIds)
+      .order("hole_number", { ascending: true });
+    if (error || !data) return [];
+    return data as RoundHoleRow[];
+  } catch {
+    return [];
+  }
+}
+
+/** Holes of each round, keyed by round id, hole order. */
+export function holesByRound(holes: RoundHoleRow[]): Map<number, RoundHoleRow[]> {
+  const map = new Map<number, RoundHoleRow[]>();
+  for (const h of holes) {
+    const list = map.get(h.round_id) ?? [];
+    list.push(h);
+    map.set(h.round_id, list);
+  }
+  for (const list of map.values()) {
+    list.sort((a, b) => a.hole_number - b.hole_number);
+  }
+  return map;
+}
+
+export type RoundHoleSummary = {
+  holes: number;
+  gross: number;
+  par: number;
+  putts: number;
+  gir: number;
+  threePutts: number;
+  fairwaysHit: number;
+  fairwaysInPlay: number;
+  missLeft: number;
+  missRight: number;
+  front: { gross: number; par: number; putts: number; gir: number };
+  back: { gross: number; par: number; putts: number; gir: number };
+  /** Scoring average, GIR % and fairways, split by par 3/4/5. */
+  byPar: Record<
+    3 | 4 | 5,
+    { holes: number; gross: number; gir: number; fairwaysHit: number; fairwaysInPlay: number }
+  >;
+};
+
+/** Totals, splits and miss counts for one round's hole rows. */
+export function summariseRoundHoles(holes: RoundHoleRow[]): RoundHoleSummary {
+  const byPar: RoundHoleSummary["byPar"] = {
+    3: { holes: 0, gross: 0, gir: 0, fairwaysHit: 0, fairwaysInPlay: 0 },
+    4: { holes: 0, gross: 0, gir: 0, fairwaysHit: 0, fairwaysInPlay: 0 },
+    5: { holes: 0, gross: 0, gir: 0, fairwaysHit: 0, fairwaysInPlay: 0 },
+  };
+  const front = { gross: 0, par: 0, putts: 0, gir: 0 };
+  const back = { gross: 0, par: 0, putts: 0, gir: 0 };
+  let gross = 0;
+  let par = 0;
+  let putts = 0;
+  let gir = 0;
+  let threePutts = 0;
+  let fairwaysHit = 0;
+  let fairwaysInPlay = 0;
+  let missLeft = 0;
+  let missRight = 0;
+  for (const h of holes) {
+    gross += h.score;
+    par += h.par;
+    putts += h.putts;
+    if (h.gir) gir += 1;
+    if (h.putts >= 3) threePutts += 1;
+    if (h.par !== 3) {
+      fairwaysInPlay += 1;
+      if (h.fairway === "hit") fairwaysHit += 1;
+      if (h.fairway === "left") missLeft += 1;
+      if (h.fairway === "right") missRight += 1;
+    }
+    const half = h.hole_number <= 9 ? front : back;
+    half.gross += h.score;
+    half.par += h.par;
+    half.putts += h.putts;
+    if (h.gir) half.gir += 1;
+    const bucket = byPar[h.par as 3 | 4 | 5];
+    bucket.holes += 1;
+    bucket.gross += h.score;
+    if (h.gir) bucket.gir += 1;
+    if (h.par !== 3) {
+      bucket.fairwaysInPlay += 1;
+      if (h.fairway === "hit") bucket.fairwaysHit += 1;
+    }
+  }
+  return {
+    holes: holes.length,
+    gross,
+    par,
+    putts,
+    gir,
+    threePutts,
+    fairwaysHit,
+    fairwaysInPlay,
+    missLeft,
+    missRight,
+    front,
+    back,
+    byPar,
+  };
 }

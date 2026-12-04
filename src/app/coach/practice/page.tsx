@@ -9,7 +9,12 @@ import PracticeHistory, { type PracticeLogView } from "@/app/practice-history";
 import RoundForm from "@/app/round-form";
 import RoundsPanel from "@/app/rounds-panel";
 import type { RoundRow } from "@/lib/practice";
-import { fetchRoundShots, shotCountsByRound } from "@/lib/practice";
+import {
+  fetchRoundHoles,
+  fetchRoundShots,
+  holesByRound,
+  shotCountsByRound,
+} from "@/lib/practice";
 import EmptyState from "@/app/empty-state";
 
 /** Coach practice — pick a pupil, see their logs and rounds, log for them. */
@@ -63,6 +68,15 @@ export default async function CoachPracticePage({
   // (schema-round-shots.sql not run) — the page still renders.
   const shots = pupil
     ? await fetchRoundShots(
+        supabase,
+        (rounds ?? []).map((r) => (r as RoundRow).id),
+      )
+    : [];
+  // Hole-by-hole rounds: [] when the round_holes table does not
+  // exist yet (schema-round-holes.sql not run) — rounds then show
+  // as totals only, as they always have.
+  const holes = pupil
+    ? await fetchRoundHoles(
         supabase,
         (rounds ?? []).map((r) => (r as RoundRow).id),
       )
@@ -147,6 +161,7 @@ export default async function CoachPracticePage({
                 canDelete
                 shotCounts={shotCountsByRound(shots)}
                 shotsBase="/coach/practice/shots"
+                holesByRound={holesByRound(holes)}
               />
 
               <RoundForm
