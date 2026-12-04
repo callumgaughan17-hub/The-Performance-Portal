@@ -37,7 +37,7 @@ export default async function CoachInboxPage() {
           ← Dashboard
         </Link>
       </section>
-      <InboxList notifications={notifications} />
+      <InboxList notifications={notifications} messagesHref="/coach/messages" />
     </div>
   );
 }

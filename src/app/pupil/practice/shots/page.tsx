@@ -83,6 +83,7 @@ export default async function PupilRoundShotsPage({
       pupilId={session.userId}
       backHref="/pupil/practice"
       handicap={handicap}
+      viewerId={session.userId}
     />
   );
 }

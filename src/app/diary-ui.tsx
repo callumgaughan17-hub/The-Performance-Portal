@@ -442,8 +442,15 @@ export default function DiaryView(props: {
                                 : `${packageBar(b.packageName)} bg-white shadow-sm`
                           }`}
                         >
-                          <span className={`block text-xs font-bold text-slate-900 ${cancelled ? "line-through" : ""}`}>
-                            {fmtTime(b.start_time)} — {name}
+                          {/* Times on their own line (start–end),
+                            name below, wrapping — the old single line
+                            "10:30am — Name" clipped the end time and
+                            the name in the narrow columns. */}
+                          <span className="block text-xs font-bold text-slate-900">
+                            {fmtTime(b.start_time)} – {endTime(b.start_time)}
+                          </span>
+                          <span className={`block break-words text-xs font-semibold text-slate-700 ${cancelled ? "line-through" : ""}`}>
+                            {name}
                           </span>
                           <span className="block text-[11px] text-slate-500">
                             {b.packageName ?? "Lesson"}

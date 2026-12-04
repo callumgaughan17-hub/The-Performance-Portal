@@ -87,6 +87,15 @@ export default function RewardCard({
         <span className="rounded-lg border border-dashed border-yellow-500 bg-amber-50 px-3 py-1.5 font-mono text-sm font-bold tracking-wide text-slate-800">
           {reward.code}
         </span>
+        {/* The code is shown while pending, but it is NOT redeemable
+          until the coach approves it (markRewardUsed refuses
+          anything not "available", and no checkout path consumes a
+          code directly). Say so on the card itself. */}
+        {reward.status === "pending" ? (
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+            Not usable until approved
+          </span>
+        ) : null}
         {reward.expires_at ? (
           <span className="text-xs font-medium text-slate-500">
             {reward.status === "used"

@@ -14,6 +14,7 @@ import {
   isoDay,
   parseIsoDay,
   slotOnByDefault,
+  slotHasPassed,
 } from "@/lib/booking";
 import { getStripe, stripeNotConfiguredError, appUrl } from "@/lib/stripe";
 import {
@@ -497,6 +498,15 @@ export async function bookLesson(
     return {
       ok: false,
       error: "Lessons can only be booked up to 14 days ahead. Pick a day in the next two weeks.",
+    };
+  }
+  // The booking form hides past slots, but the server must reject
+  // them too — a forged POST could otherwise book a lesson that
+  // has already started.
+  if (slotHasPassed(date, time)) {
+    return {
+      ok: false,
+      error: `The ${fmtTime(time)} slot on ${fmtDay(date)} has already started. Pick a later slot.`,
     };
   }
   const admin = createAdminClient();

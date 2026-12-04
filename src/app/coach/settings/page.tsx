@@ -404,7 +404,7 @@ export default async function CoachSettingsPage() {
                         )}
                       </p>
                       <p className="text-xs text-slate-500">
-                        {p.lessons_count} × 60-min lesson{p.lessons_count > 1 ? "s" : ""} · credits last {p.duration_days} days
+                        {`${p.lessons_count} × 60-min lesson${p.lessons_count > 1 ? "s" : ""} · credits last ${p.duration_days} days`}
                         {!p.active ? " · Hidden from pupils" : ""}
                       </p>
                       {p.blurb ? <p className="mt-1 text-sm text-slate-600">{p.blurb}</p> : null}
@@ -492,15 +492,17 @@ export default async function CoachSettingsPage() {
           <div className="grid grid-cols-3 gap-2">
             <div>
               <label className="label" htmlFor="settings-pkg-price">Price (pence)</label>
-              <input id="settings-pkg-price" name="price_pence" type="number" min={0} step={100} className="input" required placeholder="19900" />
+              <input id="settings-pkg-price" name="price_pence" type="number" min={0} step={100} className="input" required placeholder="e.g. 19900" />
             </div>
             <div>
               <label className="label" htmlFor="settings-pkg-lessons">Lessons</label>
-              <input id="settings-pkg-lessons" name="lessons_count" type="number" min={1} max={52} className="input" required placeholder="5" />
+              <input id="settings-pkg-lessons" name="lessons_count" type="number" min={1} max={52} className="input" required placeholder="e.g. 5" />
             </div>
             <div>
               <label className="label" htmlFor="settings-pkg-days">Lasts (days)</label>
-              <input id="settings-pkg-days" name="duration_days" type="number" min={1} max={365} defaultValue={90} className="input" required />
+              {/* No defaultValue: a new package must start blank, not
+                pre-filled with the last package's 90 days. */}
+              <input id="settings-pkg-days" name="duration_days" type="number" min={1} max={365} className="input" required placeholder="e.g. 90" />
             </div>
           </div>
           <div>

@@ -97,7 +97,9 @@ export function sgAreas(
     { label: "Approach 120–180y", value: approachLong ?? stored(c.sg_approach_long), estimated: approachLong != null },
     { label: "Approach 60–100y", value: approachShort ?? stored(c.sg_approach_short), estimated: approachShort != null },
     { label: "Short game", value: stored(c.sg_short_game), estimated: false },
-    { label: "Putting (entered by hand)", value: c.sg_putting, estimated: false },
+    // A stored 0 means "not entered" here too (see stored() above)
+    // — a 0 putting figure renders as "—", never as +0.0.
+    { label: "Putting (entered by hand)", value: stored(c.sg_putting ?? 0), estimated: false },
   ];
 }
 
@@ -106,11 +108,26 @@ export function weakestArea(
   benchmark: Benchmark = "scratch",
   handicap: number | null = null,
 ): string {
+  return weakestAreaDetail(c, benchmark, handicap).label;
+}
+
+/**
+ * The weakest SG area AND its value, so callers can say "leak"
+ * only when the area is actually losing strokes — when every
+ * area is gaining, the weakest is still the weakest, but it is
+ * not a leak.
+ */
+export function weakestAreaDetail(
+  c: CombineRow,
+  benchmark: Benchmark = "scratch",
+  handicap: number | null = null,
+): { label: string; value: number | null } {
   const areas = sgAreas(c, benchmark, handicap).filter(
     (a): a is SgArea & { value: number } => a.value != null,
   );
   areas.sort((a, b) => a.value - b.value);
-  return areas[0]?.label ?? "—";
+  const weakest = areas[0];
+  return { label: weakest?.label ?? "—", value: weakest?.value ?? null };
 }
 
 export function fmtHcp(v: number | null | undefined): string {

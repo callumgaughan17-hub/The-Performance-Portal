@@ -1,9 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { YARDAGES, combineSource, parseScores, sgAreas, weakestArea, type CombineRow } from "@/lib/combine";
+import { YARDAGES, combineSource, parseScores, sgAreas, weakestAreaDetail, type CombineRow } from "@/lib/combine";
 import { handicapLabel, SgBenchmarkToggle, useSgBenchmark } from "@/app/sg-benchmark-toggle";
 import { formatSg } from "@/lib/practice";
+
+/** "Biggest leak" only when the weakest area is actually losing
+ * strokes; when every area is gaining, it is the weakest area,
+ * still gaining. Shared by the headline line and the history rows. */
+function WeakestLabel({
+  test,
+  benchmark,
+  handicap,
+}: {
+  test: CombineRow;
+  benchmark: "scratch" | "tour" | "handicap";
+  handicap: number | null;
+}) {
+  const weakest = weakestAreaDetail(test, benchmark, handicap);
+  const losing = weakest.value != null && weakest.value < 0;
+  return (
+    <>
+      {losing ? "Biggest leak: " : "Weakest area: "}
+      <span className="font-semibold text-slate-900">{weakest.label}</span>
+      {!losing && weakest.value != null
+        ? ` — still gaining (${formatSg(weakest.value)} per shot)`
+        : ""}
+    </>
+  );
+}
 
 /** Strokes Gained-STYLE bars, weakest area first. */
 function SgBars({
@@ -86,6 +111,7 @@ export function CombinePanel({
   selectedId,
   baseHref,
   handicap,
+  viewerId,
 }: {
   tests: CombineRow[];
   limited: boolean;
@@ -93,8 +119,11 @@ export function CombinePanel({
   baseHref?: string;
   /** The pupil's stored handicap (Targets & Goals) — null when unset. */
   handicap?: number | null;
+  /** The signed-in viewer — scopes the stored SG benchmark to
+   *  their account (see sg-benchmark-toggle). */
+  viewerId?: string | null;
 }) {
-  const { benchmark, setBenchmark } = useSgBenchmark(handicap ?? null);
+  const { benchmark, setBenchmark } = useSgBenchmark(handicap ?? null, viewerId ?? null);
   const against =
     benchmark === "scratch"
       ? "scratch"
@@ -167,11 +196,11 @@ export function CombinePanel({
           </div>
           {previousScore != null && !limited && change != null ? (
             <p className="rounded-xl bg-slate-50 px-3 py-2 text-center">
-              <span className="block text-xs font-medium text-slate-500">LAST TEST</span>
+              <span className="block text-xs font-medium text-slate-500">PREVIOUS TEST</span>
               <span className="font-display text-xl text-slate-900">{previousScore}</span>
               <span className={`block text-sm font-semibold ${change >= 0 ? "text-masters-700" : "text-red-600"}`}>
                 {change >= 0 ? "+" : ""}
-                {change.toFixed(1)} pts
+                {change.toFixed(1)} pts since the previous test
               </span>
             </p>
           ) : null}
@@ -188,7 +217,7 @@ export function CombinePanel({
           Free pupils (latest score only) do not see it either. */}
         {!limited ? (
           <p className="mt-3 text-sm text-slate-600">
-            Biggest leak: <span className="font-semibold text-slate-900">{weakestArea(shown, benchmark, handicap ?? null)}</span>
+            <WeakestLabel test={shown} benchmark={benchmark} handicap={handicap ?? null} />
           </p>
         ) : null}
       </section>
@@ -251,9 +280,11 @@ export function CombinePanel({
             <p className="mb-4 mt-1 text-sm text-slate-500">
               From the {shown.test_date} test ({combineSource(shown).label}). Weakest area first.
               Driving and Approach are worked out from this test&apos;s
-              yardage numbers, against {against} (estimated). Short game
-              and putting are entered by hand — skills tests do not
-              test putting.
+              yardage numbers, against {against} (estimated). Each
+              figure is the average per shot across its yardages, so
+              one yardage can be negative while the area average is
+              positive. Short game and putting are entered by hand —
+              skills tests do not test putting.
             </p>
             <SgBars combine={shown} benchmark={benchmark} handicap={handicap ?? null} />
           </section>
@@ -283,7 +314,9 @@ export function CombinePanel({
                         ) : null}
                       </span>
                       <span className="font-display text-lg">{t.total_score > 0 ? t.total_score : "—"}</span>
-                      <span className="text-sm text-slate-500">Leak: {weakestArea(t, benchmark, handicap ?? null)}</span>
+                      <span className="text-sm text-slate-500">
+                        <WeakestLabel test={t} benchmark={benchmark} handicap={handicap ?? null} />
+                      </span>
                     </>
                   );
                   return (

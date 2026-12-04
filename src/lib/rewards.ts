@@ -8,9 +8,9 @@
  *
  *  * Goal reached: current handicap <= goal handicap (Targets &
  *    Goals) earns 15% off the next package. Paid-tier only.
- *  * Free coffee: every drill set for the week (week_label
- *    'This week') ticked off earns a free coffee. Paid-tier only,
- *    at most one per week.
+ *  * Free coffee: every drill set for the current week (created
+ *    in the real Mon–Sun week) ticked off earns a free coffee.
+ *    Paid-tier only, at most one per week.
  *  * Referral: a player who joins with your code earns you 10% off
  *    the next package. Free and Paid alike.
  *  * Every earned voucher starts 'pending' — the coach approves it
@@ -511,8 +511,18 @@ export async function maybeIssueGoalReward(
 
 /**
  * Coffee rule (prototype checkWeeklyReward): at least one drill
- * is set for this week and every one of them is ticked off.
+ * is set for the CURRENT week and every one of them is ticked off.
  * At most one coffee per calendar week (Monday key).
+ *
+ * "This week" is the real current week (Mon–Sun, by created_at) —
+ * NOT the drill_assignments.week_label literal, which holds the
+ * string "This week" on every row ever written and can never tell
+ * weeks apart. The old week_label query let an uncompleted drill
+ * from a past week block this week's coffee forever, and let a
+ * coffee earned in an earlier week sit next to a "one drill left"
+ * count for this week. Every surface that talks about "this week"
+ * (dashboard counts, drills page, pupil drills, Rewards) now
+ * reads the same created_at >= Monday set.
  */
 export async function maybeIssueCoffeeReward(
   admin: SupabaseClient,
@@ -521,10 +531,14 @@ export async function maybeIssueCoffeeReward(
   try {
     const { data } = await admin
       .from("drill_assignments")
-      .select("completed")
-      .eq("pupil_id", pupil.id)
-      .eq("week_label", "This week");
-    const rows = (data ?? []) as { completed: boolean }[];
+      .select("completed, created_at")
+      .eq("pupil_id", pupil.id);
+    // Current week only (Mon–Sun, by created_at) — see the header
+    // above: week_label is a literal that never rotates.
+    const monday = weekMondayIso();
+    const rows = ((data ?? []) as { completed: boolean; created_at: string | null }[]).filter(
+      (r) => (r.created_at ?? "").slice(0, 10) >= monday,
+    );
     if (rows.length === 0) return { ok: false, reason: "no-drills" };
     if (!rows.every((r) => r.completed)) {
       return { ok: false, reason: "not-all-done" };

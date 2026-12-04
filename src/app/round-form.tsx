@@ -32,12 +32,16 @@ export default function RoundForm({
   pupilId,
   pupilLabel,
   handicap,
+  viewerId,
 }: {
   pupilId: string;
   pupilLabel: string;
   /** The pupil's stored handicap — drives the SG benchmark on the
    *  inline shots. Null when unset (benchmark falls back to scratch). */
   handicap?: number | null;
+  /** The signed-in viewer — scopes the stored SG benchmark to
+   *  their account (see sg-benchmark-toggle). */
+  viewerId?: string | null;
 }) {
   const [formKey, setFormKey] = useState(0);
   return (
@@ -46,6 +50,7 @@ export default function RoundForm({
       pupilId={pupilId}
       pupilLabel={pupilLabel}
       handicap={handicap ?? null}
+      viewerId={viewerId ?? null}
       onReset={() => setFormKey((k) => k + 1)}
     />
   );
@@ -88,11 +93,15 @@ function RoundFormInner({
   pupilId,
   pupilLabel,
   handicap,
+  viewerId,
   onReset,
 }: {
   pupilId: string;
   pupilLabel: string;
   handicap: number | null;
+  /** The signed-in viewer — scopes the stored SG benchmark to
+   *  their account (see sg-benchmark-toggle). */
+  viewerId?: string | null;
   onReset: () => void;
 }) {
   const [state, action] = useFormState<Stage6Result, FormData>(logRound, {
@@ -392,7 +401,10 @@ function RoundFormInner({
           <input type="hidden" name="shots_json" value={shotsJson} />
           <div className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-800">
             Gross {totals.gross} ({totals.vsPar > 0 ? "+" : ""}
-            {totals.vsPar} vs par {totals.par}) · Putts {totals.putts}
+            {totals.vsPar} vs par {totals.par}) · Putts{" "}
+            {totals.puttsMissing > 0
+              ? "—"
+              : totals.putts}
             {totals.puttsMissing > 0 ? ` (${totals.puttsMissing} to enter)` : ""} · GIR{" "}
             {totals.gir}/{holeCount} · Fairways {totals.hit}/{totals.inPlay} · SG
             putting{" "}
@@ -556,6 +568,7 @@ function RoundFormInner({
                             holeLength={holeShots[0]?.hole_length_yards ?? null}
                             shots={holeShots}
                             handicap={handicap}
+                            viewerId={viewerId ?? null}
                             onAdd={(shot) => addPendingShot(h.hole, shot)}
                             onRemove={(tempId) => removePendingShot(h.hole, tempId)}
                           />

@@ -321,7 +321,7 @@ export default async function CoachDashboard() {
             ))}
             {counts.unreadNotifications > 0 ? (
               <Link href="/coach/inbox" className="block rounded-2xl border border-gold bg-white p-3.5 text-sm leading-6 text-slate-800">
-                ✉ <span className="font-semibold">{counts.unreadNotifications} unread in your inbox</span> →
+                ✉ <span className="font-semibold">{counts.unreadNotifications} unread notifications</span> →
               </Link>
             ) : null}
           </div>

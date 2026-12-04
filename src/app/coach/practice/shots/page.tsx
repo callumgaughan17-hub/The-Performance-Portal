@@ -87,6 +87,7 @@ export default async function CoachRoundShotsPage({
       pupilId={r.pupil_id}
       backHref={`/coach/practice?pupil=${r.pupil_id}`}
       handicap={handicap}
+      viewerId={session.userId}
     />
   );
 }

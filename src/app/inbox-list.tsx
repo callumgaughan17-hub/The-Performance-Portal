@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   markNotificationRead,
   markAllNotificationsRead,
@@ -37,15 +38,22 @@ function kindLabel(kind: string): string {
  * The Inbox list — every in-app notification for the signed-in
  * coach or pupil, newest first. Unread rows (read_at null) are
  * highlighted; each has a Mark read button, plus Mark all read
- * at the top. Email delivery is shown per row when known
- * (sent / failed / not_configured) — the in-app row is the record
- * that always exists, email is best-effort.
+ * at the top. Long bodies are expandable (tap to read the full
+ * text); message-kind rows link through to the full thread.
+ * Email delivery is shown per row when known (sent / failed) —
+ * except for message notifications, which never email by design,
+ * so no email flag is shown for those. The in-app row is the
+ * record that always exists; email is best-effort.
  * Shared by /coach/inbox and /pupil/inbox.
  */
 export default function InboxList({
   notifications,
+  /** Where the full message thread lives ("/coach/messages" or
+   *  "/pupil/messages") — message-kind rows link there. */
+  messagesHref,
 }: {
   notifications: NotificationRow[];
+  messagesHref?: string;
 }) {
   const unread = notifications.filter((n) => !n.read_at).length;
   return (
@@ -65,8 +73,7 @@ export default function InboxList({
           <p className="font-display text-xl text-masters-800">Inbox empty</p>
           <p className="mt-2 text-sm text-slate-500">
             Booking, payment, lesson, feedback and drill notifications
-            will land here — and by email too, once the coach sets up
-            Resend (see the README).
+            will land here — and by email too.
           </p>
         </div>
       ) : (
@@ -90,7 +97,26 @@ export default function InboxList({
                   {kindLabel(n.kind)}
                 </span>
               </div>
-              {n.body ? <p className="text-sm text-slate-600">{n.body}</p> : null}
+              {n.body ? (
+                n.body.length > 140 ? (
+                  <details className="text-sm text-slate-600">
+                    <summary className="cursor-pointer">
+                      {n.body.slice(0, 137)}…{" "}
+                      <span className="font-semibold text-masters-700 underline">Show more</span>
+                    </summary>
+                    <p className="mt-1">{n.body}</p>
+                  </details>
+                ) : (
+                  <p className="text-sm text-slate-600">{n.body}</p>
+                )
+              ) : null}
+              {n.kind === "message" && messagesHref ? (
+                <p className="text-sm">
+                  <Link href={messagesHref} className="font-semibold text-masters-700 underline">
+                    Read the full message →
+                  </Link>
+                </p>
+              ) : null}
               <p className="text-xs text-slate-500">
                 {new Date(n.created_at).toLocaleString("en-GB", {
                   day: "numeric",
@@ -98,10 +124,10 @@ export default function InboxList({
                   hour: "2-digit",
                   minute: "2-digit",
                 })}
-                {n.email_status === "sent"
-                  ? " · emailed"
-                  : n.email_status === "not_configured"
-                    ? " · email not set up"
+                {n.kind === "message"
+                  ? ""
+                  : n.email_status === "sent"
+                    ? " · emailed"
                     : n.email_status === "failed"
                       ? " · email failed"
                       : ""}

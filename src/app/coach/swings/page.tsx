@@ -99,7 +99,7 @@ export default async function CoachSwingsPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-xl text-masters-800">Swing video storage</h2>
           <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">
-            {stored.length} video{stored.length === 1 ? "" : "s"} · ≈ {formatBytes(totalBytes)} of 1 GB
+            {`${stored.length} video${stored.length === 1 ? "" : "s"} · ≈ ${formatBytes(totalBytes)} of 1 GB`}
           </span>
         </div>
         <p className="mt-1 text-sm leading-6 text-slate-600">

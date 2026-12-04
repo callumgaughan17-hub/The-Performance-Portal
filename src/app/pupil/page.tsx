@@ -9,7 +9,7 @@ import { getUnreadCounts } from "@/lib/messages";
 import { PRICING } from "@/lib/pricing";
 import { isTrialActive, trialDaysLeft } from "@/lib/tiers";
 import { getPlanView } from "@/app/actions-stage9";
-import { fmtDay, isoDay } from "@/lib/booking";
+import { fmtDay, isoDay, mondayOfIso } from "@/lib/booking";
 import SectionHeading from "@/app/section-heading";
 
 export default async function PupilDashboard() {
@@ -65,14 +65,27 @@ export default async function PupilDashboard() {
     .maybeSingle();
   const { data: assignments } = await supabase
     .from("drill_assignments")
-    .select("completed")
+    .select("completed, created_at")
     .eq("pupil_id", user.id);
-  const drillRows = assignments ?? [];
-  const drillsDone = drillRows.filter((a) => a.completed).length;
+  // Paid plan cancelled at period end: shown in the Your plan
+  // section below, not just in the inbox.
+  const cancelsOn =
+    plan?.subscription?.cancel_at_period_end
+      ? (plan.subscription.current_period_end ?? null)
+      : null;
 
   // "This week at a glance" — next lesson (error-tolerant: a failed
   // read just shows "no lesson booked") and this week's drills.
   const todayStr = isoDay(new Date());
+  // "This week" is the real current week (Mon–Sun, by created_at) —
+  // the same set the coach dashboard, drills page and Rewards read.
+  // Counting every assignment ever made "this week" wrongly kept
+  // last week's drills in this week's total.
+  const monday = mondayOfIso(todayStr);
+  const drillRows = (assignments ?? []).filter(
+    (a) => ((a as { created_at?: string | null }).created_at ?? "").slice(0, 10) >= monday,
+  );
+  const drillsDone = drillRows.filter((a) => a.completed).length;
   const { data: nextLessonRows } = await supabase
     .from("bookings")
     .select("lesson_date, start_time")
@@ -137,7 +150,7 @@ export default async function PupilDashboard() {
           <p className="font-display text-lg font-bold leading-7 text-masters-800">
             {nextLesson
               ? `${fmtDay(nextLesson.lesson_date)}, ${nextLesson.start_time}`
-              : "No lesson booked"}
+              : "No upcoming lesson"}
           </p>
           {nextLesson && daysUntilLesson !== null ? (
             <p className="text-[11px] font-semibold leading-4 text-slate-500">
@@ -255,6 +268,11 @@ export default async function PupilDashboard() {
               : `Paid — ${PRICING.pupil.paid.priceMonthlyPence / 100}/month. 3 video check-ins between each lesson (${plan ? `${plan.checkinsUsed} of ${plan.checkinLimit} used since your last booked lesson` : "check-ins reset after each lesson"}), full drills, full Combine history, messaging, practice and Rewards.`
             : `Free — lesson swings only, 5 basic drills, latest Combine score only. Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month) unlocks 3 video check-ins between lessons, the full drill library, full Combine history, messaging, practice streaks and rounds, video tools and full Rewards.`}
         </p>
+        {cancelsOn ? (
+          <p className="text-sm font-semibold text-amber-700">
+            Paid until {fmtDay(cancelsOn)} — cancelled, no further payments.
+          </p>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           {latestCombine ? (
             <span className="pill bg-green-100 text-green-800">

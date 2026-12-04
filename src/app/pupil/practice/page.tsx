@@ -144,8 +144,9 @@ export default async function PupilPracticePage() {
             shotsByRound={shotsByRound(shots)}
             pupilId={session.userId}
             handicap={handicap}
+            viewerId={session.userId}
           />
-          <RoundForm pupilId={session.userId} pupilLabel={pupilLabel} handicap={handicap} />
+          <RoundForm pupilId={session.userId} pupilLabel={pupilLabel} handicap={handicap} viewerId={session.userId} />
         </>
       ) : (
         <section className="card">

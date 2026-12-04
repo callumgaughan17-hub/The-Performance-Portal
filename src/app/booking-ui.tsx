@@ -168,6 +168,11 @@ function BookingItem(props: {
           <p className="mt-0.5 text-xs font-semibold text-slate-500">
             {b.status === "cancelled" ? "Cancelled — credit returned" : "Completed"}
           </p>
+        ) : // A booked lesson whose date has passed was never marked
+        // done — it is not upcoming, and it is not completed
+        // either. Say so instead of leaving it with no status.
+        b.lesson_date < props.todayIso ? (
+          <p className="mt-0.5 text-xs font-semibold text-amber-700">Past — not marked done</p>
         ) : null}
       </div>
       <div className="flex shrink-0 gap-2">

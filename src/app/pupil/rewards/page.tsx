@@ -16,6 +16,7 @@ import {
   rewardDisplayText,
   DEFAULT_REWARD_SETTINGS,
   isRewardExpired,
+  weekMondayIso,
   type CoachRewardSetting,
   type RewardKind,
 } from "@/lib/rewards";
@@ -101,9 +102,8 @@ export default async function PupilRewardsPage() {
         : `${paidRewardNames.slice(0, -1).join(", ")} and ${paidRewardNames[paidRewardNames.length - 1]}`;
   const { data: assignments } = await supabase
     .from("drill_assignments")
-    .select("completed")
-    .eq("pupil_id", pupil.id)
-    .eq("week_label", "This week");
+    .select("completed, created_at")
+    .eq("pupil_id", pupil.id);
   const { data: goals } = await supabase
     .from("targets_goals")
     .select("current_handicap, goal_handicap, target_date")
@@ -113,7 +113,16 @@ export default async function PupilRewardsPage() {
   const available = rewards.filter((r) => r.status === "available" && !isRewardExpired(r));
   const pending = rewards.filter((r) => r.status === "pending" && !isRewardExpired(r));
   const usedOrExpired = rewards.filter((r) => r.status === "used" || isRewardExpired(r));
-  const weekAssignments = assignments ?? [];
+  // "This week" is the real current week (Mon–Sun, by created_at) —
+  // the same set the dashboard, drills page and coach Rewards read.
+  // The old query read week_label = "This week" (a literal that
+  // never rotates), so last week's drills still counted — which is
+  // how the page could say "one drill left" while a coffee voucher
+  // was already active.
+  const monday = weekMondayIso();
+  const weekAssignments = (assignments ?? []).filter(
+    (a) => ((a as { created_at?: string | null }).created_at ?? "").slice(0, 10) >= monday,
+  );
   const weekDone = weekAssignments.filter((a) => a.completed).length;
   const weekPct =
     weekAssignments.length > 0 ? Math.round((weekDone / weekAssignments.length) * 100) : 0;

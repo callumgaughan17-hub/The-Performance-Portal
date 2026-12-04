@@ -90,6 +90,7 @@ export default async function PupilCombinePage({
         selectedId={Number.isFinite(selectedTestId) ? selectedTestId : null}
         baseHref="/pupil/test-area"
         handicap={g?.current_handicap ?? null}
+        viewerId={session.userId}
       />
 
       {showsTrackmanImport(mySystem) ? (

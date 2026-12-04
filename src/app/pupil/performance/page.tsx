@@ -56,6 +56,7 @@ export default async function PupilPerformancePage() {
     practiceHref: "/pupil/practice",
     shotsBase: "/pupil/practice/shots",
     planHref: "/pupil/plan",
+    viewerId: session.userId,
     handicap: g?.current_handicap ?? null,
     goalHandicap: g?.goal_handicap ?? null,
     // Strokes gained detail and rounds are Paid features, matching

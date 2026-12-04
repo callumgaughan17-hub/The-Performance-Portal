@@ -83,6 +83,7 @@ export function HoleShots({
   shots,
   pupilId,
   handicap,
+  viewerId,
 }: {
   roundId: number;
   hole: number;
@@ -91,8 +92,11 @@ export function HoleShots({
   shots: RoundShotRow[];
   pupilId: string;
   handicap?: number | null;
+  /** The signed-in viewer — scopes the stored SG benchmark to
+   *  their account (see sg-benchmark-toggle). */
+  viewerId?: string | null;
 }) {
-  const { benchmark } = useSgBenchmark(handicap ?? null);
+  const { benchmark } = useSgBenchmark(handicap ?? null, viewerId ?? null);
   const [editing, setEditing] = useState<RoundShotRow | null>(null);
   const [state, action] = useFormState<RoundShotResult, FormData>(saveRoundShot, { ok: false });
 
@@ -317,6 +321,7 @@ export function PendingHoleShots({
   holeLength,
   shots,
   handicap,
+  viewerId,
   onAdd,
   onRemove,
 }: {
@@ -325,10 +330,13 @@ export function PendingHoleShots({
   holeLength: number | null;
   shots: PendingShot[];
   handicap?: number | null;
+  /** The signed-in viewer — scopes the stored SG benchmark to
+   *  their account (see sg-benchmark-toggle). */
+  viewerId?: string | null;
   onAdd: (shot: Omit<PendingShot, "tempId">) => void;
   onRemove: (tempId: number) => void;
 }) {
-  const { benchmark } = useSgBenchmark(handicap ?? null);
+  const { benchmark } = useSgBenchmark(handicap ?? null, viewerId ?? null);
   const [draft, setDraft] = useState<ShotDraft>(() =>
     prefillForShot(shots, holePar, holeLength),
   );

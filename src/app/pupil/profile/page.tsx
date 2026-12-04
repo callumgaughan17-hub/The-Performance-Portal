@@ -4,7 +4,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
+import { getPlanView } from "@/app/actions-stage9";
 import { profileDetails } from "@/lib/profile";
+import { fmtDay } from "@/lib/booking";
 import { fmtHcp } from "@/lib/combine";
 import { PupilProfileForm } from "@/app/pupil-profile-form";
 import PushSubscribeToggle from "@/app/push-subscribe-toggle";
@@ -56,6 +58,13 @@ export default async function PupilProfilePage() {
   const coach = coachRes.data as { full_name: string | null; email: string; launch_monitor?: string | null; photo_url?: string | null; location?: string | null } | null;
   const goals = goalsRes.data as { current_handicap: number | null } | null;
   const isPaid = pupil.pupil_tier === "paid";
+  // Paid plan cancelled at period end — surfaced here as well as
+  // on the dashboard and plan page, not just in the inbox.
+  const plan = await getPlanView().catch(() => null);
+  const cancelsOn =
+    plan?.subscription?.cancel_at_period_end
+      ? (plan.subscription.current_period_end ?? null)
+      : null;
 
   return (
     <div className="space-y-5">
@@ -135,6 +144,14 @@ export default async function PupilProfilePage() {
             {isPaid ? "Paid — £12/month" : "Free"}
           </span>
         </p>
+        {cancelsOn ? (
+          <p className="text-sm font-semibold text-amber-700">
+            Paid until {fmtDay(cancelsOn)} — cancelled, no further payments.{" "}
+            <Link href="/pupil/plan" className="font-semibold text-masters-700 underline">
+              See your plan →
+            </Link>
+          </p>
+        ) : null}
         {!coach ? (
           <Link href="/join" className="btn-primary">
             Join my coach

@@ -456,7 +456,10 @@ export function combineTestSG(
   };
 }
 
-/** SG per test for a pupil's whole Combine history, oldest first. */
+/** SG per test for a pupil's whole Combine history, oldest first.
+ * Sorted by test date, then by id — two tests on the same day
+ * keep a deterministic order instead of whatever the database
+ * happened to return. */
 export function combineHistorySG(
   tests: Array<{
     id: number;
@@ -470,7 +473,7 @@ export function combineHistorySG(
   handicap: number | null = null,
 ): CombineTestSG[] {
   return [...tests]
-    .sort((a, b) => a.test_date.localeCompare(b.test_date))
+    .sort((a, b) => a.test_date.localeCompare(b.test_date) || a.id - b.id)
     .map((t) => combineTestSG(t, benchmark, handicap));
 }
 

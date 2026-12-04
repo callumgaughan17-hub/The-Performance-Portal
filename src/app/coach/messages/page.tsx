@@ -123,6 +123,16 @@ export default async function CoachMessagesPage({
                         ? `${last.sender_role === "coach" ? "You: " : ""}${last.body}`
                         : "No messages yet — say hello."}
                     </p>
+                    {last ? (
+                      <p className="mt-0.5 text-xs text-slate-400">
+                        {new Date(last.created_at).toLocaleString("en-GB", {
+                          day: "numeric",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </p>
+                    ) : null}
                   </div>
                   <span className="shrink-0 text-sm font-semibold text-masters-700">›</span>
                 </Link>

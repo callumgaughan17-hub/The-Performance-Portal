@@ -39,6 +39,7 @@ export default function ShotEntry({
   pupilId,
   backHref,
   handicap,
+  viewerId,
 }: {
   round: { id: number; round_date: string; course: string; holes: number; gross_score: number; par: number };
   shots: RoundShotRow[];
@@ -46,8 +47,11 @@ export default function ShotEntry({
   backHref: string;
   /** The pupil's stored handicap (Targets & Goals) — null when unset. */
   handicap?: number | null;
+  /** The signed-in viewer — scopes the stored SG benchmark to
+   *  their account (see sg-benchmark-toggle). */
+  viewerId?: string | null;
 }) {
-  const { benchmark, setBenchmark } = useSgBenchmark(handicap ?? null);
+  const { benchmark, setBenchmark } = useSgBenchmark(handicap ?? null, viewerId ?? null);
   const grouped = useMemo(() => shotsByHole(shots), [shots]);
   const holeNumbers = Array.from({ length: round.holes }, (_, i) => i + 1);
 

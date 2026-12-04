@@ -37,7 +37,7 @@ export default async function PupilInboxPage() {
           ← Dashboard
         </Link>
       </section>
-      <InboxList notifications={notifications} />
+      <InboxList notifications={notifications} messagesHref="/pupil/messages" />
     </div>
   );
 }

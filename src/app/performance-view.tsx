@@ -69,6 +69,9 @@ export type PerformanceData = {
   /** Base path of the shot-entry page, e.g. "/coach/practice/shots". */
   shotsBase: string;
   planHref: string;
+  /** The signed-in viewer — scopes the stored SG benchmark to
+   *  their account (see sg-benchmark-toggle). */
+  viewerId: string | null;
   handicap: number | null;
   goalHandicap: number | null;
   /** Free-tier pupil: SG detail and rounds are Paid features. */
@@ -143,8 +146,19 @@ function PaidNotice({ planHref, what }: { planHref: string; what: string }) {
  * Combine panel — all three benchmarks are pre-computed
  * server-side, so switching is instant.
  */
+/** vsExpected is gross minus expected score: negative means the
+ * round beat the handicap expectation, positive means it fell
+ * short. Say so in words — a bare signed number reads backwards
+ * (a golfer reads "+2" as two better, not two worse). */
+function vsExpectedLabel(v: number): string {
+  const abs = Math.abs(v).toFixed(1);
+  if (v < 0) return `${abs} better than handicap expectation`;
+  if (v > 0) return `${abs} worse than handicap expectation`;
+  return "level with handicap expectation";
+}
+
 export default function PerformanceView({ data }: { data: PerformanceData }) {
-  const { benchmark, setBenchmark } = useSgBenchmark(data.handicap);
+  const { benchmark, setBenchmark } = useSgBenchmark(data.handicap, data.viewerId);
   const roundSg = data.roundSg[benchmark];
   // Approach comes from shot-by-shot rounds when they exist, and
   // falls back to the Combine estimate (labelled) until they do.
@@ -157,6 +171,17 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
   // (handicap-adjusted when the benchmark is My handicap).
   const putting = roundSg?.putting ?? null;
   const puttingFallback = putting == null ? data.puttingSgPer18[benchmark] : null;
+  // The heading must follow the numbers: "Where you lose shots"
+  // is only honest when some category is actually losing. When
+  // every category is gaining, the same list runs weakest first
+  // under "Where you gain the least".
+  const shownCategoryValues = [
+    roundSg?.tee ?? null,
+    approach.value,
+    roundSg?.around ?? null,
+    putting ?? puttingFallback,
+  ];
+  const anyLosing = shownCategoryValues.some((v) => v != null && v < 0);
   const latest = data.tests[data.tests.length - 1] ?? null;
   const recentRounds = data.rounds.slice(0, 5);
   const against =
@@ -244,9 +269,12 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
         </div>
       </section>
 
-      {/* Where you lose shots */}
+      {/* Where you lose shots — or gain the least, when every
+        category is gaining (see anyLosing above). */}
       <section className="card space-y-3">
-        <SectionHeading>Where you lose shots</SectionHeading>
+        <SectionHeading>
+          {anyLosing ? "Where you lose shots" : "Where you gain the least"}
+        </SectionHeading>
         {data.limited ? (
           <PaidNotice planHref={data.planHref} what="Strokes gained detail" />
         ) : (
@@ -324,7 +352,10 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
               {benchmark === "handicap"
                 ? ", adjusted for the handicap (a 15 handicap is expected to take about 2 more putts per round than scratch)"
                 : ""}
-              .
+              . Category figures are averages across their yardages, so
+              individual yardages below can be negative while a
+              category average is positive — the average is the number
+              that counts.
             </p>
           </>
         )}
@@ -471,8 +502,7 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
                 <>
                   {" · "}Average vs handicap expectation:{" "}
                   <span className="font-semibold">
-                    {avgVsExpected > 0 ? "+" : ""}
-                    {avgVsExpected.toFixed(1)}
+                    {vsExpectedLabel(avgVsExpected)}
                   </span>
                 </>
               ) : null}
@@ -496,7 +526,7 @@ export default function PerformanceView({ data }: { data: PerformanceData }) {
                     {r.putts} putts
                     {r.sgPuttingPer18[benchmark] != null ? ` · SG putting ${formatSg(r.sgPuttingPer18[benchmark])} / 18` : ""}
                     {r.vsExpected != null
-                      ? ` · ${r.vsExpected > 0 ? "+" : ""}${r.vsExpected.toFixed(1)} vs handicap expectation`
+                      ? ` · ${vsExpectedLabel(r.vsExpected)}`
                       : ""}
                   </p>
                   {r.shotSg[benchmark] != null && r.shotSgByCategory[benchmark] ? (

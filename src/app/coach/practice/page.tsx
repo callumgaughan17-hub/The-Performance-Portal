@@ -190,12 +190,14 @@ export default async function CoachPracticePage({
                 shotsByRound={shotsByRound(shots)}
                 pupilId={pupil.id}
                 handicap={handicap}
+                viewerId={session.userId}
               />
 
               <RoundForm
                 pupilId={pupil.id}
                 pupilLabel={pupil.full_name ?? pupil.email}
                 handicap={handicap}
+                viewerId={session.userId}
               />
 
               <PracticeSessionsPanel

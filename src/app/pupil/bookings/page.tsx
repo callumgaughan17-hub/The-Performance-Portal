@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
+import { getPlanView } from "@/app/actions-stage9";
 import { visiblePackages, buyPackage } from "@/app/actions-stage3";
 import { DayPicker, BookingLists, type BookingRow } from "@/app/booking-ui";
 import { BookLessonForm } from "@/app/book-lesson-form";
@@ -20,6 +21,7 @@ import {
   isoDay,
   parseIsoDay,
   slotOnByDefault,
+  slotHasPassed,
 } from "@/lib/booking";
 
 /**
@@ -83,6 +85,7 @@ export default async function PupilBookingsPage(props: {
     lessons_total: number;
     lessons_used: number;
     expires_at: string | null;
+    created_at: string | null;
   }[];
   const bookings = (bookingsRes.data ?? []) as BookingRow[];
   const payments = (paymentsRes.data ?? []) as {
@@ -117,16 +120,21 @@ export default async function PupilBookingsPage(props: {
     const availRow = availBySlot.get(t);
     const isOff = availRow === undefined ? !slotOnByDefault(t) : !availRow;
     const isBlocked = blocked.has(t);
+    // A slot whose start time has already gone by today is not
+    // bookable (bookLesson rejects it server-side too).
+    const isPast = slotHasPassed(selected, t);
     return {
       time: t,
-      disabled: isBooked || isOff || isBlocked,
+      disabled: isBooked || isOff || isBlocked || isPast,
       label: isBooked
         ? "Booked"
         : isBlocked
           ? "Blocked"
-          : isOff
-            ? "Not offered"
-            : fmtTime(t),
+          : isPast
+            ? "Past"
+            : isOff
+              ? "Not offered"
+              : fmtTime(t),
     };
   });
   // Same hardening as the queries above: a failed fetch must show
@@ -139,6 +147,13 @@ export default async function PupilBookingsPage(props: {
   const totalLeft = credits
     .filter((c) => creditUsable(c))
     .reduce((sum, c) => sum + creditsLeft(c), 0);
+  // Paid plan cancelled at period end — surfaced here as well as
+  // on the dashboard, profile and plan page, not just in the inbox.
+  const plan = await getPlanView().catch(() => null);
+  const cancelsOn =
+    plan?.subscription?.cancel_at_period_end
+      ? (plan.subscription.current_period_end ?? null)
+      : null;
 
   return (
     <div className="space-y-5">
@@ -166,6 +181,13 @@ export default async function PupilBookingsPage(props: {
         <p className="card text-sm text-slate-600">
           Checkout was cancelled — no payment was taken. Pick a package
           below when you&apos;re ready.
+        </p>
+      ) : null}
+
+      {cancelsOn ? (
+        <p className="card border-amber-300 bg-amber-50 text-sm font-semibold text-amber-800">
+          Paid until {fmtDay(cancelsOn)} — cancelled, no further payments.
+          Your lesson credits still work until they run out or expire.
         </p>
       ) : null}
 
@@ -202,6 +224,7 @@ export default async function PupilBookingsPage(props: {
                           {c.package_name} — {left} of {c.lessons_total} left
                         </p>
                         <p className="text-xs text-slate-500">
+                          {c.created_at ? `Bought ${fmtDay(c.created_at.slice(0, 10))} · ` : ""}
                           {c.expires_at
                             ? expired
                               ? `Expired ${fmtDay(c.expires_at.slice(0, 10))}`
@@ -259,8 +282,7 @@ export default async function PupilBookingsPage(props: {
                         {p.name} — {fmtPence(p.price_pence)}
                       </p>
                       <p className="text-xs text-slate-500">
-                        {p.lessons_count} × 60-min lesson{p.lessons_count > 1 ? "s" : ""} · credits last{" "}
-                        {p.duration_days} days
+                        {`${p.lessons_count} × 60-min lesson${p.lessons_count > 1 ? "s" : ""} · credits last ${p.duration_days} days`}
                       </p>
                       {p.blurb ? (
                         <p className="mt-1 text-sm text-slate-600">{p.blurb}</p>

@@ -12,6 +12,7 @@ import {
   getCoachReferralsSafe,
   getCoachRewardsSafe,
   isRewardExpired,
+  weekMondayIso,
 } from "@/lib/rewards";
 
 /** Coach Rewards — approve vouchers, confirm referrals, and see
@@ -45,10 +46,17 @@ export default async function CoachRewardsPage() {
   const { data: assignments } = pupilIds.length
     ? await supabase
         .from("drill_assignments")
-        .select("pupil_id, completed")
+        .select("pupil_id, completed, created_at")
         .in("pupil_id", pupilIds)
-        .eq("week_label", "This week")
-    : { data: [] as { pupil_id: string; completed: boolean }[] };
+    : { data: [] as { pupil_id: string; completed: boolean; created_at?: string | null }[] };
+  // "This week" is the real current week (Mon–Sun, by created_at) —
+  // the same set the dashboard, drills page and pupil pages read.
+  // The old query read week_label = "This week" (a literal that
+  // never rotates), so a drill set last Sunday still counted as
+  // this week's — and a coffee could be issued while a later
+  // assignment was still undone, which is how the page showed
+  // "one drill left" and "all drills done" at the same time.
+  const monday = weekMondayIso();
   const { data: goals } = pupilIds.length
     ? await supabase
         .from("targets_goals")
@@ -78,7 +86,9 @@ export default async function CoachRewardsPage() {
   const closeList = list
     .filter((p) => p.pupil_tier === "paid")
     .map((p) => {
-      const assigns = (assignments ?? []).filter((a) => a.pupil_id === p.id);
+      const assigns = (assignments ?? []).filter(
+        (a) => a.pupil_id === p.id && ((a.created_at ?? "") as string).slice(0, 10) >= monday,
+      );
       const done = assigns.filter((a) => a.completed).length;
       const g = (goals ?? []).find((x) => x.pupil_id === p.id);
       const shotsLeft =

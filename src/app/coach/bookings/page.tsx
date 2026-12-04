@@ -31,6 +31,7 @@ import {
   isoDay,
   parseIsoDay,
   slotOnByDefault,
+  slotHasPassed,
 } from "@/lib/booking";
 
 const WEEKDAYS: { n: number; label: string }[] = [
@@ -171,16 +172,21 @@ export default async function CoachBookingsPage(props: {
     const availRow = availByKey.get(`${weekday}:${t}`);
     const isOff = availRow === undefined ? !slotOnByDefault(t) : !availRow;
     const isBlocked = blockedToday.has(t);
+    // A slot whose start time has already gone by today is not
+    // bookable (bookLesson rejects it server-side too).
+    const isPast = slotHasPassed(selected, t);
     return {
       time: t,
-      disabled: isBooked || isOff || isBlocked,
+      disabled: isBooked || isOff || isBlocked || isPast,
       label: isBooked
         ? "Booked"
         : isBlocked
           ? "Blocked"
-          : isOff
-            ? "Not offered"
-            : fmtTime(t),
+          : isPast
+            ? "Past"
+            : isOff
+              ? "Not offered"
+              : fmtTime(t),
     };
   });
   // Low credits: pupils with 1 or fewer usable credits left in total.
@@ -382,7 +388,7 @@ export default async function CoachBookingsPage(props: {
                       )}
                     </p>
                     <p className="text-xs text-slate-500">
-                      {p.lessons_count} × 60-min lesson{p.lessons_count > 1 ? "s" : ""} · credits last {p.duration_days} days
+                      {`${p.lessons_count} × 60-min lesson${p.lessons_count > 1 ? "s" : ""} · credits last ${p.duration_days} days`}
                       {!p.active ? " · Hidden from pupils" : ""}
                     </p>
                     {p.blurb ? <p className="mt-1 text-sm text-slate-600">{p.blurb}</p> : null}
@@ -414,15 +420,17 @@ export default async function CoachBookingsPage(props: {
           <div className="grid grid-cols-3 gap-2">
             <div>
               <label className="label" htmlFor="pkg-price">Price (pence)</label>
-              <input id="pkg-price" name="price_pence" type="number" min={0} step={100} className="input" required placeholder="19900" />
+              <input id="pkg-price" name="price_pence" type="number" min={0} step={100} className="input" required placeholder="e.g. 19900" />
             </div>
             <div>
               <label className="label" htmlFor="pkg-lessons">Lessons</label>
-              <input id="pkg-lessons" name="lessons_count" type="number" min={1} max={52} className="input" required placeholder="5" />
+              <input id="pkg-lessons" name="lessons_count" type="number" min={1} max={52} className="input" required placeholder="e.g. 5" />
             </div>
             <div>
               <label className="label" htmlFor="pkg-days">Lasts (days)</label>
-              <input id="pkg-days" name="duration_days" type="number" min={1} max={365} defaultValue={90} className="input" required />
+              {/* No defaultValue: a new package must start blank, not
+                pre-filled with the last package's 90 days. */}
+              <input id="pkg-days" name="duration_days" type="number" min={1} max={365} className="input" required placeholder="e.g. 90" />
             </div>
           </div>
           <div>

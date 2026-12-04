@@ -34,6 +34,7 @@ export default function RoundsPanel({
   shotsByRound: shotsByRoundProp,
   pupilId,
   handicap,
+  viewerId,
 }: {
   rounds: RoundRow[];
   canDelete: boolean;
@@ -49,6 +50,9 @@ export default function RoundsPanel({
   pupilId: string;
   /** The pupil's stored handicap — drives the SG benchmark. */
   handicap?: number | null;
+  /** The signed-in viewer — scopes the stored SG benchmark to
+   *  their account (see sg-benchmark-toggle). */
+  viewerId?: string | null;
 }) {
   const sorted = rounds
     .slice()
@@ -181,6 +185,7 @@ export default function RoundsPanel({
                     shots={shotsByRoundProp?.get(r.id) ?? []}
                     pupilId={pupilId}
                     handicap={handicap ?? null}
+                    viewerId={viewerId ?? null}
                   />
                 ) : null}
                 {r.note ? <p className="mt-0.5 text-sm text-slate-700">{r.note}</p> : null}

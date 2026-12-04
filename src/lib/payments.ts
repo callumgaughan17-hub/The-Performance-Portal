@@ -110,6 +110,15 @@ export async function issuePaymentWithCredits(
         "Payment recorded but the lesson credits could not be added. Contact your coach — do not pay again.",
     );
   }
+  // Credits just landed, so any earlier "out of lesson credits"
+  // warning is stale — clear its unread flag (history kept).
+  // Best-effort; a failure here must never undo the payment.
+  try {
+    const { resolveLowCreditNotices } = await import("@/lib/notify");
+    await resolveLowCreditNotices(admin, input.pupilId);
+  } catch (e) {
+    console.error("resolveLowCreditNotices failed:", e instanceof Error ? e.message : e);
+  }
   return {
     paymentId: payment.id,
     receiptCode: payment.receiptCode,

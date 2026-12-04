@@ -138,6 +138,19 @@ export function fmtTime(t: string): string {
   return `${hour12}:${String(m).padStart(2, "0")}${h < 12 ? "am" : "pm"}`;
 }
 
+/**
+ * True when a lesson slot has already started. Only meaningful
+ * for the selected day being today — any other day is never past.
+ * Server local time, the same clock the rest of the app uses for
+ * "today" (isoDay). A slot starting exactly now counts as past:
+ * a lesson cannot start in the past.
+ */
+export function slotHasPassed(selectedIso: string, time: string, now = new Date()): boolean {
+  if (selectedIso !== isoDay(now)) return false;
+  const [h, m] = time.split(":").map(Number);
+  return h * 60 + m <= now.getHours() * 60 + now.getMinutes();
+}
+
 /** pence -> "£45.00". */
 export function fmtPence(pence: number): string {
   return `£${(pence / 100).toFixed(2)}`;

@@ -1,3 +1,5 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 /**
  * Stage 3 — notifications: one in-app row + an email attempt.
  *
@@ -263,6 +265,30 @@ export async function createNotification(input: {
  * A fresh warning is only queued when the pupil has 1 or fewer
  * credits left in total across usable rows.
  */
+
+/**
+ * A pupil just bought credits, so an earlier "out of lesson
+ * credits" warning no longer describes their state — mark any
+ * unread ones read so the inbox stops telling them they have no
+ * credits when they do. The rows stay in history; only the
+ * unread flag clears. Best-effort: a failure here must never
+ * break the payment that just succeeded.
+ */
+export async function resolveLowCreditNotices(
+  admin: SupabaseClient,
+  pupilId: string,
+): Promise<void> {
+  try {
+    await admin
+      .from("notifications")
+      .update({ read_at: new Date().toISOString() })
+      .eq("pupil_id", pupilId)
+      .eq("kind", "credits_low")
+      .is("read_at", null);
+  } catch (e) {
+    console.error("resolveLowCreditNotices failed:", e instanceof Error ? e.message : e);
+  }
+}
 export async function maybeNotifyLowCredits(input: {
   coachId: string;
   pupilId: string;

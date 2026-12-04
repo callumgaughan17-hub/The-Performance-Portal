@@ -9,16 +9,29 @@ import type { Benchmark } from "@/lib/strokes-gained";
  * choice across all three, so switching on one page sticks on the
  * others.
  *
- * Persistence is localStorage (key below): the benchmark is a
- * display preference, not pupil data, so it does not belong in the
- * database. The stored value is read on mount (after hydration)
- * so server rendering never mismatches.
+ * Persistence is localStorage, keyed by the signed-in account
+ * (tpp-sg-benchmark:<user id>) — a coach and a pupil sharing one
+ * device must not inherit each other's benchmark. The old
+ * unkeyed value is adopted once for the first account that reads
+ * it, so existing users keep their choice. The stored value is
+ * read on mount (after hydration) so server rendering never
+ * mismatches.
  */
 
-const STORAGE_KEY = "tpp-sg-benchmark";
+const LEGACY_STORAGE_KEY = "tpp-sg-benchmark";
+
+function storageKey(userId: string | null | undefined): string {
+  return userId ? `${LEGACY_STORAGE_KEY}:${userId}` : LEGACY_STORAGE_KEY;
+}
 
 /** The benchmark the user picked (default Scratch), from storage. */
-export function useSgBenchmark(handicap: number | null): {
+export function useSgBenchmark(
+  handicap: number | null,
+  /** The signed-in viewer's id — scopes the stored choice to
+   *  their account. Omit only where the viewer is unknown (the
+   *  legacy shared key is then used). */
+  userId?: string | null,
+): {
   /** The benchmark actually in force — "handicap" falls back to
    *  Scratch when no handicap is stored (never guess one). */
   benchmark: Benchmark;
@@ -30,18 +43,24 @@ export function useSgBenchmark(handicap: number | null): {
   const [stored, setStored] = useState<Benchmark>("scratch");
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      // This account's key first; fall back to the old shared key
+      // (adopted once, so an existing choice is not lost).
+      const raw =
+        window.localStorage.getItem(storageKey(userId)) ??
+        (userId ? window.localStorage.getItem(LEGACY_STORAGE_KEY) : null);
       if (raw === "scratch" || raw === "tour" || raw === "handicap") setStored(raw);
     } catch {
       // Storage unavailable (private mode, etc.) — stay on Scratch.
     }
-  }, []);
+    // The key depends on the account; a sign-in change re-reads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
   const handicapMissing = stored === "handicap" && handicap == null;
   const benchmark: Benchmark = handicapMissing ? "scratch" : stored;
   const setBenchmark = (b: Benchmark) => {
     setStored(b);
     try {
-      window.localStorage.setItem(STORAGE_KEY, b);
+      window.localStorage.setItem(storageKey(userId), b);
     } catch {
       // See above.
     }

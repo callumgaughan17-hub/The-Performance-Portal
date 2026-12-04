@@ -98,6 +98,7 @@ export default async function CoachPerformancePage({
     practiceHref: `/coach/practice?pupil=${pupil.id}`,
     shotsBase: "/coach/practice/shots",
     planHref: "/coach/settings",
+    viewerId: session.userId,
     handicap: goals?.current_handicap ?? null,
     goalHandicap: goals?.goal_handicap ?? null,
     limited: false,

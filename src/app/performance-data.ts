@@ -35,6 +35,8 @@ export function buildPerformanceData(args: {
   practiceHref: string;
   shotsBase: string;
   planHref: string;
+  /** The signed-in viewer — scopes the stored SG benchmark. */
+  viewerId: string | null;
   handicap: number | null;
   goalHandicap: number | null;
   limited: boolean;
@@ -46,8 +48,11 @@ export function buildPerformanceData(args: {
   const historyScratch = combineHistorySG(args.tests, "scratch");
   const historyTour = combineHistorySG(args.tests, "tour");
   const historyHandicap = combineHistorySG(args.tests, "handicap", args.handicap);
-  const tourByDate = new Map(historyTour.map((t) => [t.testDate, t]));
-  const handicapByDate = new Map(historyHandicap.map((t) => [t.testDate, t]));
+  // Keyed by test id, NOT by test date: two tests on the same day
+  // used to collide in these maps, so every same-day test silently
+  // inherited the last one's Tour/handicap figures.
+  const tourById = new Map(historyTour.map((t) => [t.id, t]));
+  const handicapById = new Map(historyHandicap.map((t) => [t.id, t]));
 
   // The putting fallback (32-putt benchmark comparison, stored per
   // round) is benchmark-free today. Against a handicap it is
@@ -56,8 +61,8 @@ export function buildPerformanceData(args: {
   const puttingLoss = args.handicap == null ? null : handicapLosses(args.handicap).putting;
 
   const tests: PerformanceTest[] = historyScratch.map((s) => {
-    const t = tourByDate.get(s.testDate);
-    const h = handicapByDate.get(s.testDate);
+    const t = tourById.get(s.id);
+    const h = handicapById.get(s.id);
     return {
       id: s.id,
       testDate: s.testDate,
@@ -135,6 +140,7 @@ export function buildPerformanceData(args: {
     practiceHref: args.practiceHref,
     shotsBase: args.shotsBase,
     planHref: args.planHref,
+    viewerId: args.viewerId,
     handicap: args.handicap,
     goalHandicap: args.goalHandicap,
     limited: args.limited,

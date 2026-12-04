@@ -90,7 +90,11 @@ export function computeAtRiskPupil(input: AtRiskInputs, now = new Date()): AtRis
       key: "lesson",
       text:
         daysSinceLesson === null
-          ? "No lesson yet"
+          // "No lesson yet" used to read as if no lesson had ever
+          // been booked — the rule is about COMPLETED lessons, so
+          // say so: a booked-but-never-marked-done lesson does not
+          // count.
+          ? "No completed lesson yet"
           : daysSinceLesson >= 14
             ? `No lesson in ${plural(Math.round(daysSinceLesson / 7), "week")}`
             : `No lesson in ${plural(daysSinceLesson, "day")}`,

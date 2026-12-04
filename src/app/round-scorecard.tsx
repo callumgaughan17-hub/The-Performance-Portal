@@ -37,14 +37,18 @@ export default function RoundScorecard({
   shots,
   pupilId,
   handicap,
+  viewerId,
 }: {
   round: RoundRow;
   holes: RoundHoleRow[];
   shots: RoundShotRow[];
   pupilId: string;
   handicap?: number | null;
+  /** The signed-in viewer — scopes the stored SG benchmark to
+   *  their account (see sg-benchmark-toggle). */
+  viewerId?: string | null;
 }) {
-  const { benchmark } = useSgBenchmark(handicap ?? null);
+  const { benchmark } = useSgBenchmark(handicap ?? null, viewerId ?? null);
   const [expandedHole, setExpandedHole] = useState<number | null>(null);
   const summary = summariseRoundHoles(holes);
   const byHole = useMemo(() => shotsByHole(shots), [shots]);
@@ -159,6 +163,7 @@ export default function RoundScorecard({
                         shots={holeShots}
                         pupilId={pupilId}
                         handicap={handicap ?? null}
+                        viewerId={viewerId ?? null}
                       />
                     </td>
                   </tr>
