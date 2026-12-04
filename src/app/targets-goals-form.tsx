@@ -17,6 +17,9 @@ import { SubmitButton } from "@/app/submit-button";
  * Height is capped so a very long entry scrolls instead of
  * growing without limit. Pure JS sizing (no `field-sizing:
  * content`) so it works in Safari on iPhone inside the PWA.
+ * Re-measures when the field becomes visible again: inside a
+ * collapsed box the field is display:none, so a mount-time
+ * measure reads 0 and the box must be re-measured on open.
  */
 const AUTOGROW_MAX_PX = 320;
 
@@ -27,13 +30,23 @@ function AutoGrowTextarea(
   const resize = useCallback(() => {
     const el = ref.current;
     if (!el) return;
+    // While the box is closed the field is display:none and
+    // scrollHeight reads 0 — skip until it is laid out again.
+    if (el.offsetParent === null) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, AUTOGROW_MAX_PX)}px`;
     el.style.overflowY =
       el.scrollHeight > AUTOGROW_MAX_PX ? "auto" : "hidden";
   }, []);
   useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
     resize();
+    // Going from display:none to laid out changes the element's
+    // size, which fires this — so opening the box re-measures.
+    const observer = new ResizeObserver(() => resize());
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [resize]);
   const { onInput, style, ...rest } = props;
   return (
@@ -146,10 +159,9 @@ export function TargetsGoalsForm(props: {
           <label className="label" htmlFor="potential">
             Potential — coach&apos;s note
           </label>
-          <textarea
+          <AutoGrowTextarea
             id="potential"
             name="potential_note"
-            rows={2}
             className="input"
             defaultValue={props.goals?.potential_note ?? ""}
             placeholder="What you think this pupil can reach, and why."
