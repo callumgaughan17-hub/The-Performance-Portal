@@ -103,7 +103,7 @@ const DRIVER_CARRY_YDS = 205;
 /* Minimal CSV reader: quoted fields, embedded commas, CRLF.          */
 /* ------------------------------------------------------------------ */
 
-function parseCsvRows(text: string): string[][] {
+export function parseCsvRows(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -150,7 +150,7 @@ function parseCsvRows(text: string): string[][] {
 }
 
 /** "Carry (yds)" -> { name: "carry", unit: "yds" }. */
-function splitHeader(cell: string): { name: string; unit: string | null } {
+export function splitHeader(cell: string): { name: string; unit: string | null } {
   const m = cell.trim().match(/^(.*?)\s*\(([^)]+)\)\s*$/);
   const raw = (m ? m[1] : cell).trim().toLowerCase();
   const name = raw.replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
@@ -163,7 +163,7 @@ const UNIT_TOKENS = new Set([
   "s", "sec", "mm", "cm", "%", "in",
 ]);
 
-function isUnitsRow(row: string[]): boolean {
+export function isUnitsRow(row: string[]): boolean {
   const cells = row.map((c) => c.trim().toLowerCase()).filter(Boolean);
   if (!cells.length) return false;
   const hits = cells.filter((c) => UNIT_TOKENS.has(c)).length;
@@ -171,7 +171,7 @@ function isUnitsRow(row: string[]): boolean {
 }
 
 /** "12.3 L", "12.3R", "L 12.3", "-4.5" -> signed number or null. */
-function parseSide(raw: string): number | null {
+export function parseSide(raw: string): number | null {
   const t = raw.trim();
   if (!t) return null;
   const m = t.match(/^(?:([LR])\s*)?(-?\d+(?:\.\d+)?)\s*([LR])?$/i);
@@ -182,7 +182,7 @@ function parseSide(raw: string): number | null {
   return dir === "L" ? -Math.abs(v) : v;
 }
 
-function parseNum(raw: string): number | null {
+export function parseNum(raw: string): number | null {
   const v = Number(raw.trim().replace(/,/g, ""));
   return Number.isFinite(v) ? v : null;
 }

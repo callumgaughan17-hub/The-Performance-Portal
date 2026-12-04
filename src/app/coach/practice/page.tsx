@@ -6,14 +6,19 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import PracticeLogForm from "@/app/practice-log-form";
 import PracticeHistory, { type PracticeLogView } from "@/app/practice-history";
+import PracticeImportForm from "@/app/practice-import-form";
+import PracticeSessionsPanel from "@/app/practice-sessions-panel";
 import RoundForm from "@/app/round-form";
 import RoundsPanel from "@/app/rounds-panel";
 import type { RoundRow } from "@/lib/practice";
 import {
+  fetchPracticeSessions,
+  fetchPracticeShots,
   fetchRoundHoles,
   fetchRoundShots,
   holesByRound,
   shotCountsByRound,
+  shotsBySession,
 } from "@/lib/practice";
 import EmptyState from "@/app/empty-state";
 
@@ -81,6 +86,14 @@ export default async function CoachPracticePage({
         (rounds ?? []).map((r) => (r as RoundRow).id),
       )
     : [];
+  // Imported practice sessions: [] when the practice_sessions /
+  // practice_shots tables do not exist yet
+  // (schema-practice-import.sql not run) — the panel renders empty.
+  const importedSessions = pupil ? await fetchPracticeSessions(supabase, pupil.id) : [];
+  const importedShots = await fetchPracticeShots(
+    supabase,
+    importedSessions.map((s) => s.id),
+  );
 
   const uncompletedDrillIds = (assignments ?? [])
     .filter((a) => !a.completed)
@@ -165,6 +178,16 @@ export default async function CoachPracticePage({
               />
 
               <RoundForm
+                pupilId={pupil.id}
+                pupilLabel={pupil.full_name ?? pupil.email}
+              />
+
+              <PracticeSessionsPanel
+                sessions={importedSessions}
+                shotsBySession={shotsBySession(importedShots)}
+                canDelete
+              />
+              <PracticeImportForm
                 pupilId={pupil.id}
                 pupilLabel={pupil.full_name ?? pupil.email}
               />

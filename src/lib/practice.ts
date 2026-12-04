@@ -322,6 +322,122 @@ export type RoundHoleSummary = {
   >;
 };
 
+/* ------------------------------------------------------------------ */
+/* Imported practice sessions (practice_sessions / practice_shots)     */
+/* ------------------------------------------------------------------ */
+
+/** One row of the practice_sessions table, as the app reads it. */
+export type PracticeSessionRow = {
+  id: number;
+  pupil_id: string;
+  coach_id: string | null;
+  source: string;
+  source_url: string | null;
+  source_filename: string | null;
+  session_date: string;
+  clubs: string[];
+  shot_count: number;
+  units_source: string;
+};
+
+/** One row of the practice_shots table, as the app reads it. */
+export type PracticeShotRow = {
+  id: number;
+  session_id: number;
+  shot_number: number;
+  club: string;
+  ball_speed_mph: number | null;
+  club_speed_mph: number | null;
+  smash: number | null;
+  carry_yds: number | null;
+  total_yds: number | null;
+  /** Signed offline, yards: LEFT negative, RIGHT positive. */
+  offline_yds: number | null;
+  spin_rpm: number | null;
+  launch_angle: number | null;
+  attack_angle: number | null;
+  club_path: number | null;
+  face_angle: number | null;
+  face_to_path: number | null;
+  dynamic_loft: number | null;
+  target_yards: number | null;
+  sg: number | null;
+  extra: Record<string, number | null>;
+};
+
+/** Plain-English source label for a stored session. */
+export function practiceSourceLabel(source: string): string {
+  switch (source) {
+    case "trackman":
+      return "Trackman";
+    case "flightscope":
+      return "FlightScope";
+    case "skytrak":
+      return "SkyTrak";
+    case "foresight":
+      return "Foresight";
+    default:
+      return "Launch monitor";
+  }
+}
+
+/**
+ * Fetch a pupil's imported practice sessions, newest first.
+ * Returns [] when the tables do not exist yet
+ * (supabase/schema-practice-import.sql not run) or the query fails —
+ * the pages render empty states, never crash.
+ */
+export async function fetchPracticeSessions(
+  supabase: SupabaseClient,
+  pupilId: string,
+): Promise<PracticeSessionRow[]> {
+  try {
+    const { data, error } = await supabase
+      .from("practice_sessions")
+      .select("*")
+      .eq("pupil_id", pupilId)
+      .order("session_date", { ascending: false })
+      .order("id", { ascending: false });
+    if (error || !data) return [];
+    return data as PracticeSessionRow[];
+  } catch {
+    return [];
+  }
+}
+
+/** Fetch the shots of the given imported sessions, shot order. */
+export async function fetchPracticeShots(
+  supabase: SupabaseClient,
+  sessionIds: number[],
+): Promise<PracticeShotRow[]> {
+  if (sessionIds.length === 0) return [];
+  try {
+    const { data, error } = await supabase
+      .from("practice_shots")
+      .select("*")
+      .in("session_id", sessionIds)
+      .order("shot_number", { ascending: true });
+    if (error || !data) return [];
+    return data as PracticeShotRow[];
+  } catch {
+    return [];
+  }
+}
+
+/** Shots of each session, keyed by session id, shot order. */
+export function shotsBySession(shots: PracticeShotRow[]): Map<number, PracticeShotRow[]> {
+  const map = new Map<number, PracticeShotRow[]>();
+  for (const s of shots) {
+    const list = map.get(s.session_id) ?? [];
+    list.push(s);
+    map.set(s.session_id, list);
+  }
+  for (const list of map.values()) {
+    list.sort((a, b) => a.shot_number - b.shot_number);
+  }
+  return map;
+}
+
 /** Totals, splits and miss counts for one round's hole rows. */
 export function summariseRoundHoles(holes: RoundHoleRow[]): RoundHoleSummary {
   const byPar: RoundHoleSummary["byPar"] = {
