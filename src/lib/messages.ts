@@ -22,10 +22,15 @@ async function countUnread(
   supabase: SupabaseClient,
   table: string,
   match: Record<string, string>,
+  /** Extra "not equal" filters — used to keep message-kind rows
+   * out of the unread-notification count (they are push-only and
+   * hidden from the inbox, so they must not inflate its badge). */
+  neq?: Record<string, string>,
 ): Promise<number> {
   try {
     let q = supabase.from(table).select("id", { count: "exact", head: true });
     for (const [k, v] of Object.entries(match)) q = q.eq(k, v);
+    for (const [k, v] of Object.entries(neq ?? {})) q = q.neq(k, v);
     q = q.is("read_at", null);
     const { count, error } = await q;
     if (error || count == null) return 0;
@@ -47,10 +52,15 @@ export async function getUnreadCounts(
         coach_id: userId,
         sender_role: "pupil",
       }),
-      countUnread(supabase, "notifications", {
-        coach_id: userId,
-        recipient_role: "coach",
-      }),
+      countUnread(
+        supabase,
+        "notifications",
+        {
+          coach_id: userId,
+          recipient_role: "coach",
+        },
+        { kind: "message" },
+      ),
     ]);
     return { unreadMessages, unreadNotifications };
   }
@@ -59,10 +69,15 @@ export async function getUnreadCounts(
       pupil_id: userId,
       sender_role: "coach",
     }),
-    countUnread(supabase, "notifications", {
-      pupil_id: userId,
-      recipient_role: "pupil",
-    }),
+    countUnread(
+      supabase,
+      "notifications",
+      {
+        pupil_id: userId,
+        recipient_role: "pupil",
+      },
+      { kind: "message" },
+    ),
   ]);
   return { unreadMessages, unreadNotifications };
 }

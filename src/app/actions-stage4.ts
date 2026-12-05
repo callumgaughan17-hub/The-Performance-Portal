@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
 import { canSendMessage } from "@/lib/tiers";
-import { createNotification } from "@/lib/notify";
+import { sendPushToUser } from "@/lib/push";
 
 /* ------------------------------------------------------------------ */
 /* Stage 4 — messaging + Inbox                                        */
@@ -25,9 +25,10 @@ export type SendMessageResult = { ok: boolean; error?: string };
  * the recipient sees the unread badge on Messages; email is reserved
  * for the event reminders (lesson tomorrow, feedback ready, drill
  * due), so a chatty thread never spams anyone's inbox. Sending
- * DOES create an inbox notification (kind 'message', skipEmail) so
- * the recipient also gets a web push — the "message" kind can
- * never email (see neverEmail in src/lib/notify.ts).
+ * does NOT create an inbox notification: the message itself lives
+ * in Messages (which has its own unread state), so an inbox "New
+ * message" row would be a duplicate of the thread. The recipient
+ * still gets a web push, sent directly (no notification row).
  *
  * Stage 11 — returns a result object instead of throwing for
  * validation failures, so the thread can clear the composer on ok
@@ -74,36 +75,42 @@ export async function sendMessage(
     coachId = session.profile.coach_id;
     pupilId = session.userId;
   }
-  const { error } = await admin.from("messages").insert({
-    coach_id: coachId,
-    pupil_id: pupilId,
-    sender_role: session.profile.role,
-    body,
-    read_at: null,
-  });
+  const { data: inserted, error } = await admin
+    .from("messages")
+    .insert({
+      coach_id: coachId,
+      pupil_id: pupilId,
+      sender_role: session.profile.role,
+      body,
+      read_at: null,
+    })
+    .select("id")
+    .single();
   if (error) throw new Error(error.message);
-  // Notify the recipient so they get an inbox row + web push.
-  // Best-effort and awaited inside try/catch: a notification
-  // failure must never fail the message send. (Awaited rather
-  // than floating: a floating promise can be dropped when the
-  // serverless function returns, which would silently lose the
-  // push. createNotification itself never throws for an insert
-  // failure and, with skipEmail, returns before any email path.)
+  // Notify the recipient with a web push only — no inbox row (see
+  // the header comment: the thread in Messages is the record).
+  // Best-effort and awaited inside try/catch: a push failure must
+  // never fail the message send. (Awaited rather than floating: a
+  // floating promise can be dropped when the serverless function
+  // returns, which would silently lose the push. sendPushToUser
+  // never throws, so this is belt and braces.)
   try {
     const senderName =
       session.profile.full_name?.trim() ||
       (session.profile.role === "coach" ? "Your coach" : "Your pupil");
-    await createNotification({
-      coachId,
-      pupilId,
-      recipientRole: session.profile.role === "coach" ? "pupil" : "coach",
-      kind: "message",
+    const recipientId =
+      session.profile.role === "coach" ? pupilId : coachId;
+    await sendPushToUser(recipientId, {
       title: `New message from ${senderName}`,
       body: body.length > 100 ? `${body.slice(0, 97)}…` : body,
-      skipEmail: true,
+      url:
+        session.profile.role === "coach"
+          ? "/pupil/messages"
+          : "/coach/messages",
+      tag: `message-${(inserted as { id: number } | null)?.id ?? Date.now()}`,
     });
   } catch (e) {
-    console.error("message notification failed:", e instanceof Error ? e.message : e);
+    console.error("message push failed:", e instanceof Error ? e.message : e);
   }
   revalidatePath("/coach/messages");
   revalidatePath("/pupil/messages");

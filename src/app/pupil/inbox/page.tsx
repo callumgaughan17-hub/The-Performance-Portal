@@ -19,6 +19,11 @@ export default async function PupilInboxPage() {
     .select("*")
     .eq("recipient_role", "pupil")
     .eq("pupil_id", session.userId)
+    // Message-kind rows are not listed: a chat message lives in
+    // Messages (push only, no inbox row since Dec 2026), so an
+    // inbox copy would be a duplicate of the thread. Old rows
+    // stay in the table as history.
+    .neq("kind", "message")
     .order("created_at", { ascending: false })
     .limit(100);
   const notifications = (rows ?? []) as NotificationRow[];
