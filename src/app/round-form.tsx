@@ -308,7 +308,7 @@ function RoundFormInner({
                 `the putts on ${missingPutts} hole${missingPutts === 1 ? "" : "s"}`,
               );
             setClientError(
-              `Enter the ${parts.join(" and ")} before saving — 0 putts counts (for example holed out from off the green).`,
+              `Enter ${parts.join(" and ")} before saving — 0 putts counts (for example holed out from off the green).`,
             );
           }
         }
