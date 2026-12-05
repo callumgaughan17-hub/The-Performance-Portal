@@ -5,7 +5,7 @@ import { useFormState } from "react-dom";
 import { deleteRoundShot, saveRoundShot, type RoundShotResult } from "@/app/actions-round-shots";
 import { SubmitButton } from "@/app/submit-button";
 import SectionHeading from "@/app/section-heading";
-import { prefillForShot, SHOT_LIES, ShotFields, type ShotDraft } from "@/app/shot-form";
+import { prefillForShot, SHOT_LIES, ShotFields, shotDistanceText, type ShotDraft } from "@/app/shot-form";
 import { handicapLabel, useSgBenchmark } from "@/app/sg-benchmark-toggle";
 import { formatSg, SHOT_CLUBS, type RoundShotRow } from "@/lib/practice";
 import {
@@ -172,13 +172,7 @@ export function HoleShots({
                     SG {formatSg(holeSg.perShot[i])}
                   </p>
                 </div>
-                <p className="text-sm text-slate-500">
-                  {s.start_distance_yards} yds, {s.start_lie}
-                  {" → "}
-                  {s.finish_distance_yards <= 0
-                    ? "holed out"
-                    : `${s.finish_distance_yards} yds from the pin`}
-                </p>
+                <p className="text-sm text-slate-500">{shotDistanceText(s)}</p>
                 <div className="mt-1 flex gap-3">
                   <button
                     type="button"
@@ -425,13 +419,7 @@ export function PendingHoleShots({
                   SG {formatSg(holeSg.perShot[i])}
                 </p>
               </div>
-              <p className="text-sm text-slate-500">
-                {s.start_distance_yards} yds, {s.start_lie}
-                {" → "}
-                {s.finish_distance_yards <= 0
-                  ? "holed out"
-                  : `${s.finish_distance_yards} yds from the pin`}
-              </p>
+              <p className="text-sm text-slate-500">{shotDistanceText(s)}</p>
               <button
                 type="button"
                 onClick={() => onRemove(s.tempId)}

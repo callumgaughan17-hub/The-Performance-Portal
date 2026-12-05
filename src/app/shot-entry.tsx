@@ -6,7 +6,7 @@ import Link from "next/link";
 import { deleteRoundShot, saveRoundShot, type RoundShotResult } from "@/app/actions-round-shots";
 import { SubmitButton } from "@/app/submit-button";
 import SectionHeading from "@/app/section-heading";
-import { prefillForShot, ShotFields, type ShotDraft } from "@/app/shot-form";
+import { prefillForShot, ShotFields, shotDistanceText, type ShotDraft } from "@/app/shot-form";
 import { handicapLabel, SgBenchmarkToggle, useSgBenchmark } from "@/app/sg-benchmark-toggle";
 import { fmtHcp } from "@/lib/combine";
 import { formatSg, shotsByHole, type RoundShotRow } from "@/lib/practice";
@@ -229,13 +229,7 @@ export default function ShotEntry({
                       SG {formatSg(holeSg.perShot[i])}
                     </p>
                   </div>
-                  <p className="text-sm text-slate-500">
-                    {s.start_distance_yards} yds, {s.start_lie}
-                    {" → "}
-                    {s.finish_distance_yards <= 0
-                      ? "holed out"
-                      : `${s.finish_distance_yards} yds from the pin`}
-                  </p>
+                  <p className="text-sm text-slate-500">{shotDistanceText(s)}</p>
                   <div className="mt-1 flex gap-3">
                     <button
                       type="button"
@@ -315,7 +309,7 @@ export default function ShotEntry({
           Tee strokes gained uses the hole length above (or the par
           default — 160 for a par 3, 400 for a par 4, 530 for a par 5 —
           when blank, and is then an estimate). Distances are yards
-          from the pin.
+          from the pin — putts are feet.
         </p>
         {state.error ? (
           <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>

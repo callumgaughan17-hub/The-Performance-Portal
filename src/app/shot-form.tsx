@@ -16,6 +16,15 @@ import { defaultHoleLength } from "@/lib/strokes-gained";
  * page and in the scorecard (a real submit), false in the entry
  * form (the fields sit inside the round form — a required field
  * left empty would block saving the round itself).
+ *
+ * Putts are entered and shown in FEET, not yards — golfers think
+ * "a 12-footer", not "4 yards". The draft, the DB and the server
+ * validation all stay in yards; only the display converts, at
+ * this boundary (ShotFields) and in shotDistanceText for lists.
+ * The trigger is the club: a shot with "Putter" is a putt (a putt
+ * from the fringe with a putter is still a putt; a wedge from the
+ * green is not). Switching clubs mid-edit just re-renders the
+ * same yards value in the other unit — nothing is lost.
  */
 
 /** The lies a shot can start from. */
@@ -43,6 +52,44 @@ export type ShotDraft = {
 export type PrefillShot = {
   finish_distance_yards: number;
 };
+
+/** True when the shot is a putt — decided by the club alone. */
+export function isPuttClub(club: string): boolean {
+  return club === "Putter";
+}
+
+/** Yards → whole feet, for display (10ft stores as 3.33yd). */
+export function yardsToFeet(yards: number): number {
+  return Math.round(yards * 3);
+}
+
+/** Feet typed by the user → yards for the draft (10ft → 3.33yd),
+ *  rounded to 2 decimals so the round-trip is clean. */
+export function feetToYards(feet: number): number {
+  return Math.round((feet / 3) * 100) / 100;
+}
+
+/** A shot's distance line for lists — putts read in feet ("10 ft,
+ *  green → 8 ft from the pin"), every other club in yards. The
+ *  stored values stay yards; only the display changes. */
+export function shotDistanceText(shot: {
+  club: string;
+  start_distance_yards: number;
+  start_lie: string;
+  finish_distance_yards: number;
+}): string {
+  const putt = isPuttClub(shot.club);
+  const start = putt
+    ? `${yardsToFeet(shot.start_distance_yards)} ft`
+    : `${shot.start_distance_yards} yds`;
+  const finish =
+    shot.finish_distance_yards <= 0
+      ? "holed out"
+      : putt
+        ? `${yardsToFeet(shot.finish_distance_yards)} ft from the pin`
+        : `${shot.finish_distance_yards} yds from the pin`;
+  return `${start}, ${shot.start_lie} → ${finish}`;
+}
 
 /** Prefill for the next shot on a hole — tee shot: hole length
  *  and Driver (7 Iron on a par 3); later shots: the previous
@@ -100,6 +147,20 @@ export function ShotFields({
   /** False inside the round-entry form (see the header note). */
   required?: boolean;
 }) {
+  // Putts read in feet; everything else in yards. The draft
+  // always holds yards — convert at this display boundary only.
+  const isPutt = isPuttClub(draft.club);
+  const toFeetStr = (yards: string): string => {
+    if (yards === "") return "";
+    const n = Number(yards);
+    return Number.isFinite(n) ? String(Math.round(n * 3)) : yards;
+  };
+  const toYardsStr = (feet: string): string => {
+    if (feet === "") return "";
+    const n = Number(feet);
+    return Number.isFinite(n) ? String(feetToYards(n)) : feet;
+  };
+
   return (
     <>
       <div className="grid grid-cols-2 gap-3">
@@ -174,40 +235,48 @@ export function ShotFields({
         </div>
         <div>
           <label className="label" htmlFor={`${idPrefix}-shot-start`}>
-            Start distance (yds)
+            Start distance ({isPutt ? "ft" : "yds"})
           </label>
           <input
             id={`${idPrefix}-shot-start`}
             name="start_distance_yards"
             type="number"
-            inputMode="decimal"
+            inputMode={isPutt ? "numeric" : "decimal"}
             min={0}
-            max={700}
-            step="0.5"
+            max={isPutt ? 60 : 700}
+            step={isPutt ? "1" : "0.5"}
             className="input"
             required={required}
-            value={draft.startDistance}
-            onChange={(e) => onDraftChange({ startDistance: e.target.value })}
+            value={isPutt ? toFeetStr(draft.startDistance) : draft.startDistance}
+            onChange={(e) =>
+              onDraftChange({
+                startDistance: isPutt ? toYardsStr(e.target.value) : e.target.value,
+              })
+            }
           />
         </div>
         <div>
           <label className="label" htmlFor={`${idPrefix}-shot-finish`}>
-            Finish distance (yds)
+            Finish distance ({isPutt ? "ft" : "yds"})
           </label>
           <input
             id={`${idPrefix}-shot-finish`}
             name="finish_distance_yards"
             type="number"
-            inputMode="decimal"
+            inputMode={isPutt ? "numeric" : "decimal"}
             min={0}
-            max={700}
-            step="0.5"
+            max={isPutt ? 60 : 700}
+            step={isPutt ? "1" : "0.5"}
             className="input"
             required={required}
             disabled={holedOut}
-            value={holedOut ? "0" : draft.finishDistance}
-            onChange={(e) => onDraftChange({ finishDistance: e.target.value })}
-            placeholder="Yards from the pin"
+            value={holedOut ? "0" : isPutt ? toFeetStr(draft.finishDistance) : draft.finishDistance}
+            onChange={(e) =>
+              onDraftChange({
+                finishDistance: isPutt ? toYardsStr(e.target.value) : e.target.value,
+              })
+            }
+            placeholder={isPutt ? "Feet from the pin" : "Yards from the pin"}
           />
           {/* Disabled inputs are not submitted — carry the 0. */}
           {holedOut ? <input type="hidden" name="finish_distance_yards" value="0" /> : null}
