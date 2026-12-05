@@ -301,11 +301,11 @@ function RoundFormInner({
             const parts = [];
             if (missingScores > 0)
               parts.push(
-                `enter the score on ${missingScores} hole${missingScores === 1 ? "" : "s"}`,
+                `the score on ${missingScores} hole${missingScores === 1 ? "" : "s"}`,
               );
             if (missingPutts > 0)
               parts.push(
-                `enter the putts on ${missingPutts} hole${missingPutts === 1 ? "" : "s"}`,
+                `the putts on ${missingPutts} hole${missingPutts === 1 ? "" : "s"}`,
               );
             setClientError(
               `Enter the ${parts.join(" and ")} before saving — 0 putts counts (for example holed out from off the green).`,
