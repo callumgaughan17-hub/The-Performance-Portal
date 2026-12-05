@@ -604,6 +604,24 @@ body {
   .box-dark .sg-bar-track { background-color: #24402e; }
   .box-dark .sg-bar-gain { background-color: #4ade80; }
   .box-dark .sg-bar-centre { background-color: #eef3ee; }
+  /* Yardage tiles (Dec 2025) — the "Distance from pin, by yardage"
+     grid tiles are dark inside these boxes (emerald #235640, navy
+     #16283a, amber #27603c), but the text used literal hex classes
+     the .box-dark overrides never touched, so it vanished: the old
+     label #47604f was 1.23:1 / 2.18:1 / 1.08:1 and the old value
+     #12211a was 1.97:1 / 1.11:1 / 2.25:1 (emerald / navy / amber).
+     Tile-scoped classes only — the literal hex classes stay as the
+     light-background fallback. The value goes gold #d7b248 as asked
+     (large bold serif, 4.18:1 / 7.40:1 / 3.66:1, passes the 3:1
+     large-text bar on all three tiles). The small label goes light
+     sage #a5d8b8 instead of gold: gold on the two green tiles is
+     only 4.18:1 / 3.66:1, below the 4.5:1 small-text bar, while the
+     sage passes it on all three (5.30:1 / 9.38:1 / 4.64:1) — and
+     keeping gold for the value alone gives the tile a clear
+     hierarchy. The "offline" note (text-slate-500) already adapts
+     via the overrides and is left alone. */
+  .box-dark .yardage-tile-value { color: #d7b248; }
+  .box-dark .yardage-tile-label { color: #a5d8b8; }
   .box-dark .text-slate-900 { color: #eef3ee; }
   .box-dark .text-slate-800 { color: #dce5dc; }
   .box-dark .text-slate-700 { color: #c3d0c5; }

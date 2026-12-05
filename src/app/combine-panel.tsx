@@ -253,10 +253,10 @@ export function CombinePanel({
                     key={y}
                     className={`rounded-xl px-3 py-2 text-center ${idx % 3 === 0 ? "bg-emerald-50" : idx % 3 === 1 ? "bg-sky-50" : "bg-amber-50"}`}
                   >
-                    <dt className="text-xs font-bold tracking-wide text-[#47604f]">
+                    <dt className="yardage-tile-label text-xs font-bold tracking-wide text-[#47604f]">
                       {y === "Driver" ? "DRIVER" : `${y} YDS`}
                     </dt>
-                    <dd className="font-display text-lg text-[#12211a]">
+                    <dd className="yardage-tile-value font-display text-lg text-[#12211a]">
                       {val != null ? `${val} yds` : "—"}
                     </dd>
                     {driverOffline != null ? (
