@@ -1001,16 +1001,58 @@ export async function saveTargetsGoals(
   const pupil = await getScopedPupil(pupilId, session);
   if (!pupil) return { ok: false, error: "Those goals are not yours to edit." };
   const admin = createAdminClient();
+  // The journey's start — read the stored row BEFORE the save, so
+  // the start-recording decision below can tell a first goal, a
+  // changed goal and a target-date/focus-only edit apart. select("*")
+  // on purpose: before schema-handicap-start.sql runs the new
+  // columns do not exist, and a named list naming them would fail
+  // the read; with "*" the missing fields just come back undefined.
+  const { data: existingGoals } = await admin
+    .from("targets_goals")
+    .select("*")
+    .eq("pupil_id", pupil.id)
+    .maybeSingle();
+  const newCurrent = numOrNull(fd, "current_handicap");
+  const newGoal = numOrNull(fd, "goal_handicap");
   const { error } = await admin.from("targets_goals").upsert({
     pupil_id: pupil.id,
-    current_handicap: numOrNull(fd, "current_handicap"),
-    goal_handicap: numOrNull(fd, "goal_handicap"),
+    current_handicap: newCurrent,
+    goal_handicap: newGoal,
     target_date: str(fd, "target_date") || null,
     potential_note: str(fd, "potential_note"),
     focus: str(fd, "focus"),
     updated_at: new Date().toISOString(),
   });
   if (error) return { ok: false, error: error.message };
+  // Record (or re-record) the start, best effort — a missing column
+  // (SQL not run yet) must never fail the save above. Rule: record
+  // start_handicap = the current handicap now when (a) no start is
+  // stored yet, or (b) the goal number itself changed (new goal,
+  // new journey — including a goal set for the first time after the
+  // row already existed with none). A target-date/focus-only edit,
+  // or a current-handicap change under the same goal, keeps the
+  // stored start untouched.
+  const existingStart =
+    (existingGoals as { start_handicap?: number | null } | null)?.start_handicap ?? null;
+  const existingGoal =
+    (existingGoals as { goal_handicap?: number | null } | null)?.goal_handicap ?? null;
+  if (
+    newCurrent != null &&
+    newGoal != null &&
+    (existingStart == null || existingGoal !== newGoal)
+  ) {
+    try {
+      await admin
+        .from("targets_goals")
+        .update({
+          start_handicap: newCurrent,
+          start_recorded_at: new Date().toISOString(),
+        })
+        .eq("pupil_id", pupil.id);
+    } catch (e) {
+      console.error("handicap start record failed:", e instanceof Error ? e.message : e);
+    }
+  }
   // Stage 7: reaching the goal handicap earns the 15% goal voucher
   // (Paid pupils only, once per goal). Best effort — the goals
   // already saved, so a reward failure must never undo them.

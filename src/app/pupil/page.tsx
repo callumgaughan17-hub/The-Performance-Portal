@@ -32,7 +32,7 @@ type LessonLite = {
   package_credit_id: number | null;
 };
 type CreditLite = { id: number; package_name: string; lessons_total: number; lessons_used: number; expires_at: string | null };
-type GoalsLite = { current_handicap: number | null; goal_handicap: number | null; focus: string; target_date: string | null };
+type GoalsLite = { current_handicap: number | null; goal_handicap: number | null; focus: string; target_date: string | null; start_handicap?: number | null; start_recorded_at?: string | null };
 
 export default async function PupilDashboard() {
   let supabase;
@@ -179,15 +179,18 @@ export default async function PupilDashboard() {
       ) ?? null;
   }
 
-  // Handicap goal — the goal card. targets_goals stores only the
-  // current and goal handicaps (plus focus and target date): there
-  // is no starting handicap and no handicap history anywhere, so
-  // no true "of the way there" % can be computed. The bar below is
-  // filled from the stored fields alone (goal ÷ current), and the
-  // text says how many shots are left to find — nothing is invented.
+  // Handicap goal — the goal card. targets_goals stores the
+  // current and goal handicaps (plus focus and target date) and,
+  // since schema-handicap-start.sql, the starting handicap and the
+  // date it was recorded. select("*") on purpose: before that SQL
+  // runs the new columns do not exist, and a named list naming
+  // them would fail the read. With a start recorded, the bar is a
+  // true % of the journey (start → goal); without one it falls
+  // back to the old goal ÷ current fill and the text says only how
+  // many shots are left to find — nothing is invented.
   const { data: goals } = await supabase
     .from("targets_goals")
-    .select("current_handicap, goal_handicap, focus, target_date")
+    .select("*")
     .eq("pupil_id", user.id)
     .maybeSingle();
   const goalRow = (goals as GoalsLite | null) ?? null;
@@ -202,14 +205,35 @@ export default async function PupilDashboard() {
       ? Math.round((currentHcp - goalHcp) * 10) / 10
       : null;
   const goalReached = shotsToFind != null && shotsToFind <= 0;
+  const startHcp = goalRow?.start_handicap ?? null;
+  const startMonth =
+    goalRow?.start_recorded_at != null
+      ? new Date(goalRow.start_recorded_at).toLocaleDateString("en-GB", {
+          month: "long",
+        })
+      : null;
+  const hasStart =
+    hasGoal && startHcp != null && currentHcp != null && goalHcp != null;
   const goalPct =
-    currentHcp != null && goalHcp != null
-      ? currentHcp > 0
-        ? Math.max(0, Math.min(100, Math.round((goalHcp / currentHcp) * 100)))
-        : goalReached
+    hasStart && startHcp != null && currentHcp != null && goalHcp != null
+      ? startHcp === goalHcp
+        ? goalReached
           ? 100
           : 0
-      : 0;
+        : Math.max(
+            0,
+            Math.min(
+              100,
+              Math.round(((startHcp - currentHcp) / (startHcp - goalHcp)) * 100),
+            ),
+          )
+      : currentHcp != null && goalHcp != null
+        ? currentHcp > 0
+          ? Math.max(0, Math.min(100, Math.round((goalHcp / currentHcp) * 100)))
+          : goalReached
+            ? 100
+            : 0
+        : 0;
 
   // First-run checklist — has the pupil uploaded a swing yet?
   // (A head-count read; a failed read counts as none, so the
@@ -477,7 +501,9 @@ export default async function PupilDashboard() {
                   ) : (
                     <>
                       <strong className="text-[var(--ink)]">
-                        {shotsToFind} shot{shotsToFind === 1 ? "" : "s"} to find.
+                        {hasStart && startHcp != null && startMonth && shotsToFind != null
+                          ? `${goalPct}% of the way there. Down from ${fmtHandicap(startHcp)} in ${startMonth} — ${shotsToFind} shot${shotsToFind === 1 ? "" : "s"} to find.`
+                          : `${shotsToFind} shot${shotsToFind === 1 ? "" : "s"} to find.`}
                       </strong>
                       {goalRow.focus ? ` ${goalRow.focus}` : ""}
                     </>
