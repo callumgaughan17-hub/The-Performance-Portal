@@ -47,3 +47,11 @@ create policy "push_subscriptions: user removes own subscription"
   using ((select auth.uid()) = user_id);
 
 grant select, insert, update, delete on public.push_subscriptions to authenticated;
+
+-- The server send path reads (and prunes) subscriptions with the
+-- service-role client, which bypasses RLS but still needs the
+-- table GRANT: without it every send fails with "permission
+-- denied for table push_subscriptions" before it ever contacts a
+-- push service (found in the Vercel logs 2026-12-05 — no push had
+-- ever been delivered). Grant it the same access.
+grant select, insert, update, delete on public.push_subscriptions to service_role;

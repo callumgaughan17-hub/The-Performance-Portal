@@ -75,7 +75,7 @@ export default function SettingsSection({
         >
           <span className="flex-1">{title}</span>
           {summary ? (
-            <span className="shrink-0 font-sans text-sm font-normal opacity-80">
+            <span className="min-w-0 text-right font-sans text-sm font-normal opacity-80">
               {summary}
             </span>
           ) : null}
