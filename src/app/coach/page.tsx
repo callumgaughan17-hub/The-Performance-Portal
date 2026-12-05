@@ -594,9 +594,8 @@ export default async function CoachDashboard() {
                 label="My pupils"
                 badge={String(pupils?.length ?? 0)}
               />
-              <DashListRow href="/coach/practice" icon="🎯" label="Practice & Drills" />
+              <DashListRow href="/coach/practice" icon="🏌️" label="Practice & Drills" />
               <DashListRow href="/coach/test-area" icon="🎯" label="Test Centre & Performance" />
-              <DashListRow href="/coach/test-area" icon="📈" label="Performance" />
               <DashListRow
                 href="/coach/messages"
                 icon="💬"
