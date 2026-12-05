@@ -360,9 +360,11 @@ export default async function PupilDashboard() {
                   ? `Drills due · ${drillsDone} of ${drillRows.length} done`
                   : `Drills due · ${overdueDue} from earlier week${overdueDue === 1 ? "" : "s"}`}
               </p>
-              <div className="mt-2">
-                <DashTrack pct={(drillsDone / drillRows.length) * 100} />
-              </div>
+              {drillRows.length > 0 ? (
+                <div className="mt-2">
+                  <DashTrack pct={(drillsDone / drillRows.length) * 100} />
+                </div>
+              ) : null}
               <div>
                 {drillCardRows.map((a) => {
                   const def = drillById.get(a.drill_id);
