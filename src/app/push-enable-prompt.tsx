@@ -103,10 +103,20 @@ export default function PushEnablePrompt({
     setMessage(null);
     try {
       const permission = await Notification.requestPermission();
-      if (permission !== "granted") {
-        // Denied (or dismissed) — the browser will not ask again,
-        // so there is nothing left to offer here.
+      if (permission === "denied") {
+        // The browser will not ask again, so there is nothing left
+        // to offer here.
         setState("hidden");
+        return;
+      }
+      if (permission !== "granted") {
+        // The box was closed without choosing — stay visible with a
+        // hint, so the tap doesn't look like it worked and then
+        // un-work on the next visit.
+        setState("show");
+        setMessage(
+          "The permission box closed without an answer — tap again when you're ready.",
+        );
         return;
       }
       const reg = await navigator.serviceWorker.ready;
@@ -178,8 +188,12 @@ export default function PushEnablePrompt({
           Not now
         </button>
       </div>
-      {state === "error" && message ? (
-        <p className="mt-2 text-xs font-semibold text-red-600">{message}</p>
+      {message ? (
+        <p
+          className={`mt-2 text-xs font-semibold ${state === "error" ? "text-red-600" : "text-slate-600"}`}
+        >
+          {message}
+        </p>
       ) : null}
     </section>
   );

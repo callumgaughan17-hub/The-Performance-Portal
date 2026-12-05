@@ -11,6 +11,32 @@ export default function SignInPage() {
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // While we check whether this browser already has a live session,
+  // the form stays hidden — a signed-in user never sees it.
+  const [checkingSession, setCheckingSession] = useState(true);
+
+  // Already signed in (e.g. the app was launched onto /sign-in from
+  // a home-screen icon saved there, or the browser restored the
+  // page)? Go straight to the dashboard — the coach dashboard
+  // redirects pupils to /pupil. The middleware has already signed
+  // out anyone who unticked "Stay signed in", so a live session
+  // here means they chose to stay signed in.
+  useEffect(() => {
+    let cancelled = false;
+    createClient()
+      .auth.getSession()
+      .then(({ data: { session } }) => {
+        if (cancelled) return;
+        if (session) window.location.href = "/coach";
+        else setCheckingSession(false);
+      })
+      .catch(() => {
+        if (!cancelled) setCheckingSession(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Pre-tick to the last choice (default: stay signed in).
   useEffect(() => {
@@ -44,7 +70,14 @@ export default function SignInPage() {
   return (
     <div className="card space-y-4">
       <h1 className="text-xl font-bold text-masters-800">Sign in to TPP</h1>
-      <form onSubmit={onSubmit} className="space-y-3">
+      {checkingSession ? (
+        <p className="inline-flex items-center gap-2 text-sm text-slate-500">
+          <Spinner />
+          Signing you in…
+        </p>
+      ) : (
+        <>
+          <form onSubmit={onSubmit} className="space-y-3">
         <div>
           <label className="label" htmlFor="email">Email</label>
           <input id="email" type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
@@ -85,6 +118,8 @@ export default function SignInPage() {
       <p className="text-center text-sm text-slate-500">
         No account yet? <Link href="/sign-up" className="font-semibold text-masters-700 underline">Create one</Link>
       </p>
+        </>
+      )}
     </div>
   );
 }
