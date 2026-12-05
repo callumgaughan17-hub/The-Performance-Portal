@@ -196,7 +196,7 @@ export default async function PupilPracticePage() {
       : `${fmtShort(mondayDate)} – ${fmtShort(sundayDate)} ${sundayDate.getFullYear()}`;
   const allRows = assignments ?? [];
   const weekRows = allRows.filter((a) => (a.created_at ?? "").slice(0, 10) >= monday);
-  const earlierRows = allRows.filter((a) => (a.created_at ?? "").slice(0, 10) < monday);
+  const earlierRows = allRows.filter((a) => (a.created_at ?? "").slice(0, 10) < monday && !a.completed);
   const rows = weekRows;
   const done = rows.filter((a) => a.completed).length;
 
