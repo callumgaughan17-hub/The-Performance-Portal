@@ -138,6 +138,7 @@ export default async function CoachCombinePage({
         goalHandicap: goals?.goal_handicap ?? null,
         limited: false,
         tests: (tests ?? []) as CombineRow[],
+        selectedTestId: Number.isFinite(selectedTestId) ? selectedTestId : null,
         rounds: (rounds ?? []) as RoundRow[],
         shots,
         logs: (logs ?? []) as PracticeLogRow[],

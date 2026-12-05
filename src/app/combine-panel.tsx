@@ -325,6 +325,7 @@ export function CombinePanel({
                       {href ? (
                         <Link
                           href={href}
+                          scroll={false}
                           className="flex items-center justify-between gap-2 underline decoration-slate-300 underline-offset-2"
                         >
                           {inner}

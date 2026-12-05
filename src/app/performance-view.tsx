@@ -107,6 +107,12 @@ export type PerformanceData = {
   >;
   /** Oldest first. */
   tests: PerformanceTest[];
+  /** The Combine test the "Combine — strokes gained" box shows:
+   *  the ?test= selection, or the latest (Free pupils always
+   *  see the latest). */
+  shownCombineTest: PerformanceTest | null;
+  /** True when shownCombineTest is an older test, not the latest. */
+  viewingOlderCombine: boolean;
   /** Newest first. */
   rounds: PerformanceRound[];
   practice: {
@@ -313,6 +319,11 @@ export default function PerformanceView({
     ? Math.min(...shownCategoryValues.filter((v): v is number => v != null))
     : null;
   const latest = data.tests[data.tests.length - 1] ?? null;
+  // The Combine SG box follows the ?test= selection (the latest
+  // when nothing is selected); "Where you lose shots" above is
+  // round-based and does not follow it.
+  const shown = data.shownCombineTest ?? latest;
+  const viewingOlder = data.viewingOlderCombine;
   const recentRounds = data.rounds.slice(0, 5);
   const against =
     benchmark === "scratch"
@@ -602,21 +613,23 @@ export default function PerformanceView({
       <SettingsSection
         title="Combine — strokes gained"
         summary={
-          latest
-            ? `Latest: ${latest.totalScore > 0 ? latest.totalScore : "—"} · ${formatSg(latest.sgPerShot[benchmark])}/shot`
+          shown
+            ? viewingOlder
+              ? `Viewing ${shown.testDate}: ${shown.totalScore > 0 ? shown.totalScore : "—"} · ${formatSg(shown.sgPerShot[benchmark])}/shot`
+              : `Latest: ${shown.totalScore > 0 ? shown.totalScore : "—"} · ${formatSg(shown.sgPerShot[benchmark])}/shot`
             : undefined
         }
         contentClassName="space-y-3 pt-3"
       >
         {data.limited ? (
           <>
-            {latest ? (
+            {shown ? (
               <p className="text-sm text-slate-600">
                 Latest Combine score:{" "}
                 <span className="font-display text-xl font-bold text-masters-800">
-                  {latest.totalScore > 0 ? latest.totalScore : "—"}
+                  {shown.totalScore > 0 ? shown.totalScore : "—"}
                 </span>{" "}
-                <span className="text-slate-500">({latest.testDate})</span>
+                <span className="text-slate-500">({shown.testDate})</span>
               </p>
             ) : null}
             <PaidNotice planHref={data.planHref} what="Combine strokes gained by yardage" />
@@ -633,19 +646,32 @@ export default function PerformanceView({
           </EmptyState>
         ) : (
           <>
+            {viewingOlder && shown ? (
+              <p className="rounded-xl bg-gold-soft px-3 py-2 text-sm text-slate-700">
+                Viewing the <strong>{shown.testDate}</strong> test.{" "}
+                <Link
+                  href={data.combineHref}
+                  scroll={false}
+                  className="font-semibold text-masters-700 underline"
+                >
+                  Back to the latest test →
+                </Link>
+              </p>
+            ) : null}
             <p className="text-sm text-slate-500">
-              Latest test: <span className="font-semibold text-slate-700">{latest?.testDate}</span>
+              {viewingOlder ? "Viewing test:" : "Latest test:"}{" "}
+              <span className="font-semibold text-slate-700">{shown?.testDate}</span>
               {" · "}Score:{" "}
               <span className="font-semibold text-slate-700">
-                {latest && latest.totalScore > 0 ? latest.totalScore : "—"}
+                {shown && shown.totalScore > 0 ? shown.totalScore : "—"}
               </span>
               {" · "}SG per shot:{" "}
               <span className="font-semibold text-slate-700">
-                {latest ? formatSg(latest.sgPerShot[benchmark]) : "—"}
+                {shown ? formatSg(shown.sgPerShot[benchmark]) : "—"}
               </span>
             </p>
             <ul className="space-y-2">
-              {latest?.bands.map((b) => (
+              {shown?.bands.map((b) => (
                 <li key={b.yardage} className="flex items-center gap-2 text-sm">
                   <span className="w-16 shrink-0 font-medium text-slate-700">
                     {b.yardage === "Driver" ? "Driver" : `${b.yardage} yds`}
@@ -656,13 +682,13 @@ export default function PerformanceView({
                   <SgBar value={b.sgPerShot[benchmark]} scale={50} />
                 </li>
               ))}
-              {latest?.driver ? (
+              {shown?.driver ? (
                 <li className="flex items-center gap-2 text-sm">
                   <span className="w-16 shrink-0 font-medium text-slate-700">Driver</span>
                   <span className="w-16 shrink-0 text-slate-500">
-                    {latest.driver.finishYards} yds left
+                    {shown.driver.finishYards} yds left
                   </span>
-                  <SgBar value={latest.driver.sgPerShot[benchmark]} scale={50} />
+                  <SgBar value={shown.driver.sgPerShot[benchmark]} scale={50} />
                 </li>
               ) : null}
             </ul>
@@ -690,10 +716,16 @@ export default function PerformanceView({
                       <li key={t.testDate}>
                         <Link
                           href={`${data.combineHref}${sep}test=${t.id}`}
+                          scroll={false}
                           className="flex items-center justify-between gap-2 py-2 text-sm"
                         >
                           <span className="underline decoration-slate-300 underline-offset-2">
                             {t.testDate}
+                            {t.id === shown?.id ? (
+                              <span className="ml-2 rounded-full bg-gold-soft px-2 py-0.5 text-xs font-semibold text-slate-700 no-underline">
+                                Viewing
+                              </span>
+                            ) : null}
                           </span>
                           <span className="text-slate-500">
                             Score {t.totalScore > 0 ? t.totalScore : "—"}

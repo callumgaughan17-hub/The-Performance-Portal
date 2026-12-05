@@ -49,6 +49,11 @@ export function buildPerformanceData(args: {
   goalHandicap: number | null;
   limited: boolean;
   tests: CombineRow[];
+  /** ?test=<id> from the Test Area page — which old test the
+   *  "Combine — strokes gained" box shows. Ignored for Free
+   *  pupils (latest only, like the Combine panel) and for
+   *  unknown ids (falls back to the latest). */
+  selectedTestId?: number | null;
   /** Putting tests, oldest first — the latest one's overall SG is
    *  the putting fallback, ahead of the 32-putt assumption. */
   puttingTests: PuttingTestRow[];
@@ -108,6 +113,22 @@ export function buildPerformanceData(args: {
             },
     };
   });
+
+  // The test the "Combine — strokes gained" box shows: the
+  // selected old test, or the latest. Same rule as the Combine
+  // panel — Free pupils always see the latest, and an unknown
+  // id falls back to the latest so a stale link never shows a
+  // blank box. "Where you lose shots" is round-based and does
+  // not follow this selection.
+  const latestTest = tests[tests.length - 1] ?? null;
+  const shownCombineTest =
+    args.limited || args.selectedTestId == null
+      ? latestTest
+      : (tests.find((t) => t.id === args.selectedTestId) ?? latestTest);
+  const viewingOlderCombine =
+    shownCombineTest != null &&
+    latestTest != null &&
+    shownCombineTest.id !== latestTest.id;
 
   const sortedRounds = [...args.rounds].sort(
     (a, b) => b.round_date.localeCompare(a.round_date) || b.id - a.id,
@@ -212,6 +233,11 @@ export function buildPerformanceData(args: {
       handicap: rollingHandicap,
     },
     tests,
+    /** The Combine test the "Combine — strokes gained" box
+     *  shows (the ?test= selection, or the latest). */
+    shownCombineTest,
+    /** True when shownCombineTest is an older test, not the latest. */
+    viewingOlderCombine,
     rounds: sortedRounds.map((r) => {
       const expected = expectedScore(r.par, r.holes, args.handicap);
       const sgS = roundSgScratch.get(r.id) ?? null;

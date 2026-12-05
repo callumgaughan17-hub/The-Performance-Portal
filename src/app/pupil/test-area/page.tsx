@@ -144,6 +144,7 @@ export default async function PupilCombinePage({
     // the Combine page and the practice page.
     limited: !isPaid,
     tests: (tests ?? []) as CombineRow[],
+    selectedTestId: Number.isFinite(selectedTestId) ? selectedTestId : null,
     rounds: (rounds ?? []) as RoundRow[],
     shots,
     logs: (logs ?? []) as PracticeLogRow[],
