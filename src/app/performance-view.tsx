@@ -175,7 +175,7 @@ function SgCategoryBar({
     <span className="flex min-w-0 flex-1 items-center gap-2">
       <span className="sg-bar-track relative h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
         <span
-          className="sg-bar-centre absolute left-1/2 top-0 h-full w-px bg-slate-400"
+          className="sg-bar-centre absolute left-1/2 top-0 h-full w-0.5 -translate-x-1/2 bg-slate-400"
           aria-hidden="true"
         />
         <span
