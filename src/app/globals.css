@@ -552,6 +552,24 @@ body {
   color: var(--ink);
   color-scheme: dark;
 }
+  /* Gold frame (Dec 2025) — every outermost green box gets a
+     deliberate 2px edge in bright brand gold #d7b248 (the same
+     gold as the "Gone quiet" card's border and the logo), so the
+     boxes read as framed panels on the light page — a frame, not
+     a slab. A box nested inside another dark box keeps the subtle
+     green line, so there are no double gold lines. The hero card
+     gets the same frame. These rules are unlayered, like the rest
+     of .box-dark, so they win over the layered .card/.dash-card
+     borders. */
+  .box-dark.card,
+  .box-dark.dash-card,
+  .dash-hero {
+    border: 2px solid #d7b248;
+  }
+  .box-dark .box-dark.card,
+  .box-dark .box-dark.dash-card {
+    border: 1px solid var(--line);
+  }
   .box-dark .bg-white { background-color: var(--surface); }
   .box-dark .bg-white\/95 { background-color: rgba(47, 93, 66, 0.95); }
   .box-dark .bg-slate-50 { background-color: var(--surface-2); }
