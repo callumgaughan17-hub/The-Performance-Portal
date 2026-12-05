@@ -13,7 +13,7 @@ import { getPlanView } from "@/app/actions-stage9";
 import { fmtDay, fmtDayYear, isoDay, mondayOfIso } from "@/lib/booking";
 import SettingsSection from "@/app/settings-section";
 import PushEnablePrompt from "@/app/push-enable-prompt";
-import { BellIcon, DashCount, DashListRow, DashPin, DashTrack } from "@/app/dash-ui";
+import { BellIcon, DashChecklist, DashCount, DashListRow, DashPin, DashTrack } from "@/app/dash-ui";
 import {
   firstName,
   partOfDay,
@@ -113,6 +113,14 @@ export default async function PupilDashboard() {
   );
   const drillsDone = drillRows.filter((a) => a.completed).length;
   const drillsDue = drillRows.length - drillsDone;
+  // Overdue drills — set before this week and still not done. The
+  // practice page lists them as "Still to do from earlier weeks";
+  // they count as due here too, so the dashboard never says "all
+  // caught up" while one is still outstanding.
+  const overdueDue = ((assignments ?? []) as DrillAssignmentLite[]).filter(
+    (a) => (a.created_at ?? "").slice(0, 10) < monday && !a.completed,
+  ).length;
+  const drillsDueTotal = drillsDue + overdueDue;
 
   // Drill titles/descriptions for the Drills card — the assignment
   // rows only carry the drill id.
@@ -203,6 +211,14 @@ export default async function PupilDashboard() {
           : 0
       : 0;
 
+  // First-run checklist — has the pupil uploaded a swing yet?
+  // (A head-count read; a failed read counts as none, so the
+  // checklist shows rather than the page breaking.)
+  const { count: swingsCount } = await supabase
+    .from("swings")
+    .select("id", { count: "exact", head: true })
+    .eq("pupil_id", user.id);
+
   // New swing feedback — unread feedback_ready notifications are
   // the honest "new feedback" count (a swing row has no read
   // marker of its own).
@@ -267,21 +283,24 @@ export default async function PupilDashboard() {
 
         <div className="dash-frame-body">
           <div className="dash-needs">
-            {drillRows.length > 0 ? (
+            {drillRows.length > 0 || overdueDue > 0 ? (
               <>
-                <DashCount n={drillsDue} />
+                <DashCount n={drillsDueTotal} />
                 <p>
                   <span className="dash-needs-title">
-                    {drillsDue === 0
+                    {drillsDueTotal === 0
                       ? "No drills due today"
-                      : drillsDue === 1
+                      : drillsDueTotal === 1
                         ? "1 drill due today"
-                        : `${drillsDue} drills due today`}
+                        : `${drillsDueTotal} drills due today`}
                   </span>{" "}
                   <span className="dash-needs-sub">
-                    {drillsDue === 0
+                    {drillsDueTotal === 0
                       ? "— all done for this week"
-                      : `— about ${Math.max(5, Math.round((drillsDue * 7) / 5) * 5)} minutes`}
+                      : `— about ${Math.max(5, Math.round((drillsDueTotal * 7) / 5) * 5)} minutes`}
+                    {overdueDue > 0
+                      ? ` · ${overdueDue} from earlier week${overdueDue === 1 ? "" : "s"}`
+                      : ""}
                   </span>
                 </p>
               </>
@@ -293,10 +312,29 @@ export default async function PupilDashboard() {
             )}
           </div>
 
-          {drillRows.length > 0 ? (
+          <DashChecklist
+            title="Getting started"
+            steps={[
+              { label: "Set your handicap goal", href: "/pupil/test-area", done: hasGoal },
+              {
+                label: "Upload your first swing",
+                href: "/pupil/swings",
+                done: (swingsCount ?? 0) > 0,
+              },
+              {
+                label: "Join your coach",
+                href: "/join",
+                done: profile.coach_id != null,
+              },
+            ]}
+          />
+
+          {drillRows.length > 0 || overdueDue > 0 ? (
             <section className="dash-card" aria-label="Drills due">
               <p className="dash-tag">
-                Drills due · {drillsDone} of {drillRows.length} done
+                {drillRows.length > 0
+                  ? `Drills due · ${drillsDone} of ${drillRows.length} done`
+                  : `Drills due · ${overdueDue} from earlier week${overdueDue === 1 ? "" : "s"}`}
               </p>
               <div className="mt-2">
                 <DashTrack pct={(drillsDone / drillRows.length) * 100} />
@@ -344,6 +382,18 @@ export default async function PupilDashboard() {
                   );
                 })}
               </div>
+              {overdueDue > 0 ? (
+                <Link href="/pupil/practice" className="dash-row">
+                  <span className="dash-check dash-check-todo" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 text-[15px] font-semibold leading-5 text-[var(--ink)]">
+                    {overdueDue} still to do from earlier week
+                    {overdueDue === 1 ? "" : "s"}
+                  </span>
+                  <span className="dash-list-chev" aria-hidden="true">
+                    ›
+                  </span>
+                </Link>
+              ) : null}
             </section>
           ) : null}
 

@@ -50,6 +50,46 @@ export function DashTrack({
   );
 }
 
+/** First-run checklist — the 3 steps that get a new account going.
+ *  Renders nothing once every step is done (each step is ticked
+ *  from live data by the dashboard page). Done steps show a green
+ *  tick; the rest link to the page that finishes them. */
+export function DashChecklist({
+  title,
+  steps,
+}: {
+  title: string;
+  steps: { label: string; href: string; done: boolean }[];
+}) {
+  if (steps.length === 0 || steps.every((s) => s.done)) return null;
+  const doneCount = steps.filter((s) => s.done).length;
+  return (
+    <section className="dash-card" aria-label={title}>
+      <p className="dash-tag">
+        {title} · {doneCount} of {steps.length} done
+      </p>
+      <div>
+        {steps.map((s) => (
+          <Link key={s.label} href={s.href} className="dash-row">
+            <span
+              className={s.done ? "dash-check dash-check-done" : "dash-check dash-check-todo"}
+              aria-hidden="true"
+            >
+              {s.done ? "✓" : ""}
+            </span>
+            <span className="min-w-0 flex-1 text-[15px] font-semibold leading-5 text-[var(--ink)]">
+              {s.label}
+            </span>
+            <span className="dash-list-chev" aria-hidden="true">
+              ›
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** One row of the "Everything else" list. */
 export function DashListRow({
   href,

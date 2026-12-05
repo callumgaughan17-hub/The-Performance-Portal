@@ -16,7 +16,7 @@ import SectionHeading from "@/app/section-heading";
 import EmptyState from "@/app/empty-state";
 import PushEnablePrompt from "@/app/push-enable-prompt";
 import { computeAtRisk, type AtRiskPupil } from "@/lib/at-risk";
-import { BellIcon, DashCount, DashListRow, DashPin } from "@/app/dash-ui";
+import { BellIcon, DashChecklist, DashCount, DashListRow, DashPin } from "@/app/dash-ui";
 import {
   firstName,
   shortName,
@@ -339,6 +339,29 @@ export default async function CoachDashboard() {
   const attentionCount = (nextBooking ? 1 : 0) + unreadSenders + atRisk.length;
   const unreadPreview = unreadMessages.slice(0, 3);
 
+  // First-run checklist — whether the coach has set up. Diary
+  // hours live in coach_availability (defaults apply with no rows,
+  // so only a saved row counts as "set"); packages live in
+  // lesson_packages, where shared defaults (coach_id null) exist
+  // for everyone, so only the coach's own row counts. Both reads
+  // are error-tolerant: a failed read leaves the step unticked
+  // rather than breaking the page.
+  const { data: availRows } = await supabase
+    .from("coach_availability")
+    .select("weekday")
+    .eq("coach_id", user.id)
+    .limit(1);
+  const { data: ownPackageRows } = await supabase
+    .from("lesson_packages")
+    .select("id")
+    .eq("coach_id", user.id)
+    .limit(1);
+  const diaryHoursSet = (availRows ?? []).length > 0;
+  const packagesSet = (ownPackageRows ?? []).length > 0;
+  // "Welcome your first pupil" — the first pupil has a lesson in
+  // the diary (booked ahead or already completed).
+  const hasFirstLesson = bookingsData.length > 0 || completedData.length > 0;
+
   return (
     <div className="mx-auto w-full max-w-[600px] space-y-5">
       <section className="dash-frame">
@@ -388,6 +411,27 @@ export default async function CoachDashboard() {
               </p>
             )}
           </div>
+
+          <DashChecklist
+            title="Getting started"
+            steps={[
+              {
+                label: "Set your diary hours & packages",
+                href: "/coach/settings#diary-hours",
+                done: diaryHoursSet && packagesSet,
+              },
+              {
+                label: "Share your invite code",
+                href: "/coach#invite",
+                done: (pupils?.length ?? 0) > 0,
+              },
+              {
+                label: "Welcome your first pupil",
+                href: "/coach/diary",
+                done: hasFirstLesson,
+              },
+            ]}
+          />
 
           {nextBooking ? (
             <article className="dash-hero">
