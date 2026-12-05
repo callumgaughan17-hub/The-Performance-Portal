@@ -139,6 +139,63 @@ function SgBar({ value, scale }: { value: number | null; scale: number }) {
   );
 }
 
+/** Diverging bar for one SG category in "Where you lose shots".
+ *  Losses stretch LEFT from the centre zero line in red, gains
+ *  stretch RIGHT in green — direction as well as colour tells
+ *  them apart, so the weakest area (longest red bar, left) is
+ *  obvious at a glance. Length keeps the old SgBar meaning
+ *  (|value| × scale, halved into the half-track); the labelled
+ *  value is the number that counts. `weakest` tags the row losing
+ *  the most strokes. */
+function SgCategoryBar({
+  value,
+  scale,
+  weakest = false,
+}: {
+  value: number | null;
+  scale: number;
+  weakest?: boolean;
+}) {
+  if (value == null) return <span className="text-sm text-slate-400">—</span>;
+  // Colour from the rounded figure, matching formatSg: a tiny
+  // negative that displays as +0.0 gets a green bar, not a red one.
+  const nonNegative = Math.round(value * 10) / 10 >= 0;
+  const halfWidth = Math.min(48, (Math.abs(value) * scale + 6) / 2);
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="relative h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
+        <span
+          className="absolute left-1/2 top-0 h-full w-px bg-slate-400"
+          aria-hidden="true"
+        />
+        <span
+          className={`absolute top-0 h-full ${
+            nonNegative
+              ? "left-1/2 rounded-r-full bg-masters-600"
+              : "right-1/2 rounded-l-full bg-red-400"
+          }`}
+          style={{ width: `${halfWidth}%` }}
+        />
+      </span>
+      <span
+        className={`w-14 shrink-0 text-right text-sm font-semibold ${
+          nonNegative ? "text-masters-700" : "text-red-600"
+        }`}
+      >
+        {formatSg(value)}
+      </span>
+      {weakest ? (
+        <span
+          className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold"
+          style={{ background: "var(--gold)", color: "#231d05" }}
+        >
+          Weakest
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 /** "Suggested drills" line under an SG category row — up to 3
  *  drill names linking to the drill library on the practice page
  *  (there is no per-drill route). Display-only: tapping a name
@@ -246,6 +303,11 @@ export default function PerformanceView({
     putting ?? puttingTest ?? puttingFallback,
   ];
   const anyLosing = shownCategoryValues.some((v) => v != null && v < 0);
+  // The weakest category — the most negative shown value — gets
+  // the "Weakest" tag on its bar. Ties tag every tied row.
+  const weakestValue = anyLosing
+    ? Math.min(...shownCategoryValues.filter((v): v is number => v != null))
+    : null;
   const latest = data.tests[data.tests.length - 1] ?? null;
   const recentRounds = data.rounds.slice(0, 5);
   const against =
@@ -401,7 +463,11 @@ export default function PerformanceView({
                     <span className="font-normal text-slate-500">(rounds, per 18)</span>
                   </span>
                   {roundSg?.tee != null ? (
-                    <SgBar value={roundSg.tee} scale={25} />
+                    <SgCategoryBar
+                      value={roundSg.tee}
+                      scale={25}
+                      weakest={weakestValue != null && roundSg.tee === weakestValue}
+                    />
                   ) : (
                     <span className="text-sm text-slate-400">Needs shot-by-shot rounds</span>
                   )}
@@ -421,7 +487,11 @@ export default function PerformanceView({
                     </span>
                   </span>
                   {approach.value != null ? (
-                    <SgBar value={approach.value} scale={approach.source === "rounds" ? 25 : 50} />
+                    <SgCategoryBar
+                      value={approach.value}
+                      scale={approach.source === "rounds" ? 25 : 50}
+                      weakest={weakestValue != null && approach.value === weakestValue}
+                    />
                   ) : (
                     <span className="text-sm text-slate-400">No Combine test yet</span>
                   )}
@@ -437,7 +507,11 @@ export default function PerformanceView({
                     <span className="font-normal text-slate-500">(rounds, per 18)</span>
                   </span>
                   {roundSg?.around != null ? (
-                    <SgBar value={roundSg.around} scale={25} />
+                    <SgCategoryBar
+                      value={roundSg.around}
+                      scale={25}
+                      weakest={weakestValue != null && roundSg.around === weakestValue}
+                    />
                   ) : (
                     <span className="text-sm text-slate-400">Needs shot-by-shot rounds</span>
                   )}
@@ -459,11 +533,23 @@ export default function PerformanceView({
                     </span>
                   </span>
                   {putting != null ? (
-                    <SgBar value={putting} scale={25} />
+                    <SgCategoryBar
+                      value={putting}
+                      scale={25}
+                      weakest={weakestValue != null && putting === weakestValue}
+                    />
                   ) : puttingTest != null ? (
-                    <SgBar value={puttingTest} scale={50} />
+                    <SgCategoryBar
+                      value={puttingTest}
+                      scale={50}
+                      weakest={weakestValue != null && puttingTest === weakestValue}
+                    />
                   ) : puttingFallback != null ? (
-                    <SgBar value={puttingFallback} scale={22} />
+                    <SgCategoryBar
+                      value={puttingFallback}
+                      scale={22}
+                      weakest={weakestValue != null && puttingFallback === weakestValue}
+                    />
                   ) : (
                     <span className="text-sm text-slate-400">No rounds logged yet</span>
                   )}
@@ -474,7 +560,12 @@ export default function PerformanceView({
               </li>
             </ul>
             <p className="text-xs leading-5 text-slate-500">
-              Against {against}.
+              Against {against}. Bars run from the centre line: losses
+              stretch left in red, gains stretch right in green, and the
+              longest red bar — tagged Weakest — is where the most shots
+              go. Bar length is relative within each row&apos;s unit (per
+              18, per shot or per putt), so compare rows by their labelled
+              values.
               Shot-by-shot categories are the rolling average over the last
               5 rounds with shots, scaled to 18 holes, so they compare
               directly. Approach falls back to the Combine average (per
