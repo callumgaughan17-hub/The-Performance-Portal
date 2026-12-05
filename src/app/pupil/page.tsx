@@ -13,6 +13,26 @@ import { getPlanView } from "@/app/actions-stage9";
 import { fmtDay, fmtDayYear, isoDay, mondayOfIso } from "@/lib/booking";
 import SettingsSection from "@/app/settings-section";
 import PushEnablePrompt from "@/app/push-enable-prompt";
+import { BellIcon, DashCount, DashListRow, DashPin, DashTrack } from "@/app/dash-ui";
+import {
+  firstName,
+  partOfDay,
+  dateLine,
+  lessonSub,
+  fmtHandicap,
+} from "@/lib/dashboard";
+
+type DrillAssignmentLite = { drill_id: number; completed: boolean; created_at: string };
+type DrillLite = { id: number; title: string; description: string; reps: string; focus_area: string };
+type LessonLite = {
+  lesson_date: string;
+  start_time: string;
+  note: string;
+  duration_mins: number;
+  package_credit_id: number | null;
+};
+type CreditLite = { id: number; package_name: string; lessons_total: number; lessons_used: number; expires_at: string | null };
+type GoalsLite = { current_handicap: number | null; goal_handicap: number | null; focus: string; target_date: string | null };
 
 export default async function PupilDashboard() {
   let supabase;
@@ -38,6 +58,8 @@ export default async function PupilDashboard() {
   // Brand-new accounts get one welcome message in their Inbox
   // (first step included); existing accounts are skipped inside.
   await ensureWelcomeNotification(profile);
+
+  const now = new Date();
 
   const coach = profile.coach_id
     ? await supabase
@@ -71,7 +93,7 @@ export default async function PupilDashboard() {
     .maybeSingle();
   const { data: assignments } = await supabase
     .from("drill_assignments")
-    .select("completed, created_at")
+    .select("drill_id, completed, created_at")
     .eq("pupil_id", user.id);
   // Paid plan cancelled at period end: shown in the Your plan
   // section below, not just in the inbox.
@@ -80,65 +102,133 @@ export default async function PupilDashboard() {
       ? (plan.subscription.current_period_end ?? null)
       : null;
 
-  // "This week at a glance" — next lesson (error-tolerant: a failed
-  // read just shows "no lesson booked") and this week's drills.
-  const todayStr = isoDay(new Date());
+  const todayStr = isoDay(now);
   // "This week" is the real current week (Mon–Sun, by created_at) —
   // the same set the coach dashboard, practice page and Rewards read.
   // Counting every assignment ever made "this week" wrongly kept
   // last week's drills in this week's total.
   const monday = mondayOfIso(todayStr);
-  const drillRows = (assignments ?? []).filter(
-    (a) => ((a as { created_at?: string | null }).created_at ?? "").slice(0, 10) >= monday,
+  const drillRows = ((assignments ?? []) as DrillAssignmentLite[]).filter(
+    (a) => (a.created_at ?? "").slice(0, 10) >= monday,
   );
   const drillsDone = drillRows.filter((a) => a.completed).length;
+  const drillsDue = drillRows.length - drillsDone;
+
+  // Drill titles/descriptions for the Drills card — the assignment
+  // rows only carry the drill id.
+  const drillIds = [...new Set(drillRows.map((a) => a.drill_id).filter((id) => id != null))];
+  const { data: drillDefs } = drillIds.length
+    ? await supabase
+        .from("drills")
+        .select("id, title, description, reps, focus_area")
+        .in("id", drillIds)
+    : { data: [] as DrillLite[] };
+  const drillById = new Map(((drillDefs ?? []) as DrillLite[]).map((d) => [d.id, d]));
+  // Mockup order: done drills first, then the rest to do.
+  const drillCardRows = [...drillRows].sort((a, b) => {
+    if (a.completed !== b.completed) return a.completed ? -1 : 1;
+    return (a.created_at ?? "") < (b.created_at ?? "") ? -1 : 1;
+  });
+
+  // Next lesson — the hero card. A lesson still in progress counts
+  // (start + duration after now).
   const { data: nextLessonRows } = await supabase
     .from("bookings")
-    .select("lesson_date, start_time")
+    .select("lesson_date, start_time, note, duration_mins, package_credit_id")
     .eq("pupil_id", user.id)
     .eq("status", "booked")
     .gte("lesson_date", todayStr)
     .order("lesson_date", { ascending: true })
     .order("start_time", { ascending: true })
-    .limit(1);
-  const nextLesson = (nextLessonRows ?? [])[0] as
-    | { lesson_date: string; start_time: string }
-    | undefined;
-  const daysUntilLesson = nextLesson
-    ? Math.round(
-        (new Date(`${nextLesson.lesson_date}T00:00:00`).getTime() -
-          new Date(`${todayStr}T00:00:00`).getTime()) /
-          86400000,
-      )
-    : null;
+    .limit(3);
+  const nextLesson = ((nextLessonRows ?? []) as LessonLite[]).find((b) => {
+    const [y, m, d] = b.lesson_date.split("-").map(Number);
+    const [hh, mm] = b.start_time.split(":").map(Number);
+    const end = new Date(y, m - 1, d, hh, mm).getTime() + (b.duration_mins ?? 60) * 60000;
+    return end > now.getTime();
+  });
+
+  // Credits for the hero body — the credit row behind this lesson,
+  // or the latest row with lessons left when the lesson has none.
+  let heroCredit: CreditLite | null = null;
+  if (nextLesson?.package_credit_id != null) {
+    const { data } = await supabase
+      .from("package_credits")
+      .select("id, package_name, lessons_total, lessons_used, expires_at")
+      .eq("id", nextLesson.package_credit_id)
+      .maybeSingle();
+    heroCredit = (data as CreditLite | null) ?? null;
+  }
+  if (!heroCredit) {
+    const { data } = await supabase
+      .from("package_credits")
+      .select("id, package_name, lessons_total, lessons_used, expires_at")
+      .eq("pupil_id", user.id)
+      .order("created_at", { ascending: false });
+    heroCredit =
+      ((data ?? []) as CreditLite[]).find(
+        (c) => c.lessons_total - c.lessons_used > 0,
+      ) ?? null;
+  }
+
+  // Handicap goal — the goal card. targets_goals stores only the
+  // current and goal handicaps (plus focus and target date): there
+  // is no starting handicap and no handicap history anywhere, so
+  // no true "of the way there" % can be computed. The bar below is
+  // filled from the stored fields alone (goal ÷ current), and the
+  // text says how many shots are left to find — nothing is invented.
+  const { data: goals } = await supabase
+    .from("targets_goals")
+    .select("current_handicap, goal_handicap, focus, target_date")
+    .eq("pupil_id", user.id)
+    .maybeSingle();
+  const goalRow = (goals as GoalsLite | null) ?? null;
+  const hasGoal =
+    goalRow != null &&
+    goalRow.current_handicap != null &&
+    goalRow.goal_handicap != null;
+  const currentHcp = hasGoal ? (goalRow.current_handicap as number) : null;
+  const goalHcp = hasGoal ? (goalRow.goal_handicap as number) : null;
+  const shotsToFind =
+    currentHcp != null && goalHcp != null
+      ? Math.round((currentHcp - goalHcp) * 10) / 10
+      : null;
+  const goalReached = shotsToFind != null && shotsToFind <= 0;
+  const goalPct =
+    currentHcp != null && goalHcp != null
+      ? currentHcp > 0
+        ? Math.max(0, Math.min(100, Math.round((goalHcp / currentHcp) * 100)))
+        : goalReached
+          ? 100
+          : 0
+      : 0;
+
+  // New swing feedback — unread feedback_ready notifications are
+  // the honest "new feedback" count (a swing row has no read
+  // marker of its own).
+  const { count: newFeedbackCount } = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("pupil_id", user.id)
+    .eq("recipient_role", "pupil")
+    .eq("kind", "feedback_ready")
+    .is("read_at", null);
+  // Vouchers waiting to be used.
+  const { count: voucherCount } = await supabase
+    .from("rewards")
+    .select("id", { count: "exact", head: true })
+    .eq("pupil_id", user.id)
+    .eq("status", "available");
+
+  const coachFirst = coach ? firstName(coach.full_name, coach.email) : "your coach";
+  const tierLabel = isPaid
+    ? trial
+      ? "Paid — free trial"
+      : "Paid — £12/month"
+    : "Free";
 
   return (
-    <div className="space-y-5">
-      <section className="card">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold text-masters-800">
-              Hi, {profile.full_name ?? "pupil"}
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">{profile.email}</p>
-          </div>
-          <span className={`badge shrink-0 whitespace-nowrap ${isPaid ? "badge-paid" : "badge-free"}`}>
-            {isPaid
-              ? trial
-                ? "Paid — free trial"
-                : "Paid — £12/month"
-              : "Free"}
-          </span>
-        </div>
-        <form action={signOut} className="mt-4">
-          <SubmitButton className="btn-secondary" pendingLabel="Signing out…">
-            Sign out
-          </SubmitButton>
-        </form>
-      </section>
-
-      <PushEnablePrompt role="pupil" userId={user.id} />
-
+    <div className="mx-auto w-full max-w-[600px] space-y-5">
       {trial ? (
         <section className="rounded-xl border border-gold-bright bg-gold-soft px-3 py-2 text-sm text-slate-700">
           <strong>Free trial of Paid</strong> — ends{" "}
@@ -153,72 +243,250 @@ export default async function PupilDashboard() {
         </section>
       ) : null}
 
-      <section aria-label="This week at a glance" className="grid grid-cols-2 gap-2">
-        <div className="card p-3 text-center">
-          <p className="font-display text-lg font-bold leading-7 text-masters-800">
-            {nextLesson
-              ? `${fmtDay(nextLesson.lesson_date)}, ${nextLesson.start_time}`
-              : "No upcoming lesson"}
-          </p>
-          {nextLesson && daysUntilLesson !== null ? (
-            <p className="text-[11px] font-semibold leading-4 text-slate-500">
-              Next lesson ·{" "}
-              {daysUntilLesson <= 0
-                ? "today"
-                : daysUntilLesson === 1
-                  ? "tomorrow"
-                  : `in ${daysUntilLesson} days`}
-            </p>
-          ) : (
-            <Link href="/pupil/bookings" className="text-[11px] font-semibold leading-4 text-masters-700 underline">
-              Book a lesson →
+      <section className="dash-frame">
+        <header className="dash-frame-header">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="dash-eyebrow">Pupil dashboard</p>
+              <h1 className="dash-greeting">
+                Good {partOfDay(now)}, {firstName(profile.full_name, profile.email)}
+              </h1>
+              <p className="dash-date">{dateLine(now)}</p>
+              <span className="mt-2 inline-block rounded-full border border-white/40 px-2 py-0.5 text-[11px] font-semibold text-white/90">
+                {tierLabel}
+              </span>
+            </div>
+            <Link href="/pupil/messages" className="dash-bell" aria-label="Messages">
+              <BellIcon />
+              {counts.unreadMessages > 0 ? (
+                <span className="dash-bell-badge">{counts.unreadMessages}</span>
+              ) : null}
             </Link>
+          </div>
+        </header>
+
+        <div className="dash-frame-body">
+          <div className="dash-needs">
+            {drillRows.length > 0 ? (
+              <>
+                <DashCount n={drillsDue} />
+                <p>
+                  <span className="dash-needs-title">
+                    {drillsDue === 0
+                      ? "No drills due today"
+                      : drillsDue === 1
+                        ? "1 drill due today"
+                        : `${drillsDue} drills due today`}
+                  </span>{" "}
+                  <span className="dash-needs-sub">
+                    {drillsDue === 0
+                      ? "— all done for this week"
+                      : `— about ${Math.max(5, Math.round((drillsDue * 7) / 5) * 5)} minutes`}
+                  </span>
+                </p>
+              </>
+            ) : (
+              <p>
+                <span className="dash-needs-title">No drills set this week</span>{" "}
+                <span className="dash-needs-sub">— you&apos;re all caught up</span>
+              </p>
+            )}
+          </div>
+
+          {drillRows.length > 0 ? (
+            <section className="dash-card" aria-label="Drills due">
+              <p className="dash-tag">
+                Drills due · {drillsDone} of {drillRows.length} done
+              </p>
+              <div className="mt-2">
+                <DashTrack pct={(drillsDone / drillRows.length) * 100} />
+              </div>
+              <div>
+                {drillCardRows.map((a) => {
+                  const def = drillById.get(a.drill_id);
+                  const title = def?.title ?? "Drill";
+                  const meta = [
+                    a.completed ? "Done" : null,
+                    def?.description?.trim() ||
+                      def?.reps?.trim() ||
+                      def?.focus_area?.trim() ||
+                      null,
+                  ]
+                    .filter((s): s is string => s !== null && s !== "")
+                    .join(" · ");
+                  return (
+                    <div key={`${a.drill_id}-${a.created_at}`} className="dash-row">
+                      <span
+                        className={a.completed ? "dash-check dash-check-done" : "dash-check dash-check-todo"}
+                        aria-hidden="true"
+                      >
+                        {a.completed ? "✓" : ""}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-semibold leading-5 text-[var(--ink)]">
+                          {title}
+                        </span>
+                        {meta ? (
+                          <span className="dash-muted block truncate">{meta}</span>
+                        ) : (
+                          <span className="dash-muted block truncate">Set by {coachFirst}</span>
+                        )}
+                      </span>
+                      {!a.completed ? (
+                        <Link
+                          href="/pupil/practice#this-weeks-drills"
+                          className="dash-btn dash-btn-primary shrink-0 px-4 py-2 min-h-0 text-[13.5px]"
+                        >
+                          Start
+                        </Link>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
+          {nextLesson ? (
+            <article className="dash-hero">
+              <p className="dash-hero-tag">🕐 Next lesson</p>
+              <p className="dash-hero-time">
+                {nextLesson.start_time}
+                <span className="dash-hero-sub">
+                  {lessonSub(nextLesson.lesson_date, nextLesson.start_time, nextLesson.duration_mins ?? 60, now)}
+                </span>
+              </p>
+              <p className="dash-hero-title">
+                <DashPin n={2} />
+                <span>
+                  With {coachFirst}
+                  {nextLesson.note ? ` — ${nextLesson.note}` : ""}
+                </span>
+              </p>
+              {(() => {
+                const parts: string[] = [];
+                if (heroCredit) {
+                  const left = heroCredit.lessons_total - heroCredit.lessons_used;
+                  parts.push(
+                    left > 0
+                      ? `${left} credit${left === 1 ? "" : "s"} left in your package`
+                      : "No credits left in your package",
+                  );
+                }
+                if (nextLesson.note) parts.push(nextLesson.note);
+                if (parts.length === 0) return null;
+                return <p className="dash-hero-body">{parts.join(" · ")}</p>;
+              })()}
+              <div className="dash-hero-actions">
+                <Link href="/pupil/bookings" className="dash-btn dash-btn-white">
+                  View booking
+                </Link>
+                <Link href="/pupil/messages" className="dash-btn dash-btn-ghost">
+                  Message coach
+                </Link>
+              </div>
+            </article>
+          ) : (
+            <div className="dash-card">
+              <p className="dash-tag">Next lesson</p>
+              <p className="dash-muted mt-1">No upcoming lesson — book one when you&apos;re ready.</p>
+              <Link href="/pupil/bookings" className="dash-btn dash-btn-primary mt-3">
+                Book a lesson
+              </Link>
+            </div>
           )}
-        </div>
-        <div className="card p-3 text-center">
-          <p className="font-display text-lg font-bold leading-7 text-masters-800">
-            {drillRows.length > 0 ? `${drillsDone} of ${drillRows.length}` : "No drills set"}
-          </p>
-          <p className="text-[11px] font-semibold leading-4 text-slate-500">Drills done this week</p>
+
+          <section className="dash-card" aria-label="Handicap goal">
+            <p className="dash-tag">Handicap goal</p>
+            {hasGoal && currentHcp != null && goalHcp != null ? (
+              <>
+                <div className="mt-3 flex items-end gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-3)]">Now</p>
+                    <p className="dash-big-num">{fmtHandicap(currentHcp)}</p>
+                  </div>
+                  <span className="pb-1 text-2xl font-bold text-[var(--gold)]" aria-hidden="true">
+                    →
+                  </span>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-3)]">Goal</p>
+                    <p className="text-[19px] font-bold leading-9 text-[var(--accent)]">
+                      {fmtHandicap(goalHcp)}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <DashTrack pct={goalPct} gold />
+                </div>
+                <p className="dash-muted mt-3">
+                  {goalReached ? (
+                    <>
+                      <strong className="text-[var(--ink)]">Goal reached — well played.</strong>
+                      {goalRow.focus ? ` ${goalRow.focus}` : ""}
+                    </>
+                  ) : (
+                    <>
+                      <strong className="text-[var(--ink)]">
+                        {shotsToFind} shot{shotsToFind === 1 ? "" : "s"} to find.
+                      </strong>
+                      {goalRow.focus ? ` ${goalRow.focus}` : ""}
+                    </>
+                  )}
+                </p>
+              </>
+            ) : (
+              <p className="dash-muted mt-2">
+                Set your current handicap and a goal in Targets &amp; Goals to track your progress here.
+              </p>
+            )}
+            <Link href="/pupil/test-area" className="dash-btn dash-btn-primary mt-3">
+              {hasGoal ? "See Targets & Goals" : "Set your goal"}
+            </Link>
+          </section>
+
+          <div>
+            <p className="dash-else-heading">Everything else</p>
+            <nav className="dash-list" aria-label="Pupil sections">
+              <DashListRow
+                href="/pupil/swings"
+                icon="🎥"
+                label="My swings"
+                badge={newFeedbackCount != null && newFeedbackCount > 0 ? `${newFeedbackCount} new feedback` : undefined}
+              />
+              <DashListRow
+                href="/pupil/test-area"
+                icon="🧪"
+                label="Combine"
+                badge={latestCombine ? `Last: ${latestCombine.total_score}` : undefined}
+              />
+              <DashListRow href="/pupil/practice" icon="📝" label="Log practice" />
+              <DashListRow href="/pupil/practice" icon="🏌️" label="Log a round" />
+              <DashListRow
+                href="/pupil/messages"
+                icon="💬"
+                label="Messages"
+                badge={counts.unreadMessages > 0 ? String(counts.unreadMessages) : undefined}
+              />
+              <DashListRow
+                href="/pupil/inbox"
+                icon="✉️"
+                label="Inbox"
+                badge={counts.unreadNotifications > 0 ? String(counts.unreadNotifications) : undefined}
+              />
+              <DashListRow
+                href="/pupil/rewards"
+                icon="🏆"
+                label="Rewards"
+                badge={voucherCount != null && voucherCount > 0 ? `${voucherCount} voucher${voucherCount === 1 ? "" : "s"}` : undefined}
+              />
+              <DashListRow href="/pupil/bookings" icon="📅" label="Bookings" />
+              <DashListRow href="/pupil/profile" icon="👤" label="Profile" />
+            </nav>
+          </div>
         </div>
       </section>
 
-      <nav className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4" aria-label="Pupil sections">
-        <Link href="/pupil/swings" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Swings
-        </Link>
-        <Link href="/pupil/practice" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Practice &amp; Drills
-        </Link>
-        <Link href="/pupil/test-area" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Test Area &amp; Performance
-        </Link>
-        <Link href="/pupil/bookings" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Bookings
-        </Link>
-        <Link href="/pupil/messages" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Messages
-          {counts.unreadMessages > 0 ? (
-            <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-azalea-500 px-1.5 text-xs font-bold text-white">
-              {counts.unreadMessages}
-            </span>
-          ) : null}
-        </Link>
-        <Link href="/pupil/inbox" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Inbox
-          {counts.unreadNotifications > 0 ? (
-            <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-azalea-500 px-1.5 text-xs font-bold text-white">
-              {counts.unreadNotifications}
-            </span>
-          ) : null}
-        </Link>
-        <Link href="/pupil/rewards" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Rewards
-        </Link>
-        <Link href="/pupil/profile" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Profile
-        </Link>
-      </nav>
+      <PushEnablePrompt role="pupil" userId={user.id} />
 
       <SettingsSection
         title="Your coach"
@@ -315,6 +583,11 @@ export default async function PupilDashboard() {
         </Link>
       </SettingsSection>
 
+      <form action={signOut}>
+        <SubmitButton className="btn-secondary" pendingLabel="Signing out…">
+          Sign out
+        </SubmitButton>
+      </form>
     </div>
   );
 }

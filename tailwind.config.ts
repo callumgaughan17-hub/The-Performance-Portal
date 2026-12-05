@@ -35,7 +35,7 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ["ui-sans-system", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],
+        sans: ["var(--font-sans)", "ui-sans-system", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],
         display: ["var(--font-display)", "Georgia", "serif"],
       },
     },

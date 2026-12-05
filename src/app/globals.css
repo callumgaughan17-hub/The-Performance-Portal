@@ -2,47 +2,121 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ------------------------------------------------------------------ */
+/* TPP design tokens — from the Dashboard Redesign Mockup.            */
+/* Light tokens are the default; the dark overrides follow the       */
+/* device setting (prefers-color-scheme), exactly as the mockup      */
+/* renders dark on a dark-mode phone. Shared component classes      */
+/* below read these variables, so the whole site follows the        */
+/* device setting.                                                   */
+/* ------------------------------------------------------------------ */
 :root {
-  --masters: #006747;
-  --azalea: #e989a6;
+  --green: #006c3b;
+  --green-deep: #044d2a;
+  --green-ink: #0a2e1c;
+  --gold: #d7b248;
+  --gold-soft: #f3e5b8;
+  --bg: #f4f6f4;
+  --surface: #ffffff;
+  --surface-2: #eef2ee;
+  --ink: #17211a;
+  --ink-2: #4c5a50;
+  --ink-3: #7c8a80;
+  --line: #dde4dd;
+  --amber-bg: #fdf3e0;
+  --amber-ink: #7a5410;
+  --amber-line: #ecd9a8;
+  --red: #c0392b;
+  /* Green text on a surface — the solid green is too dark to read
+     on a dark surface, so dark mode gets a lighter sage. */
+  --accent: #006c3b;
+  --shadow: 0 10px 30px rgba(10, 46, 28, 0.1), 0 2px 6px rgba(10, 46, 28, 0.06);
+  --radius: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1511;
+    --surface: #18211b;
+    --surface-2: #1f2b23;
+    --ink: #eef3ee;
+    --ink-2: #aab8ac;
+    --ink-3: #7e8f82;
+    --line: #2b3a30;
+    --amber-bg: #2e2410;
+    --amber-ink: #eec27a;
+    --gold-soft: #3a3319;
+    --accent: #8fc7a8;
+    --red: #e57373;
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.25);
+  }
 }
 
 body {
-  @apply bg-masters-50 text-slate-900 antialiased;
+  background: var(--bg);
+  color: var(--ink);
+  @apply antialiased;
 }
 
-/* TPP shared bits — Masters green / pink azalea, mobile-first.
+/* TPP shared bits — Masters green / gold, mobile-first.
    These live in @layer components so that Tailwind utilities win when
    combined with them (e.g. `card bg-masters-600` must actually go green).
    Without the layer, these rules sit after the utilities in the built CSS
    and .card's white background beats bg-* — which once hid the hero text. */
 @layer components {
   .btn-primary {
-    @apply inline-flex w-full items-center justify-center rounded-xl bg-masters-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-masters-700 focus:outline-none focus:ring-2 focus:ring-azalea-400 disabled:opacity-50;
+    @apply inline-flex w-full items-center justify-center rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-sm transition focus:outline-none focus:ring-2 focus:ring-azalea-400 disabled:opacity-50;
+    background: var(--green);
+  }
+  .btn-primary:hover {
+    background: var(--green-deep);
   }
   .btn-secondary {
-    @apply inline-flex w-full items-center justify-center rounded-xl border border-masters-200 bg-white px-4 py-3 text-sm font-semibold text-masters-700 transition hover:bg-masters-50 focus:outline-none focus:ring-2 focus:ring-azalea-400;
+    @apply inline-flex w-full items-center justify-center rounded-xl border px-4 py-3 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-azalea-400;
+    border-color: var(--line);
+    background: var(--surface);
+    color: var(--accent);
+  }
+  .btn-secondary:hover {
+    background: var(--surface-2);
   }
   .input {
-    @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm focus:border-masters-600 focus:outline-none focus:ring-2 focus:ring-azalea-300;
+    @apply w-full rounded-xl border px-3 py-2.5 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-azalea-300;
+    border-color: var(--line);
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .input:focus {
+    border-color: var(--green);
+  }
+  .input::placeholder {
+    color: var(--ink-3);
   }
   .label {
-    @apply mb-1 block text-sm font-medium text-slate-700;
+    @apply mb-1 block text-sm font-medium;
+    color: var(--ink-2);
   }
   .card {
-    @apply rounded-2xl border border-slate-200 bg-white p-5 shadow-sm;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    box-shadow: var(--shadow);
   }
   .badge {
     @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold;
   }
   .badge-free {
-    @apply bg-slate-100 text-slate-700;
+    background: var(--surface-2);
+    color: var(--ink-2);
   }
   .badge-paid {
-    @apply bg-amber-100 text-amber-800;
+    background: var(--amber-bg);
+    color: var(--amber-ink);
   }
   .badge-founder {
-    @apply bg-masters-600 text-white;
+    background: var(--green);
+    color: #fff;
   }
   /* Prototype look — deep green gradient hero (gold glow top-right,
      teal glow bottom-left) and the gold call-to-action button. */
@@ -58,22 +132,365 @@ body {
     background: linear-gradient(135deg, #f2c94c, #d97706);
     box-shadow: 0 6px 16px rgba(217, 119, 6, 0.35);
   }
-  /* Green gradient button — the same background as the Coach Inbox
-     hero (.hero-panel), sized for small buttons: the same deep
-     green → teal linear gradient, with smaller gold/teal glows so
-     they read as a hint on a tile rather than washing it out, and
-     no shadow (the hero's big shadow would be too heavy repeated
-     across eleven tiles). Gold text sits on it. */
+  /* Deep-green solid button — the mockup's section-header and
+     primary-green treatment: solid #044d2a with gold text. Used by
+     the collapsible settings-section headers and the push prompt. */
   .btn-green {
-    background:
-      radial-gradient(240px 140px at 95% -40px, rgba(242, 201, 76, 0.45), transparent 60%),
-      radial-gradient(200px 140px at -10% 110%, rgba(45, 212, 191, 0.35), transparent 60%),
-      linear-gradient(135deg, #0c3b2e 0%, #065f46 55%, #0d9488 130%);
+    background: var(--green-deep);
   }
   /* Prototype status pills — colour is the meaning, so each status
      keeps its own colour everywhere it appears. */
   .pill {
     @apply inline-flex items-center rounded-full px-2 py-1 text-xs font-bold;
+  }
+
+  /* -------------------------------------------------------------- */
+  /* Dashboard redesign (mockup copy) — the app frame, hero,       */
+  /* attention cards and the "Everything else" list. All colours   */
+  /* come from the tokens above, so they follow the device's       */
+  /* light/dark setting.                                           */
+  /* -------------------------------------------------------------- */
+  .dash-frame {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .dash-frame-header {
+    background: var(--green-deep);
+    color: #fff;
+    padding: 18px 20px 16px;
+  }
+  .dash-eyebrow {
+    font-size: 13px;
+    color: #bcd8c6;
+  }
+  .dash-greeting {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.25;
+    margin-top: 2px;
+  }
+  .dash-date {
+    font-size: 13.5px;
+    color: #dcebe1;
+    margin-top: 2px;
+  }
+  .dash-frame-body {
+    padding: 18px 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .dash-bell {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #fff;
+  }
+  .dash-bell-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--gold);
+    color: #231d05;
+    border: 2px solid var(--green-deep);
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .dash-needs {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .dash-count {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    background: var(--green);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    align-self: center;
+  }
+  .dash-needs-title {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .dash-needs-sub {
+    font-size: 14px;
+    color: var(--ink-2);
+  }
+  .dash-hero {
+    background: var(--green);
+    color: #fff;
+    border-radius: var(--radius);
+    padding: 18px;
+  }
+  .dash-hero-tag {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+  .dash-hero-time {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    column-gap: 8px;
+    font-family: var(--font-display);
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.15;
+    margin-top: 8px;
+  }
+  .dash-hero-sub {
+    font-size: 15px;
+    color: var(--gold-soft);
+    font-family: var(--font-sans);
+    font-weight: 500;
+  }
+  .dash-hero-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.25;
+    margin-top: 10px;
+  }
+  .dash-hero-pin {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    background: var(--gold);
+    color: #231d05;
+    font-size: 14px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .dash-hero-body {
+    font-size: 14.5px;
+    line-height: 1.5;
+    color: #d3e7da;
+    margin-top: 8px;
+  }
+  .dash-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .dash-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    padding: 9px 16px;
+    min-height: 44px;
+    font-size: 14.5px;
+    font-weight: 600;
+  }
+  .dash-btn-white {
+    background: #fff;
+    color: var(--green-deep);
+  }
+  .dash-btn-ghost {
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    color: #fff;
+  }
+  .dash-btn-primary {
+    background: var(--green);
+    color: #fff;
+  }
+  .dash-btn-outline {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .dash-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+  .dash-tag {
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .dash-amber {
+    background: var(--amber-bg);
+    border-color: var(--amber-line);
+  }
+  .dash-amber .dash-tag {
+    color: var(--amber-ink);
+  }
+  .dash-amber .dash-muted {
+    color: var(--amber-ink);
+  }
+  .dash-muted {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--ink-2);
+  }
+  .dash-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+  }
+  .dash-row + .dash-row {
+    border-top: 1px solid var(--line);
+  }
+  .dash-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--accent);
+    font-size: 14px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .dash-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    background: var(--red);
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .dash-quiet-pill {
+    background: var(--gold);
+    color: #231d05;
+    font-size: 12px;
+    font-weight: 700;
+    border-radius: 999px;
+    padding: 2px 8px;
+    white-space: nowrap;
+  }
+  .dash-track {
+    height: 9px;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .dash-track-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--green);
+  }
+  .dash-track-fill-gold {
+    background: var(--gold);
+  }
+  .dash-else-heading {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin-bottom: 8px;
+  }
+  .dash-list {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--surface);
+  }
+  .dash-list-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 10px 16px;
+    font-size: 15.5px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+  .dash-list-row + .dash-list-row {
+    border-top: 1px solid var(--line);
+  }
+  .dash-list-icon {
+    color: var(--accent);
+    font-size: 19px;
+    width: 24px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .dash-list-badge {
+    margin-left: auto;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-2);
+    background: var(--surface-2);
+    border-radius: 999px;
+    padding: 2px 8px;
+    white-space: nowrap;
+  }
+  .dash-list-chev {
+    color: var(--ink-3);
+    flex-shrink: 0;
+  }
+  .dash-check {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .dash-check-done {
+    background: var(--green);
+    color: #fff;
+  }
+  .dash-check-todo {
+    border: 2px solid var(--line);
+  }
+  .dash-big-num {
+    font-family: var(--font-display);
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--ink);
   }
 }
 
@@ -89,4 +506,68 @@ body {
 }
 .nav-progress-bar {
   animation: nav-progress 1.1s ease-in-out infinite;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dark-mode shim — the rest of the app.                              */
+/* Tailwind utilities are emitted inside cascade layers, so these    */
+/* unlayered rules win over them. Every page reuses the same small   */
+/* set of surface/text/border utilities; mapping them to the mockup  */
+/* dark tokens keeps every page readable in dark mode without        */
+/* touching every file. Coloured surfaces that already work on      */
+/* dark (green buttons, gold, pink unread badges) are left alone.    */
+/* ------------------------------------------------------------------ */
+@media (prefers-color-scheme: dark) {
+  .bg-white { background-color: var(--surface); }
+  .bg-white\/95 { background-color: rgba(24, 33, 27, 0.95); }
+  .bg-slate-50 { background-color: var(--surface-2); }
+  .bg-slate-100 { background-color: #223026; }
+  .bg-slate-200 { background-color: #2b3a30; }
+  .bg-slate-300 { background-color: #3a4a3f; }
+  .bg-masters-50 { background-color: var(--surface-2); }
+  .bg-masters-50\/50 { background-color: rgba(31, 43, 35, 0.5); }
+  .bg-amber-50 { background-color: var(--amber-bg); }
+  .bg-amber-100 { background-color: var(--amber-bg); }
+  .bg-green-100 { background-color: #173d28; }
+  .bg-emerald-50 { background-color: #14352a; }
+  .bg-emerald-100 { background-color: #14352a; }
+  .bg-sky-100 { background-color: #16283a; }
+  .bg-red-50 { background-color: #2e1a17; }
+  .bg-gold-soft { background-color: #3a3319; }
+  .bg-azalea-100 { background-color: #33182a; }
+  .text-slate-900 { color: #eef3ee; }
+  .text-slate-800 { color: #dce5dc; }
+  .text-slate-700 { color: #c3d0c5; }
+  .text-slate-600 { color: #aab8ac; }
+  .text-slate-500 { color: #8fa091; }
+  .text-slate-400 { color: #75867a; }
+  .text-slate-300 { color: #c3d0c5; }
+  .text-masters-800 { color: #bcd8c6; }
+  .text-masters-700 { color: #8fc7a8; }
+  .text-amber-800 { color: #eec27a; }
+  .text-amber-700 { color: #eec27a; }
+  .text-amber-900 { color: #f3d9a0; }
+  .text-green-800 { color: #9fd6ae; }
+  .text-green-700 { color: #8fc7a8; }
+  .text-emerald-800 { color: #8fd6ae; }
+  .text-emerald-700 { color: #8fd6ae; }
+  .text-sky-800 { color: #9cc8e8; }
+  .text-red-700 { color: #f0a196; }
+  .text-red-600 { color: #ef9a8f; }
+  .text-red-800 { color: #f0a196; }
+  .text-azalea-800 { color: #f2b8cf; }
+  .text-gold { color: #d7b248; }
+  .border-slate-200 { border-color: #2b3a30; }
+  .border-slate-100 { border-color: #2b3a30; }
+  .border-slate-300 { border-color: #3a4a3f; }
+  .border-masters-200 { border-color: #2b3a30; }
+  .border-masters-300 { border-color: #3a4a3f; }
+  .border-amber-300 { border-color: #6b5a2e; }
+  .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #2b3a30; }
+  .ring-white { --tw-ring-color: #18211b; }
+  .ring-slate-200 { --tw-ring-color: #2b3a30; }
+  .ring-masters-200 { --tw-ring-color: #3a4a3f; }
+  .hover\:bg-masters-50:hover { background-color: var(--surface-2); }
+  .hover\:bg-slate-50:hover { background-color: #223026; }
+  .hover\:text-masters-700:hover { color: #8fc7a8; }
 }

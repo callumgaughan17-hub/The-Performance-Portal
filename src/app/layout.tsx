@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Analytics } from "@vercel/analytics/react";
-import { Playfair_Display } from "next/font/google";
+import { IBM_Plex_Sans, IBM_Plex_Serif } from "next/font/google";
 import SiteHeader from "./site-header";
 import BottomNav from "./bottom-nav";
 import NavProgress from "./nav-progress";
@@ -10,10 +10,16 @@ import SessionKeeper from "./session-keeper";
 import { createClient } from "@/lib/supabase/server";
 import "./globals.css";
 
-const display = Playfair_Display({
+/* Dashboard Redesign Mockup typefaces — IBM Plex Sans for body,
+   IBM Plex Serif for display/headings and big numbers. */
+const plexSans = IBM_Plex_Sans({
   subsets: ["latin"],
-  weight: ["600", "700", "800"],
-  style: ["normal", "italic"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans",
+});
+const plexSerif = IBM_Plex_Serif({
+  subsets: ["latin"],
+  weight: ["600", "700"],
   variable: "--font-display",
 });
 
@@ -63,8 +69,8 @@ export default async function RootLayout({
   }
 
   return (
-    <html lang="en-GB">
-      <body className={display.variable}>
+    <html lang="en-GB" className={`${plexSans.variable} ${plexSerif.variable}`}>
+      <body>
         {/* Tap-driven loading bar — shows on every internal link
           tap while the next page loads (see nav-progress.tsx).
           Suspense is required because it reads the search params. */}

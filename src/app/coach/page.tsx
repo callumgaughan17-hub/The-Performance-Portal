@@ -1,7 +1,6 @@
 export const dynamic = "force-dynamic";
 
 import { redirect } from "next/navigation";
-import Image from "next/image";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/actions";
@@ -15,27 +14,67 @@ import { fmtHcp } from "@/lib/combine";
 import { publicAppUrl, inviteLink } from "@/lib/appUrl";
 import SectionHeading from "@/app/section-heading";
 import EmptyState from "@/app/empty-state";
-import SettingsSection from "@/app/settings-section";
 import PushEnablePrompt from "@/app/push-enable-prompt";
-import { computeAtRisk } from "@/lib/at-risk";
+import { computeAtRisk, type AtRiskPupil } from "@/lib/at-risk";
+import { BellIcon, DashCount, DashListRow, DashPin } from "@/app/dash-ui";
+import {
+  firstName,
+  shortName,
+  initials,
+  partOfDay,
+  dateLine,
+  lessonSub,
+  msgTime,
+} from "@/lib/dashboard";
 
 /** Slim row shapes for the dashboard's batched status reads. */
 type AwaitingLite = { pupil_id: string };
-type BookingLite = { pupil_id: string; lesson_date: string; start_time: string; note: string };
+type BookingLite = {
+  id: number;
+  pupil_id: string;
+  lesson_date: string;
+  start_time: string;
+  note: string;
+  duration_mins: number;
+  package_credit_id: number | null;
+};
 type GoalsLite = { pupil_id: string; current_handicap: number | null; goal_handicap: number | null; focus: string };
-type CreditLite = { pupil_id: string; package_name: string; lessons_total: number; lessons_used: number; expires_at: string | null };
+type CreditLite = { id: number; pupil_id: string; package_name: string; lessons_total: number; lessons_used: number; expires_at: string | null };
 type PracticeLite = { pupil_id: string; log_date: string };
 type RoundLite = { pupil_id: string; round_date: string };
 type SwingLite = { pupil_id: string; created_at: string };
 type CompletedLite = { pupil_id: string; lesson_date: string };
 type DrillLite = { pupil_id: string; completed: boolean; created_at: string };
+type UnreadMessageLite = { id: number; pupil_id: string; body: string; created_at: string };
 
 function initialsOf(p: { full_name: string | null; email: string }): string {
-  const name = (p.full_name ?? "").trim();
-  const parts = name ? name.split(/\s+/) : [p.email.split("@")[0]];
-  const first = parts[0]?.[0] ?? "?";
-  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
-  return (first + last).toUpperCase();
+  return initials(p.full_name, p.email);
+}
+
+/** "N days quiet" for a Gone quiet row — the longest gap in the
+ *  at-risk reasons ("No practice in 14 days", "No lesson in 3
+ *  weeks"); when a reason carries no number ("No completed lesson
+ *  yet") it falls back to the days since the pupil joined. */
+function quietDays(
+  reasons: AtRiskPupil["reasons"],
+  joinedAt: string | null,
+  now: Date,
+): number {
+  let max = 0;
+  for (const r of reasons) {
+    const m = r.text.match(/(\d+)\s*(day|week)/i);
+    if (m) {
+      const n = Number(m[1]) * (m[2].toLowerCase().startsWith("week") ? 7 : 1);
+      if (n > max) max = n;
+    }
+  }
+  if (max === 0 && joinedAt) {
+    max = Math.max(
+      0,
+      Math.floor((now.getTime() - new Date(joinedAt).getTime()) / 86400000),
+    );
+  }
+  return max;
 }
 
 export default async function CoachDashboard() {
@@ -63,6 +102,8 @@ export default async function CoachDashboard() {
   // (first step included); existing accounts are skipped inside.
   await ensureWelcomeNotification(profile);
 
+  const now = new Date();
+
   // select("*") so paid_gifted (Stage 9) is read when the column
   // exists, without breaking the page before schema-stage9.sql
   // has been run (a named column list would fail then).
@@ -79,14 +120,11 @@ export default async function CoachDashboard() {
   // and "Needs your attention" — one round trip, no writes. Every
   // query is error-tolerant: a failed read just leaves that pill out.
   const pupilIds = (pupils ?? []).map((p) => p.id as string);
-  const pupilNames = new Map(
-    (pupils ?? []).map((p) => [p.id as string, (p.full_name ?? p.email) as string]),
+  const pupilJoined = new Map(
+    (pupils ?? []).map((p) => [p.id as string, (p.created_at ?? null) as string | null]),
   );
-  const todayStr = bookingIsoDay(new Date());
-  const tomorrowDate = new Date();
-  tomorrowDate.setDate(tomorrowDate.getDate() + 1);
-  const tomorrowStr = bookingIsoDay(tomorrowDate);
-  const [awaitingData, bookingsData, goalsData, creditsData, pendingRewardsCount, practiceData, swingsData, completedData, drillsData, roundsData]: [
+  const todayStr = bookingIsoDay(now);
+  const [awaitingData, bookingsData, goalsData, creditsData, pendingRewardsCount, practiceData, swingsData, completedData, drillsData, roundsData, unreadMessages]: [
     AwaitingLite[],
     BookingLite[],
     GoalsLite[],
@@ -97,12 +135,13 @@ export default async function CoachDashboard() {
     CompletedLite[],
     DrillLite[],
     RoundLite[],
+    UnreadMessageLite[],
   ] = pupilIds.length
     ? await Promise.all([
         supabase.from("swings").select("pupil_id").eq("coach_id", user.id).eq("status", "awaiting"),
         supabase
           .from("bookings")
-          .select("pupil_id, lesson_date, start_time, note")
+          .select("id, pupil_id, lesson_date, start_time, note, duration_mins, package_credit_id")
           .eq("coach_id", user.id)
           .eq("status", "booked")
           .gte("lesson_date", todayStr)
@@ -114,7 +153,7 @@ export default async function CoachDashboard() {
           .in("pupil_id", pupilIds),
         supabase
           .from("package_credits")
-          .select("pupil_id, package_name, lessons_total, lessons_used, expires_at")
+          .select("id, pupil_id, package_name, lessons_total, lessons_used, expires_at")
           .in("pupil_id", pupilIds)
           .order("created_at", { ascending: false }),
         supabase
@@ -160,7 +199,18 @@ export default async function CoachDashboard() {
           .in("pupil_id", pupilIds)
           .order("round_date", { ascending: false })
           .limit(500),
-      ]).then(([a, b, c, d, e, f, g, h, i, j]) => [
+        // Unread chat messages from pupils — the preview rows for
+        // the Unread messages card (the messages table, not the
+        // push-only notification rows).
+        supabase
+          .from("messages")
+          .select("id, pupil_id, body, created_at")
+          .eq("coach_id", user.id)
+          .eq("sender_role", "pupil")
+          .is("read_at", null)
+          .order("created_at", { ascending: false })
+          .limit(50),
+      ]).then(([a, b, c, d, e, f, g, h, i, j, k]) => [
         (a.data ?? []) as AwaitingLite[],
         (b.data ?? []) as BookingLite[],
         (c.data ?? []) as GoalsLite[],
@@ -171,15 +221,15 @@ export default async function CoachDashboard() {
         (h.data ?? []) as CompletedLite[],
         (i.data ?? []) as DrillLite[],
         (j.data ?? []) as RoundLite[],
+        (k.data ?? []) as UnreadMessageLite[],
       ])
-    : [[], [], [], [], 0, [], [], [], [], []];
+    : [[], [], [], [], 0, [], [], [], [], [], []];
 
   const waitingByPupil = new Map<string, number>();
   for (const s of awaitingData) waitingByPupil.set(s.pupil_id, (waitingByPupil.get(s.pupil_id) ?? 0) + 1);
   const totalWaiting = awaitingData.length;
   const nextLesson = new Map<string, BookingLite>();
   for (const b of bookingsData) if (!nextLesson.has(b.pupil_id)) nextLesson.set(b.pupil_id, b);
-  const tomorrowLessons = bookingsData.filter((b) => b.lesson_date === tomorrowStr);
   const goalsByPupil = new Map(goalsData.map((g) => [g.pupil_id, g]));
   // Package name only — Combine, practice and credit detail moved to
   // the pupil detail page (/coach/pupil/[id]).
@@ -226,192 +276,323 @@ export default async function CoachDashboard() {
     if (a.completed) cur.done += 1;
     drillsByPupil.set(a.pupil_id, cur);
   }
-  const needsAttention =
-    tomorrowLessons.length > 0 || pendingRewardsCount > 0 || counts.unreadNotifications > 0 || atRisk.length > 0;
 
-  // "This week at a glance" — all from the reads above, no new queries.
-  const weekEndDate = new Date();
-  weekEndDate.setDate(weekEndDate.getDate() + 7);
-  const weekEndStr = bookingIsoDay(weekEndDate);
-  const lessonsThisWeek = bookingsData.filter((b) => b.lesson_date <= weekEndStr).length;
-  // "Swings waiting" lives in the inbox hero above — no need to repeat it.
-  const glanceStats = [
-    { label: "Pupils", value: pupils?.length ?? 0 },
-    { label: "Lessons", value: lessonsThisWeek },
-    { label: "Tomorrow", value: tomorrowLessons.length },
-  ];
+  // The single next lesson across all pupils — the hero card. A
+  // lesson still in progress counts (start + duration after now).
+  const nextBooking = bookingsData.find((b) => {
+    const [y, m, d] = b.lesson_date.split("-").map(Number);
+    const [hh, mm] = b.start_time.split(":").map(Number);
+    const end = new Date(y, m - 1, d, hh, mm).getTime() + (b.duration_mins ?? 60) * 60000;
+    return end > now.getTime();
+  });
+  const lessonsToday = bookingsData.filter((b) => b.lesson_date === todayStr).length;
+  const nextPupil = nextBooking
+    ? ((pupils ?? []).find((p) => p.id === nextBooking.pupil_id) ?? null)
+    : null;
+
+  // Hero extras — the credit row behind the next lesson, and the
+  // last lesson note for that pupil ("Last time: …"). Both reads
+  // are error-tolerant: a failed read just drops that clause.
+  let nextCredit: CreditLite | null = null;
+  let lastNote: string | null = null;
+  if (nextBooking) {
+    if (nextBooking.package_credit_id != null) {
+      const { data } = await supabase
+        .from("package_credits")
+        .select("id, pupil_id, package_name, lessons_total, lessons_used, expires_at")
+        .eq("id", nextBooking.package_credit_id)
+        .maybeSingle();
+      nextCredit = (data as CreditLite | null) ?? null;
+    }
+    const { data: recentBookings } = await supabase
+      .from("bookings")
+      .select("id, lesson_date")
+      .eq("pupil_id", nextBooking.pupil_id)
+      .eq("status", "completed")
+      .order("lesson_date", { ascending: false })
+      .limit(5);
+    const recentIds = (recentBookings ?? []).map((r) => r.id as number);
+    if (recentIds.length > 0) {
+      const { data: notes } = await supabase
+        .from("lesson_notes")
+        .select("booking_id, covered")
+        .in("booking_id", recentIds)
+        .neq("covered", "");
+      const dateById = new Map(
+        (recentBookings ?? []).map((r) => [r.id as number, r.lesson_date as string]),
+      );
+      const withDates = (notes ?? [])
+        .map((n) => ({
+          covered: (n.covered ?? "") as string,
+          date: dateById.get(n.booking_id as number) ?? "",
+        }))
+        .filter((n) => n.covered.trim() !== "" && n.date !== "")
+        .sort((a, b) => (a.date < b.date ? 1 : -1));
+      lastNote = withDates[0]?.covered ?? null;
+    }
+  }
+
+  // "N things need you today" — the next lesson, each pupil with an
+  // unread message, and each gone-quiet pupil. Pending rewards live
+  // as a badge on the Rewards row below instead.
+  const unreadSenders = new Set(unreadMessages.map((m) => m.pupil_id)).size;
+  const attentionCount = (nextBooking ? 1 : 0) + unreadSenders + atRisk.length;
+  const unreadPreview = unreadMessages.slice(0, 3);
 
   return (
-    <div className="space-y-5">
-      <section className="card">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold text-masters-800">
-              Coach — {profile.full_name ?? profile.email}
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">{profile.email}</p>
+    <div className="mx-auto w-full max-w-[600px] space-y-5">
+      <section className="dash-frame">
+        <header className="dash-frame-header">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="dash-eyebrow">Coach dashboard</p>
+              <h1 className="dash-greeting">
+                Good {partOfDay(now)}, {firstName(profile.full_name, profile.email)}
+              </h1>
+              <p className="dash-date">{dateLine(now)}</p>
+              {profile.is_founder ? (
+                <span className="mt-2 inline-block rounded-full border border-white/40 px-2 py-0.5 text-[11px] font-semibold text-white/90">
+                  Founder · free forever
+                </span>
+              ) : (
+                <span className="mt-2 inline-block rounded-full border border-white/40 px-2 py-0.5 text-[11px] font-semibold text-white/90">
+                  Beta · free
+                </span>
+              )}
+            </div>
+            <Link href="/coach/messages" className="dash-bell" aria-label="Messages">
+              <BellIcon />
+              {counts.unreadMessages > 0 ? (
+                <span className="dash-bell-badge">{counts.unreadMessages}</span>
+              ) : null}
+            </Link>
           </div>
-          {profile.is_founder ? (
-            <span className="badge badge-founder shrink-0 whitespace-nowrap">Founder · free forever</span>
+        </header>
+
+        <div className="dash-frame-body">
+          <div className="dash-needs">
+            {attentionCount > 0 ? (
+              <>
+                <DashCount n={attentionCount} />
+                <p>
+                  <span className="dash-needs-title">
+                    {attentionCount === 1 ? "1 thing needs you today" : `${attentionCount} things need you today`}
+                  </span>{" "}
+                  <span className="dash-needs-sub">— in the order they&apos;ll bite</span>
+                </p>
+              </>
+            ) : (
+              <p>
+                <span className="dash-needs-title">Nothing needs you today</span>{" "}
+                <span className="dash-needs-sub">— you&apos;re all caught up</span>
+              </p>
+            )}
+          </div>
+
+          {nextBooking ? (
+            <article className="dash-hero">
+              <p className="dash-hero-tag">🕐 Next lesson</p>
+              <p className="dash-hero-time">
+                {nextBooking.start_time}
+                <span className="dash-hero-sub">
+                  {lessonSub(nextBooking.lesson_date, nextBooking.start_time, nextBooking.duration_mins ?? 60, now)}
+                </span>
+              </p>
+              <p className="dash-hero-title">
+                <DashPin n={1} />
+                <span>
+                  {shortName(nextPupil?.full_name ?? null, nextPupil?.email ?? "")}
+                  {nextBooking.note ? ` — ${nextBooking.note}` : ""}
+                </span>
+              </p>
+              <p className="dash-hero-body">
+                {[
+                  nextCredit
+                    ? nextCredit.package_name.toLowerCase().includes("single")
+                      ? "Single lesson"
+                      : "Package lesson"
+                    : "Lesson",
+                  nextCredit
+                    ? `${Math.max(0, nextCredit.lessons_total - nextCredit.lessons_used - 1)} credit${Math.max(0, nextCredit.lessons_total - nextCredit.lessons_used - 1) === 1 ? "" : "s"} left after this one`
+                    : null,
+                  lastNote ? `Last time: ${lastNote}` : null,
+                ]
+                  .filter((s): s is string => s !== null)
+                  .join(" · ")}
+              </p>
+              <div className="dash-hero-actions">
+                <Link href="/coach/diary" className="dash-btn dash-btn-white">
+                  Open in Diary
+                </Link>
+                <Link
+                  href={`/coach/messages?pupil=${nextBooking.pupil_id}`}
+                  className="dash-btn dash-btn-ghost"
+                >
+                  Message {firstName(nextPupil?.full_name ?? null, nextPupil?.email ?? "")}
+                </Link>
+              </div>
+            </article>
           ) : (
-            <span className="badge badge-free shrink-0 whitespace-nowrap">Beta · free</span>
+            <div className="dash-card">
+              <p className="dash-tag">Next lesson</p>
+              <p className="dash-muted mt-1">No upcoming lessons — your diary is clear.</p>
+              <Link href="/coach/diary" className="dash-btn dash-btn-primary mt-3">
+                Open the diary
+              </Link>
+            </div>
           )}
+
+          {unreadPreview.length > 0 ? (
+            <section className="dash-card" aria-label="Unread messages">
+              <p className="dash-tag">Unread messages · {counts.unreadMessages}</p>
+              <div>
+                {unreadPreview.map((m) => {
+                  const pupil = (pupils ?? []).find((p) => p.id === m.pupil_id);
+                  const name = pupil ? (pupil.full_name ?? pupil.email) : "Pupil";
+                  return (
+                    <Link
+                      key={m.id}
+                      href={`/coach/messages?pupil=${m.pupil_id}`}
+                      className="dash-row"
+                    >
+                      <span className="dash-avatar" aria-hidden="true">
+                        {initials(pupil?.full_name ?? null, pupil?.email ?? "")}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-2 text-[15px] font-semibold leading-5 text-[var(--ink)]">
+                          <span className="truncate">{name}</span>
+                          <span className="dash-dot" aria-label="Unread" />
+                        </span>
+                        <span className="block truncate text-sm leading-5 text-[var(--ink-2)]">
+                          {m.body}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-xs text-[var(--ink-3)]">
+                        {msgTime(m.created_at, now)}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+              <Link href="/coach/messages" className="dash-btn dash-btn-outline mt-2 w-full">
+                Open inbox
+              </Link>
+            </section>
+          ) : null}
+
+          {atRisk.length > 0 ? (
+            <section className="dash-card dash-amber" id="at-risk" aria-label="Gone quiet">
+              <p className="dash-tag">
+                Gone quiet · {atRisk.length} pupil{atRisk.length === 1 ? "" : "s"}
+              </p>
+              <div>
+                {atRisk.map((a) => {
+                  const pupil = (pupils ?? []).find((pp) => pp.id === a.pupilId);
+                  const name = pupil ? (pupil.full_name ?? pupil.email) : "Pupil";
+                  const days = quietDays(a.reasons, pupilJoined.get(a.pupilId) ?? null, now);
+                  return (
+                    <div key={a.pupilId} className="dash-row">
+                      <span className="dash-avatar" aria-hidden="true">
+                        {initials(pupil?.full_name ?? null, pupil?.email ?? "")}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2 text-[15px] font-semibold leading-5 text-[var(--ink)]">
+                          <span className="truncate">{name}</span>
+                          <span className="dash-quiet-pill">
+                            {days} day{days === 1 ? "" : "s"} quiet
+                          </span>
+                        </span>
+                        <span className="dash-muted block">
+                          {a.reasons.map((r) => r.text).join(" · ")}
+                        </span>
+                      </span>
+                      <Link
+                        href={`/coach/messages?pupil=${a.pupilId}`}
+                        className="dash-btn dash-btn-outline shrink-0 px-3 py-1.5 min-h-0 text-[13px]"
+                      >
+                        Nudge →
+                      </Link>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
+          <div>
+            <p className="dash-else-heading">Everything else</p>
+            <nav className="dash-list" aria-label="Coach sections">
+              <DashListRow
+                href="/coach/diary"
+                icon="📅"
+                label="Diary"
+                badge={lessonsToday === 1 ? "1 lesson today" : `${lessonsToday} lessons today`}
+              />
+              <DashListRow
+                href="/coach/swings"
+                icon="🎥"
+                label="Swings"
+                badge={totalWaiting > 0 ? `${totalWaiting} waiting` : undefined}
+              />
+              <DashListRow
+                href="/coach#pupils"
+                icon="👥"
+                label="My pupils"
+                badge={String(pupils?.length ?? 0)}
+              />
+              <DashListRow href="/coach/practice" icon="🎯" label="Practice & Drills" />
+              <DashListRow href="/coach/test-area" icon="🧪" label="Combine tests" />
+              <DashListRow href="/coach/test-area" icon="📈" label="Performance" />
+              <DashListRow
+                href="/coach/messages"
+                icon="💬"
+                label="Messages"
+                badge={counts.unreadMessages > 0 ? String(counts.unreadMessages) : undefined}
+              />
+              <DashListRow
+                href="/coach/inbox"
+                icon="✉️"
+                label="Inbox"
+                badge={counts.unreadNotifications > 0 ? String(counts.unreadNotifications) : undefined}
+              />
+              <DashListRow
+                href="/coach/rewards"
+                icon="🏆"
+                label="Rewards & leaderboard"
+                badge={pendingRewardsCount > 0 ? `${pendingRewardsCount} to approve` : undefined}
+              />
+              <DashListRow href="/coach/settings" icon="⚙️" label="Settings" />
+            </nav>
+          </div>
+
+          <div className="dash-card" id="invite">
+            <p className="dash-tag">Invite pupils</p>
+            <p className="dash-muted mt-1">
+              Share your invite code with a pupil. They sign up, enter the code,
+              and join your group — they only ever see you as their coach.
+            </p>
+            {profile.invite_code ? (
+              <p className="mt-2 rounded-xl bg-[var(--surface-2)] px-4 py-3 text-center text-lg font-bold tracking-widest text-[var(--accent)]">
+                {profile.invite_code}
+              </p>
+            ) : (
+              <div className="mt-2">
+                <InviteCodeForm appUrl={publicAppUrl()} />
+              </div>
+            )}
+            <p className="mt-2 break-all text-xs text-[var(--ink-3)]">
+              Invite link:{" "}
+              {profile.invite_code
+                ? inviteLink(profile.invite_code)
+                : "Create your invite code to see the link."}
+            </p>
+          </div>
         </div>
-        <form action={signOut} className="mt-3">
-          <SubmitButton
-            className="text-sm font-semibold text-slate-500 underline underline-offset-2 hover:text-masters-700"
-            pendingLabel="Signing out…"
-          >
-            Sign out
-          </SubmitButton>
-        </form>
       </section>
 
       <PushEnablePrompt role="coach" userId={user.id} />
 
-      <section aria-label="Swings waiting for feedback" className="hero-panel relative overflow-hidden rounded-2xl p-5">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-bold tracking-wide text-gold-bright">COACH INBOX</p>
-            {totalWaiting === 0 ? (
-              <p className="mt-2 text-sm font-semibold leading-6 text-white">
-                You&apos;re all caught up — no swings waiting.
-              </p>
-            ) : (
-              <>
-                <p className="font-display mt-1 text-6xl leading-none text-white drop-shadow">{totalWaiting}</p>
-                <p className="mt-2 text-sm leading-6 text-white/85">
-                  {totalWaiting === 1
-                    ? "swing is waiting for your feedback."
-                    : "swings are waiting for your feedback."}
-                </p>
-              </>
-            )}
-          </div>
-          <Image
-            src="/tpp-logo-badge-sheen.png"
-            alt="The Performance Portal logo"
-            width={56}
-            height={56}
-            className="h-14 w-14 shrink-0"
-          />
-        </div>
-        {totalWaiting > 0 ? (
-          <Link href="/coach/swings" className="btn-gold mt-4">
-            Review swings →
-          </Link>
-        ) : null}
-      </section>
-
-      <section aria-label="This week at a glance" className="grid grid-cols-3 gap-2">
-        {glanceStats.map((s) => (
-          <div key={s.label} className="card p-3 text-center">
-            <p className="font-display text-2xl font-bold leading-8 text-masters-800">{s.value}</p>
-            <p className="text-[11px] font-semibold leading-4 text-slate-500">{s.label}</p>
-          </div>
-        ))}
-      </section>
-
-      {bookingsData.length > 0 ? (
-        <Link href="/coach/diary" className="card block border-gold">
-          <p className="text-xs font-bold uppercase tracking-wide text-masters-700">Up next</p>
-          <p className="mt-1 text-sm font-semibold leading-6 text-slate-900">
-            {pupilNames.get(bookingsData[0].pupil_id) ?? "Pupil"} —{" "}
-            {fmtDay(bookingsData[0].lesson_date)} at {bookingsData[0].start_time}
-            {bookingsData[0].note ? ` — ${bookingsData[0].note}` : ""}
-          </p>
-          <p className="text-xs text-slate-500">Tap to open the diary →</p>
-        </Link>
-      ) : null}
-
-      {needsAttention ? (
-        <div className="space-y-3">
-          <SectionHeading>Needs your attention</SectionHeading>
-          <div className="space-y-2">
-            {atRisk.length > 0 ? (
-              <Link href="/coach#at-risk" className="block rounded-2xl border border-gold bg-white p-3.5 text-sm leading-6 text-slate-800">
-                ⚠ <span className="font-semibold">{atRisk.length} pupil{atRisk.length === 1 ? "" : "s"} at risk</span> — no practice, lesson or swing for a while →
-              </Link>
-            ) : null}
-            {pendingRewardsCount > 0 ? (
-              <Link href="/coach/rewards" className="block rounded-2xl border border-gold bg-white p-3.5 text-sm leading-6 text-slate-800">
-                ★ <span className="font-semibold">{pendingRewardsCount} reward{pendingRewardsCount === 1 ? "" : "s"} waiting for approval</span> — a pupil has earned a goal, practice or referral reward →
-              </Link>
-            ) : null}
-            {tomorrowLessons.map((b, i) => (
-              <p key={`${b.pupil_id}-${b.lesson_date}-${b.start_time}-${i}`} className="rounded-2xl border border-gold bg-white p-3.5 text-sm leading-6 text-slate-800">
-                ▦ <span className="font-semibold">Lesson tomorrow:</span>{" "}
-                {pupilNames.get(b.pupil_id) ?? "Pupil"} at {b.start_time}
-                {b.note ? ` — ${b.note}` : ""}
-              </p>
-            ))}
-            {counts.unreadNotifications > 0 ? (
-              <Link href="/coach/inbox" className="block rounded-2xl border border-gold bg-white p-3.5 text-sm leading-6 text-slate-800">
-                ✉ <span className="font-semibold">{counts.unreadNotifications} unread notifications</span> →
-              </Link>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
-      <nav className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4" aria-label="Coach sections">
-        <Link href="/coach/swings" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Swings
-        </Link>
-        <Link href="/coach/practice" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Practice &amp; Drills
-        </Link>
-        <Link href="/coach/test-area" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Test Area &amp; Performance
-        </Link>
-        <Link href="/coach/diary" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Lessons
-        </Link>
-        <Link href="/coach/messages" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Messages
-          {counts.unreadMessages > 0 ? (
-            <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-azalea-500 px-1.5 text-xs font-bold text-white">
-              {counts.unreadMessages}
-            </span>
-          ) : null}
-        </Link>
-        <Link href="/coach/inbox" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Inbox
-          {counts.unreadNotifications > 0 ? (
-            <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-azalea-500 px-1.5 text-xs font-bold text-white">
-              {counts.unreadNotifications}
-            </span>
-          ) : null}
-        </Link>
-        <Link href="/coach/rewards" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Rewards
-        </Link>
-        <Link href="/coach/settings" className="card btn-green border-transparent p-3 text-center text-sm font-semibold text-gold-bright">
-          Settings
-        </Link>
-      </nav>
-
-      <SettingsSection title="Invite pupils" id="invite" contentClassName="space-y-3 pt-3">
-        <p className="text-sm text-slate-600">
-          Share your invite code with a pupil. They sign up, enter the code,
-          and join your group — they only ever see you as their coach.
-        </p>
-        {profile.invite_code ? (
-          <p className="rounded-xl bg-masters-50 px-4 py-3 text-center text-lg font-bold tracking-widest text-masters-700">
-            {profile.invite_code}
-          </p>
-        ) : (
-          <InviteCodeForm appUrl={publicAppUrl()} />
-        )}
-        <p className="break-all text-xs text-slate-500">
-          Invite link:{" "}
-          {profile.invite_code
-            ? inviteLink(profile.invite_code)
-            : "Create your invite code to see the link."}
-        </p>
-      </SettingsSection>
-
-      <div className="space-y-3">
+      <div className="space-y-3" id="pupils">
         <SectionHeading>Your pupils ({pupils?.length ?? 0})</SectionHeading>
         {!pupils?.length ? (
           <EmptyState
@@ -503,43 +684,14 @@ export default async function CoachDashboard() {
         )}
       </div>
 
-      {atRisk.length > 0 ? (
-        <SettingsSection
-          title={`At risk (${atRisk.length})`}
-          id="at-risk"
-          contentClassName="space-y-3 pt-3"
+      <form action={signOut}>
+        <SubmitButton
+          className="text-sm font-semibold text-slate-500 underline underline-offset-2 hover:text-masters-700"
+          pendingLabel="Signing out…"
         >
-          <p className="text-sm text-slate-600">
-            These pupils haven&apos;t practised, had a lesson or uploaded a swing for a while — a quick check-in can bring them back.
-          </p>
-          <div className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
-            {atRisk.map((a) => {
-              const pupil = (pupils ?? []).find((pp) => pp.id === a.pupilId);
-              const name = pupil ? (pupil.full_name ?? pupil.email) : "Pupil";
-              return (
-                <div key={a.pupilId} className="card">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900">{name}</p>
-                      <ul className="mt-1 space-y-0.5">
-                        {a.reasons.map((r) => (
-                          <li key={r.key} className="text-sm leading-6 text-slate-600">
-                            ⚠ {r.text}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                    <Link href={`/coach/messages?pupil=${a.pupilId}`} className="btn-gold shrink-0">
-                      Message
-                    </Link>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </SettingsSection>
-      ) : null}
-
+          Sign out
+        </SubmitButton>
+      </form>
     </div>
   );
 }
