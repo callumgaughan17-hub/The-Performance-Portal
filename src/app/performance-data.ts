@@ -142,6 +142,23 @@ export function buildPerformanceData(args: {
     sortedRounds.map((r) => ({ sg: roundSgHandicap.get(r.id) ?? null, holes: r.holes })),
   );
 
+  // Putt count behind the shot-derived Putting bar — the bar is a
+  // rolling average over the last 5 rounds with shots, so a pupil
+  // with one logged putt gets a figure from that single putt.
+  // Null when no round has shots yet.
+  const rollingRoundsWithShots = sortedRounds
+    .filter((r) => (shotsByRound.get(r.id) ?? []).length > 0)
+    .slice(0, 5);
+  const puttingShotCount =
+    rollingRoundsWithShots.length === 0
+      ? null
+      : rollingRoundsWithShots.reduce(
+          (n, r) =>
+            n +
+            (shotsByRound.get(r.id) ?? []).filter((s) => s.start_lie === "green").length,
+          0,
+        );
+
   const puttingBase = roundAverages(args.rounds)?.sgPuttingPer18 ?? null;
   const puttingByBenchmark = {
     scratch: puttingBase,
@@ -184,6 +201,7 @@ export function buildPerformanceData(args: {
       handicap: averageCombineSGPerShot(historyHandicap),
     },
     puttingSgPer18: puttingByBenchmark,
+    puttingShotCount,
     puttingTestSg,
     puttingTestDate: latestPutting?.test_date ?? null,
     drills: args.drills,

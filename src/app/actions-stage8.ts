@@ -117,7 +117,8 @@ export async function confirmLeaderboardWinner(fd: FormData): Promise<Stage8Resu
     .select("id, pupil_id, test_date, total_score, source")
     .in("pupil_id", pupilIds)
     .eq("source", source.id)
-    .order("test_date", { ascending: true });
+    .order("test_date", { ascending: true })
+    .order("created_at", { ascending: true });
   const tests = ((testRows ?? []) as CombineTest[]).map((c) => ({
     ...c,
     total_score: Number(c.total_score),

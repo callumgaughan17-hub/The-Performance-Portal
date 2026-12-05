@@ -72,6 +72,7 @@ export default async function CoachCombinePage({
         .select("*")
         .eq("pupil_id", pupil.id)
         .order("test_date", { ascending: true })
+        .order("created_at", { ascending: true })
     : { data: [] as CombineRow[] };
   const { data: goals } = pupil
     ? await supabase.from("targets_goals").select("*").eq("pupil_id", pupil.id).single()

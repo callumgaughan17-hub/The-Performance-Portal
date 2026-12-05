@@ -254,7 +254,8 @@ export async function getCoachCombinesSafe(
       .from("combines")
       .select("id, pupil_id, test_date, total_score, source")
       .eq("coach_id", coachId)
-      .order("test_date", { ascending: true });
+      .order("test_date", { ascending: true })
+      .order("created_at", { ascending: true });
     if (error || !data) return [];
     return (data as CombineTest[]).map((c) => ({
       ...c,

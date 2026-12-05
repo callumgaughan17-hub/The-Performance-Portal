@@ -158,7 +158,7 @@ export default async function PupilPracticePage() {
   const roundsSummary =
     (rounds ?? []).length === 0 || !avg
       ? "No rounds logged yet"
-      : `${avg.rounds} rounds · vs Par ${avg.vsPar > 0 ? "+" : ""}${avg.vsPar.toFixed(1)} · SG putting ${formatSg(avg.sgPuttingPer18)}`;
+      : `${avg.rounds} rounds · vs Par ${avg.vsPar > 0 ? "+" : ""}${avg.vsPar.toFixed(1)} · SG putting vs 32-putt benchmark ${formatSg(avg.sgPuttingPer18)}`;
   // Stage 9 — Free pupils log against basic drills only (the form
   // still offers "General practice"); the server refuses non-basic
   // drills too, so this list is only the early filter.

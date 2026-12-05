@@ -83,12 +83,15 @@ export default async function PupilDashboard() {
   const trialDays = trial ? trialDaysLeft(trial) : 0;
 
   // Display-only status for the plan pills: latest Combine and this
-  // week's drill progress. Reads only, no writes.
+  // week's drill progress. Reads only, no writes. Same-day tests
+  // tie on test_date, so created_at breaks the tie — the
+  // latest-entered test wins.
   const { data: latestCombine } = await supabase
     .from("combines")
     .select("total_score, test_date")
     .eq("pupil_id", user.id)
     .order("test_date", { ascending: false })
+    .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
   const { data: assignments } = await supabase

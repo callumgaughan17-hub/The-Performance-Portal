@@ -93,6 +93,7 @@ export default async function CoachPupilProfilePage(props: {
       .select("total_score, test_date, source")
       .eq("pupil_id", pupil.id)
       .order("test_date", { ascending: false })
+      .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
   );

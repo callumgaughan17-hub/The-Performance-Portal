@@ -84,6 +84,10 @@ export type PerformanceData = {
   approachSgPerShot: SgByBenchmark;
   /** Rolling SG putting per 18 holes over recent rounds. */
   puttingSgPer18: SgByBenchmark;
+  /** Putts (shots from the green) behind the shot-derived Putting
+   *  bar — the last 5 rounds with shots. Null when no round has
+   *  shots yet. */
+  puttingShotCount: number | null;
   /** Latest putting test's overall SG per putt (estimated), or null
    *  when no putting test exists yet. A real measurement — it
    *  outranks the 32-putt fallback below. */
@@ -554,6 +558,15 @@ export default function PerformanceView({
                     <span className="text-sm text-slate-400">No rounds logged yet</span>
                   )}
                 </div>
+                {puttingSource === "rounds" &&
+                data.puttingShotCount != null &&
+                data.puttingShotCount < 10 ? (
+                  <p className="text-xs text-slate-500">
+                    Based on {data.puttingShotCount} putt
+                    {data.puttingShotCount === 1 ? "" : "s"} so far — log
+                    more shot-by-shot rounds for a steadier read.
+                  </p>
+                ) : null}
                 {(putting ?? puttingTest ?? puttingFallback) != null ? (
                   <DrillSuggestion drills={puttingDrills} href={data.drillsHref} />
                 ) : null}
@@ -719,7 +732,7 @@ export default function PerformanceView({
         title="Rounds"
         summary={
           data.rounds.length > 0
-            ? `${data.rounds.length} round${data.rounds.length === 1 ? "" : "s"} · SG putting ${formatSg(data.puttingSgPer18[benchmark])}/18`
+            ? `${data.rounds.length} round${data.rounds.length === 1 ? "" : "s"} · SG putting ${formatSg(data.puttingSgPer18[benchmark])}/18${benchmark === "handicap" ? " (handicap-adjusted)" : ""}`
             : "No rounds yet"
         }
         contentClassName="space-y-3 pt-3"
@@ -742,6 +755,9 @@ export default function PerformanceView({
               <span className="font-semibold">
                 {formatSg(data.puttingSgPer18[benchmark])}
               </span>
+              {benchmark === "handicap"
+                ? " (includes the modelled handicap adjustment)"
+                : null}
               {avgVsExpected != null && data.handicap != null ? (
                 <>
                   {" · "}Average vs handicap expectation:{" "}
@@ -768,7 +784,7 @@ export default function PerformanceView({
                   <p className="text-sm text-slate-500">
                     {r.course || "Course not noted"} · GIR {r.gir}/{r.holes} ·{" "}
                     {r.putts} putts
-                    {r.sgPuttingPer18[benchmark] != null ? ` · SG putting ${formatSg(r.sgPuttingPer18[benchmark])} / 18` : ""}
+                    {r.sgPuttingPer18[benchmark] != null ? ` · SG putting${benchmark === "handicap" ? " (handicap-adjusted)" : ""} ${formatSg(r.sgPuttingPer18[benchmark])} / 18` : ""}
                     {r.vsExpected != null
                       ? ` · ${vsExpectedLabel(r.vsExpected)}`
                       : ""}

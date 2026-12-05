@@ -43,11 +43,14 @@ export default async function PupilCombinePage({
   if (session.profile.role !== "pupil") redirect("/coach/test-area");
 
   const supabase = createClient();
+  // Same-day tests tie on test_date — created_at keeps them in
+  // entry order, so the last test in the list is the latest-entered.
   const { data: tests } = await supabase
     .from("combines")
     .select("*")
     .eq("pupil_id", session.userId)
-    .order("test_date", { ascending: true });
+    .order("test_date", { ascending: true })
+    .order("created_at", { ascending: true });
   const { data: goals } = await supabase
     .from("targets_goals")
     .select("*")
