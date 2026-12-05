@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/actions";
 import { SubmitButton } from "@/app/submit-button";
 import { getUnreadCounts } from "@/lib/messages";
+import { ensureWelcomeNotification } from "@/lib/notify";
 import { PRICING } from "@/lib/pricing";
 import { isTrialActive, trialDaysLeft } from "@/lib/tiers";
 import { getPlanView } from "@/app/actions-stage9";
@@ -33,6 +34,10 @@ export default async function PupilDashboard() {
     .single();
   if (!profile) redirect("/sign-in");
   if (profile.role !== "pupil") redirect("/coach");
+
+  // Brand-new accounts get one welcome message in their Inbox
+  // (first step included); existing accounts are skipped inside.
+  await ensureWelcomeNotification(profile);
 
   const coach = profile.coach_id
     ? await supabase

@@ -8,6 +8,7 @@ import { signOut } from "@/app/actions";
 import { SubmitButton } from "@/app/submit-button";
 import InviteCodeForm from "@/app/coach/invite-code-form";
 import { getUnreadCounts } from "@/lib/messages";
+import { ensureWelcomeNotification } from "@/lib/notify";
 import { GiftButtons } from "@/app/coach/gift-buttons";
 import { fmtDay, isoDay as bookingIsoDay, mondayOfIso } from "@/lib/booking";
 import { fmtHcp } from "@/lib/combine";
@@ -57,6 +58,10 @@ export default async function CoachDashboard() {
     .single();
   if (!profile) redirect("/sign-in");
   if (profile.role !== "coach") redirect("/pupil");
+
+  // Brand-new accounts get one welcome message in their Inbox
+  // (first step included); existing accounts are skipped inside.
+  await ensureWelcomeNotification(profile);
 
   // select("*") so paid_gifted (Stage 9) is read when the column
   // exists, without breaking the page before schema-stage9.sql

@@ -41,6 +41,7 @@ export type NotificationKind =
   | "lesson_note"
   | "trial_ending"
   | "trial_ended"
+  | "welcome"
   | "message";
 
 /**
@@ -269,6 +270,67 @@ export async function createNotification(input: {
     .update({ email_status: emailStatus })
     .eq("id", row.id);
   return { id: row.id, emailStatus };
+}
+
+/**
+ * Welcome message for a brand-new account (Dec 2026).
+ *
+ * Fires once, on the first dashboard load after sign-up: the
+ * dashboard is the first page a confirmed user lands on, so the
+ * message is waiting in their Inbox with a first step in it
+ * (pupil: set a handicap goal, then upload a first swing once
+ * they've joined their coach; coach: diary hours + packages in
+ * Settings, then share the invite code). It goes through
+ * createNotification like every other kind, so it also emails.
+ *
+ * Existing accounts never get one — the cutoff below is the day
+ * the feature shipped, and profiles created before it are
+ * skipped. A partial unique index (supabase/schema-welcome-
+ * notification.sql) backstops the existence check against two
+ * dashboard loads racing each other.
+ */
+const WELCOME_CUTOFF_ISO = "2026-12-05T00:00:00.000Z";
+
+export async function ensureWelcomeNotification(profile: {
+  id: string;
+  role: "coach" | "pupil";
+  full_name: string | null;
+  coach_id: string | null;
+  created_at: string | null;
+}): Promise<void> {
+  try {
+    if (!profile.created_at || profile.created_at < WELCOME_CUTOFF_ISO)
+      return;
+    const admin = createAdminClient();
+    const idCol = profile.role === "coach" ? "coach_id" : "pupil_id";
+    const { data: existing } = await admin
+      .from("notifications")
+      .select("id")
+      .eq("kind", "welcome")
+      .eq(idCol, profile.id)
+      .limit(1);
+    if (existing && existing.length > 0) return;
+    const first = (profile.full_name ?? "").trim().split(/\s+/)[0];
+    const hi = first ? `Hi ${first}, ` : "";
+    const body =
+      profile.role === "coach"
+        ? `${hi}welcome aboard! Set your diary hours and packages in Settings, then share your invite code to bring in your first pupil.`
+        : `${hi}welcome aboard! Start with your handicap goal in Targets & Goals, then upload your first swing once you've joined your coach.`;
+    await createNotification({
+      coachId: profile.role === "coach" ? profile.id : profile.coach_id,
+      pupilId: profile.role === "pupil" ? profile.id : null,
+      recipientRole: profile.role,
+      kind: "welcome",
+      title: "Welcome to The Performance Portal",
+      body,
+    });
+  } catch (err) {
+    // Best-effort: a failed welcome must never break the dashboard.
+    console.error(
+      "ensureWelcomeNotification failed:",
+      err instanceof Error ? err.message : err,
+    );
+  }
 }
 
 /**
