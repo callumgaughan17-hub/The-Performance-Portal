@@ -603,7 +603,7 @@ body {
      track) and is left alone. */
   .box-dark .sg-bar-track { background-color: #24402e; }
   .box-dark .sg-bar-gain { background-color: #4ade80; }
-  .box-dark .sg-bar-centre { background-color: var(--ink); }
+  .box-dark .sg-bar-centre { background-color: #eef3ee; }
   .box-dark .text-slate-900 { color: #eef3ee; }
   .box-dark .text-slate-800 { color: #dce5dc; }
   .box-dark .text-slate-700 { color: #c3d0c5; }
