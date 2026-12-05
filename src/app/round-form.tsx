@@ -97,7 +97,11 @@ type Fairway = "hit" | "left" | "right" | null;
 type HoleEntry = {
   hole: number;
   par: number;
-  score: number;
+  /** null = cleared while typing (blank on the form — blocks the
+   *  save, same as putts). The old code clamped an empty score
+   *  straight to 1, so clearing the field to retype it snapped
+   *  straight back to 1 and the score could never be changed. */
+  score: number | null;
   /** null = not entered yet (blank on the form — blocks the save). */
   putts: number | null;
   fairway: Fairway;
@@ -120,8 +124,8 @@ function makeHoles(count: number, start: number): HoleEntry[] {
 
 function girOf(h: HoleEntry): boolean {
   if (h.girOverride != null) return h.girOverride;
-  // GIR cannot be derived until the putts are entered.
-  if (h.putts == null) return false;
+  // GIR cannot be derived until the score and putts are entered.
+  if (h.score == null || h.putts == null) return false;
   return deriveGir(h.par, h.score, h.putts);
 }
 
@@ -186,14 +190,15 @@ function RoundFormInner({
   const holeCount = Number(holes);
 
   const totals = useMemo(() => {
-    const gross = entries.reduce((s, h) => s + h.score, 0);
+    const scoresMissing = entries.filter((h) => h.score == null).length;
+    const gross = entries.reduce((s, h) => s + (h.score ?? 0), 0);
     const par = entries.reduce((s, h) => s + h.par, 0);
     const putts = entries.reduce((s, h) => s + (h.putts ?? 0), 0);
     const puttsMissing = entries.filter((h) => h.putts == null).length;
     const gir = entries.filter(girOf).length;
     const inPlay = entries.filter((h) => h.par !== 3).length;
     const hit = entries.filter((h) => h.fairway === "hit").length;
-    return { gross, par, putts, puttsMissing, gir, inPlay, hit, vsPar: gross - par };
+    return { gross, par, putts, puttsMissing, scoresMissing, gir, inPlay, hit, vsPar: gross - par };
   }, [entries]);
 
   /** Pending shots as the server expects them (`shots_json`). */
@@ -229,8 +234,10 @@ function RoundFormInner({
       prev.map((h, i) => {
         if (i !== index) return h;
         const next = { ...h, ...patch };
-        // Putts can never be more than the score on the hole.
-        if (next.putts != null && next.putts > next.score) next.putts = next.score;
+        // Putts can never be more than the score on the hole
+        // (only when the score is entered — a blank score
+        // leaves the putts alone).
+        if (next.score != null && next.putts != null && next.putts > next.score) next.putts = next.score;
         // No fairway in play on a par 3.
         if (next.par === 3) next.fairway = null;
         return next;
@@ -283,14 +290,25 @@ function RoundFormInner({
       action={action}
       className={bare ? "space-y-3" : "card space-y-3"}
       onSubmit={(e) => {
-        // Putts must be entered on every hole — blank blocks the
-        // save (0 is valid and passes). The server re-checks.
+        // Scores and putts must be entered on every hole — blank
+        // blocks the save (0 putts is valid and passes). The
+        // server re-checks.
         if (mode === "holes") {
-          const missing = entries.filter((h) => h.putts == null).length;
-          if (missing > 0) {
+          const missingPutts = entries.filter((h) => h.putts == null).length;
+          const missingScores = entries.filter((h) => h.score == null).length;
+          if (missingPutts > 0 || missingScores > 0) {
             e.preventDefault();
+            const parts = [];
+            if (missingScores > 0)
+              parts.push(
+                `enter the score on ${missingScores} hole${missingScores === 1 ? "" : "s"}`,
+              );
+            if (missingPutts > 0)
+              parts.push(
+                `enter the putts on ${missingPutts} hole${missingPutts === 1 ? "" : "s"}`,
+              );
             setClientError(
-              `Enter the putts on every hole before saving — ${missing} hole${missing === 1 ? " is" : "s are"} still blank. 0 counts (for example holed out from off the green).`,
+              `Enter the ${parts.join(" and ")} before saving — 0 putts counts (for example holed out from off the green).`,
             );
           }
         }
@@ -491,8 +509,16 @@ function RoundFormInner({
           />
           {isEdit ? null : <input type="hidden" name="shots_json" value={shotsJson} />}
           <div className="rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-800">
-            Gross {totals.gross} ({totals.vsPar > 0 ? "+" : ""}
-            {totals.vsPar} vs par {totals.par}) · Putts{" "}
+            Gross{" "}
+            {totals.scoresMissing > 0 ? (
+              <>— ({totals.scoresMissing} score{totals.scoresMissing === 1 ? "" : "s"} to enter)</>
+            ) : (
+              <>
+                {totals.gross} ({totals.vsPar > 0 ? "+" : ""}
+                {totals.vsPar} vs par {totals.par})
+              </>
+            )}{" "}
+            · Putts{" "}
             {totals.puttsMissing > 0
               ? "—"
               : totals.putts}
@@ -551,11 +577,17 @@ function RoundFormInner({
                           min={1}
                           max={15}
                           className="input w-14 px-1 py-1 text-center"
-                          value={h.score}
+                          value={h.score ?? ""}
                           disabled={derivedHoles.has(h.hole)}
-                          onChange={(e) =>
-                            updateHole(i, { score: Math.max(1, Number(e.target.value) || 1) })
-                          }
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            updateHole(i, {
+                              score:
+                                raw === ""
+                                  ? null
+                                  : Math.min(15, Math.max(1, Number(raw) || 1)),
+                            });
+                          }}
                         />
                       </td>
                       <td className="py-1.5 pr-2">
