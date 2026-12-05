@@ -449,7 +449,12 @@ export function combineTestSG(
         ? null
         : {
             yardage: "Driver",
-            finishYards: Math.max(5, DRIVER_ASSUMED_HOLE_YARDS - test.drive_distance),
+            // Display-only: driverSG computes its own finish
+            // distance from drive_distance for the SG maths, so
+            // rounding here cannot move any SG figure. Rounded to
+            // 1dp so it renders like the stored yardage finishes
+            // ("128.6 yds left", not "128.60000000000002").
+            finishYards: Math.round(Math.max(5, DRIVER_ASSUMED_HOLE_YARDS - test.drive_distance) * 10) / 10,
             sgPerShot: driverValue,
             estimated: true,
           },
