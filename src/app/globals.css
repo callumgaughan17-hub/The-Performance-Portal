@@ -514,6 +514,11 @@ body {
 /* ------------------------------------------------------------------ */
 /* Dark section boxes — .box-dark.                                    */
 /* The page is always light; every section box carries .box-dark,    */
+/* Palette rule (Dec 2025): one green hue family (~140°) — every    */
+/* dark fill, line and border is a green-toned variant of it. Amber  */
+/* and gold show only as TEXT and BORDERS, never as a fill: a brown  */
+/* amber fill is what made "My pupils" look muddy. Keep --amber-bg   */
+/* and --gold-soft green-dominant.                                   */
 /* which redefines the tokens to their dark values for that subtree  */
 /* (so token-based classes like .card, .input and .dash-* render     */
 /* dark inside it) and maps the small set of light Tailwind          */
@@ -529,16 +534,17 @@ body {
 /* badges) are left alone.                                           */
 /* ------------------------------------------------------------------ */
 .box-dark {
-  --bg: #0e1511;
-  --surface: #18211b;
-  --surface-2: #1f2b23;
+  --bg: #16241b;
+  --surface: #223628;
+  --surface-2: #2a4432;
   --ink: #eef3ee;
   --ink-2: #aab8ac;
-  --ink-3: #7e8f82;
-  --line: #2b3a30;
-  --amber-bg: #2e2410;
+  --ink-3: #8da091;
+  --line: #38503f;
+  --amber-bg: #2c4632;
   --amber-ink: #eec27a;
-  --gold-soft: #3a3319;
+  --amber-line: #8a713a;
+  --gold-soft: #33482a;
   --accent: #8fc7a8;
   --red: #e57373;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.25);
@@ -546,21 +552,23 @@ body {
   color-scheme: dark;
 }
   .box-dark .bg-white { background-color: var(--surface); }
-  .box-dark .bg-white\/95 { background-color: rgba(24, 33, 27, 0.95); }
+  .box-dark .bg-white\/95 { background-color: rgba(34, 54, 40, 0.95); }
   .box-dark .bg-slate-50 { background-color: var(--surface-2); }
-  .box-dark .bg-slate-100 { background-color: #223026; }
-  .box-dark .bg-slate-200 { background-color: #2b3a30; }
-  .box-dark .bg-slate-300 { background-color: #3a4a3f; }
+  .box-dark .bg-slate-100 { background-color: var(--surface-2); }
+  .box-dark .bg-slate-200 { background-color: var(--line); }
+  .box-dark .bg-slate-300 { background-color: #48604f; }
   .box-dark .bg-masters-50 { background-color: var(--surface-2); }
-  .box-dark .bg-masters-50\/50 { background-color: rgba(31, 43, 35, 0.5); }
+  .box-dark .bg-masters-50\/50 { background-color: rgba(42, 68, 50, 0.5); }
   .box-dark .bg-amber-50 { background-color: var(--amber-bg); }
   .box-dark .bg-amber-100 { background-color: var(--amber-bg); }
-  .box-dark .bg-green-100 { background-color: #173d28; }
-  .box-dark .bg-emerald-50 { background-color: #14352a; }
-  .box-dark .bg-emerald-100 { background-color: #14352a; }
+  .box-dark .bg-green-100 { background-color: #1e4d30; }
+  .box-dark .bg-emerald-50 { background-color: #1a4232; }
+  .box-dark .bg-emerald-100 { background-color: #1a4232; }
+  .box-dark .bg-sky-50 { background-color: #16283a; }
   .box-dark .bg-sky-100 { background-color: #16283a; }
   .box-dark .bg-red-50 { background-color: #2e1a17; }
-  .box-dark .bg-gold-soft { background-color: #3a3319; }
+  .box-dark .bg-red-100 { background-color: #2e1a17; }
+  .box-dark .bg-gold-soft { background-color: var(--gold-soft); }
   .box-dark .bg-azalea-100 { background-color: #33182a; }
   .box-dark .text-slate-900 { color: #eef3ee; }
   .box-dark .text-slate-800 { color: #dce5dc; }
@@ -584,16 +592,16 @@ body {
   .box-dark .text-red-800 { color: #f0a196; }
   .box-dark .text-azalea-800 { color: #f2b8cf; }
   .box-dark .text-gold { color: #d7b248; }
-  .box-dark .border-slate-200 { border-color: #2b3a30; }
-  .box-dark .border-slate-100 { border-color: #2b3a30; }
-  .box-dark .border-slate-300 { border-color: #3a4a3f; }
-  .box-dark .border-masters-200 { border-color: #2b3a30; }
-  .box-dark .border-masters-300 { border-color: #3a4a3f; }
-  .box-dark .border-amber-300 { border-color: #6b5a2e; }
-  .box-dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #2b3a30; }
-  .box-dark .ring-white { --tw-ring-color: #18211b; }
-  .box-dark .ring-slate-200 { --tw-ring-color: #2b3a30; }
-  .box-dark .ring-masters-200 { --tw-ring-color: #3a4a3f; }
+  .box-dark .border-slate-200 { border-color: var(--line); }
+  .box-dark .border-slate-100 { border-color: var(--line); }
+  .box-dark .border-slate-300 { border-color: #48604f; }
+  .box-dark .border-masters-200 { border-color: var(--line); }
+  .box-dark .border-masters-300 { border-color: #48604f; }
+  .box-dark .border-amber-300 { border-color: #8a713a; }
+  .box-dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: var(--line); }
+  .box-dark .ring-white { --tw-ring-color: #223628; }
+  .box-dark .ring-slate-200 { --tw-ring-color: var(--line); }
+  .box-dark .ring-masters-200 { --tw-ring-color: #48604f; }
   .box-dark .hover\:bg-masters-50:hover { background-color: var(--surface-2); }
-  .box-dark .hover\:bg-slate-50:hover { background-color: #223026; }
+  .box-dark .hover\:bg-slate-50:hover { background-color: var(--surface-2); }
   .box-dark .hover\:text-masters-700:hover { color: #8fc7a8; }
