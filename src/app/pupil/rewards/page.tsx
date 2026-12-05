@@ -81,7 +81,7 @@ async function loadPupilBoard(
     return {
       summary: "Join a coach to see the board",
       content: (
-        <section className="card space-y-3">
+        <section className="card box-dark space-y-3">
           <p className="text-sm text-slate-600">
             You haven&apos;t joined a coach yet. Ask your coach for their invite code, then
             join them to see your group&apos;s Most Improved board.
@@ -185,7 +185,7 @@ async function loadPupilBoard(
     content: (
       <>
         {leaderboardNotSetUp ? (
-          <section className="card">
+          <section className="card box-dark">
             <p className="text-sm text-slate-600">
               The leaderboard is not set up yet — ask your coach to run the Stage 8 database
               update (supabase/schema-stage8.sql). Your Combine tests still work as normal.
@@ -350,7 +350,7 @@ export default async function PupilRewardsPage({
       </section>
 
       {!referralCode ? (
-        <section className="card">
+        <section className="card box-dark">
           <p className="text-sm text-slate-600">
             Rewards are not set up yet — ask your coach to run the Stage 7
             database update (supabase/schema-stage7.sql). Your drills,
@@ -399,7 +399,7 @@ export default async function PupilRewardsPage({
 
       <SettingsSection title="How you earn" summary="4 ways">
         <div className="grid gap-2 sm:grid-cols-2">
-          <div className="card">
+          <div className="card box-dark">
             <p className="text-lg" aria-hidden>★</p>
             <p className="mt-1 text-sm font-semibold text-slate-800">
               Hit your goal{" "}
@@ -415,7 +415,7 @@ export default async function PupilRewardsPage({
               )}
             </p>
           </div>
-          <div className="card">
+          <div className="card box-dark">
             <p className="text-lg" aria-hidden>✓</p>
             <p className="mt-1 text-sm font-semibold text-slate-800">
               Finish the week&apos;s drills{" "}
@@ -431,7 +431,7 @@ export default async function PupilRewardsPage({
               )}
             </p>
           </div>
-          <div className="card">
+          <div className="card box-dark">
             <p className="text-lg" aria-hidden>⚑</p>
             <p className="mt-1 text-sm font-semibold text-slate-800">Refer a player</p>
             <p className="mt-0.5 text-sm leading-6 text-slate-500">
@@ -443,7 +443,7 @@ export default async function PupilRewardsPage({
               )}
             </p>
           </div>
-          <div className="card">
+          <div className="card box-dark">
             <p className="text-lg" aria-hidden>🏆</p>
             <p className="mt-1 text-sm font-semibold text-slate-800">
               Top the Most Improved board{" "}
@@ -465,7 +465,7 @@ export default async function PupilRewardsPage({
       </SettingsSection>
 
       <SettingsSection title="Your progress" summary={progressSummary}>
-        <div className="card">
+        <div className="card box-dark">
           <div className="flex items-baseline justify-between gap-2">
             <p className="font-semibold text-slate-800">This week&apos;s drills</p>
             <p className="text-sm font-medium text-slate-500">
@@ -505,7 +505,7 @@ export default async function PupilRewardsPage({
           </Link>
         </div>
 
-        <div className="card">
+        <div className="card box-dark">
           <div className="flex items-baseline justify-between gap-2">
             <p className="font-semibold text-slate-800">Progress to your goal</p>
             <p className="text-sm font-medium text-slate-500">
@@ -528,7 +528,7 @@ export default async function PupilRewardsPage({
           </p>
         </div>
 
-        <div className="card">
+        <div className="card box-dark">
           <div className="flex items-baseline justify-between gap-2">
             <p className="font-semibold text-slate-800">Referrals</p>
             <p className="text-sm font-medium text-slate-500">
@@ -571,7 +571,7 @@ export default async function PupilRewardsPage({
 
       <SettingsSection title="Ready to use" summary={readySummary} id="ready-to-use">
         {available.length === 0 && pending.length === 0 ? (
-          <p className="card text-sm leading-6 text-slate-500">
+          <p className="card box-dark text-sm leading-6 text-slate-500">
             Nothing waiting right now — finish this week&apos;s drills, chase your goal, or refer
             a player and your first reward will land here.
           </p>

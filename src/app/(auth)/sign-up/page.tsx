@@ -75,7 +75,7 @@ export default function SignUpPage() {
 
   if (done) {
     return (
-      <div className="card space-y-3">
+      <div className="card box-dark space-y-3">
         <h1 className="text-xl font-bold text-masters-800">Check your email</h1>
         <p className="text-sm text-slate-600">
           We&apos;ve sent a confirmation link to <strong>{email}</strong>.
@@ -88,7 +88,7 @@ export default function SignUpPage() {
   }
 
   return (
-    <div className="card space-y-4">
+    <div className="card box-dark space-y-4">
       <h1 className="text-xl font-bold text-masters-800">Create your account</h1>
 
       <div className="grid grid-cols-2 gap-2">

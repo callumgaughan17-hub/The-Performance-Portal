@@ -199,7 +199,7 @@ export default async function PupilBookingsPage(props: {
         </p>
       ) : null}
       {props.searchParams?.purchase === "cancelled" ? (
-        <p className="card text-sm text-slate-600">
+        <p className="card box-dark text-sm text-slate-600">
           Checkout was cancelled — no payment was taken. Pick a package
           below when you&apos;re ready.
         </p>
@@ -221,7 +221,7 @@ export default async function PupilBookingsPage(props: {
       ) : null}
 
       {!coachId ? (
-        <section className="card space-y-3">
+        <section className="card box-dark space-y-3">
           <h2 className="font-semibold text-masters-800">Join your coach first</h2>
           <p className="text-sm text-slate-600">
             You need a coach before you can buy a package or book a

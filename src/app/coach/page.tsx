@@ -487,7 +487,7 @@ export default async function CoachDashboard() {
               </div>
             </article>
           ) : (
-            <div className="dash-card">
+            <div className="dash-card box-dark">
               <p className="dash-tag">Next lesson</p>
               <p className="dash-muted mt-1">No upcoming lessons — your diary is clear.</p>
               <Link href="/coach/diary" className="dash-btn dash-btn-primary mt-3">
@@ -497,7 +497,7 @@ export default async function CoachDashboard() {
           )}
 
           {unreadPreview.length > 0 ? (
-            <section className="dash-card" aria-label="Unread messages">
+            <section className="dash-card box-dark" aria-label="Unread messages">
               <p className="dash-tag">Unread messages · {counts.unreadMessages}</p>
               <div>
                 {unreadPreview.map((m) => {
@@ -535,7 +535,7 @@ export default async function CoachDashboard() {
           ) : null}
 
           {atRisk.length > 0 ? (
-            <section className="dash-card dash-amber" id="at-risk" aria-label="Gone quiet">
+            <section className="dash-card box-dark dash-amber" id="at-risk" aria-label="Gone quiet">
               <p className="dash-tag">
                 Gone quiet · {atRisk.length} pupil{atRisk.length === 1 ? "" : "s"}
               </p>
@@ -619,7 +619,7 @@ export default async function CoachDashboard() {
             </nav>
           </div>
 
-          <div className="dash-card" id="invite">
+          <div className="dash-card box-dark" id="invite">
             <p className="dash-tag">Invite pupils</p>
             <p className="dash-muted mt-1">
               Share your invite code with a pupil. They sign up, enter the code,
@@ -677,7 +677,7 @@ export default async function CoachDashboard() {
                 .filter((s): s is string => s !== null)
                 .join(" · ");
               return (
-                <div key={p.id} className="card">
+                <div key={p.id} className="card box-dark">
                   <div className="flex items-center gap-3">
                     <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0d9488] text-sm font-bold text-white ring-2 ring-white shadow">
                       {initialsOf(p)}

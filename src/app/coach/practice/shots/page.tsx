@@ -63,7 +63,7 @@ export default async function CoachRoundShotsPage({
     return (
       <div className="space-y-5">
         <h1 className="font-display text-2xl font-bold text-masters-800">Round shots</h1>
-        <section className="card space-y-3">
+        <section className="card box-dark space-y-3">
           <p className="font-display text-xl text-masters-800">
             Shot-by-shot rounds are a Paid feature
           </p>

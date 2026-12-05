@@ -172,7 +172,7 @@ export default async function CoachCombinePage({
         </EmptyState>
       ) : (
         <>
-          <form className="card flex items-center gap-3">
+          <form className="card box-dark flex items-center gap-3">
             <label className="label mb-0 shrink-0" htmlFor="pupil-pick">Pupil</label>
             <select id="pupil-pick" name="pupil" defaultValue={pupil?.id ?? ""} className="input">
               {list.map((p) => (

@@ -89,7 +89,7 @@ export default function RoundsPanel({
   return (
     <div className="space-y-4">
       {avg ? (
-        <section className="card">
+        <section className="card box-dark">
           <h2 className="font-display text-xl text-masters-800">On-course averages</h2>
           <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
             <div className="rounded-xl bg-slate-100 px-2 py-3">
@@ -142,7 +142,7 @@ export default function RoundsPanel({
           </p>
         </section>
       ) : (
-        <section className="card text-center">
+        <section className="card box-dark text-center">
           <p className="font-display text-xl text-masters-800">No rounds logged yet</p>
           <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500">
             The Combine covers the range — rounds cover the course. Add
@@ -154,7 +154,7 @@ export default function RoundsPanel({
       )}
 
       {sorted.length > 0 ? (
-        <section className="card">
+        <section className="card box-dark">
           <h2 className="font-display text-xl text-masters-800">Rounds</h2>
           <ul className="mt-2 divide-y divide-slate-100">
             {sorted.map((r) => {

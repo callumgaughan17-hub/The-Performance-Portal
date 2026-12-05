@@ -39,7 +39,7 @@ function ManualCombineFormInner({
   return (
     <form
       action={action}
-      className={bare ? "space-y-3" : "card space-y-3"}
+      className={bare ? "space-y-3" : "card box-dark space-y-3"}
     >
       {bare ? null : (
         <h2 className="font-display text-xl text-masters-800">

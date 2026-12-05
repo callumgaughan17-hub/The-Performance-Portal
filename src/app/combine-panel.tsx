@@ -183,7 +183,7 @@ export function CombinePanel({
         </p>
       ) : null}
 
-      <section className="card">
+      <section className="card box-dark">
         <p className="text-sm font-bold text-masters-700">
           {viewingOlder ? "Test score" : "Latest test score"}
         </p>
@@ -230,7 +230,7 @@ export function CombinePanel({
         </p>
       ) : (
         <>
-          <section className="card">
+          <section className="card box-dark">
             <h3 className="font-display text-xl text-masters-800">Distance from pin, by yardage</h3>
             <p className="mt-1 text-sm text-slate-500">
               Average finish position for each test distance, in yards. Lower is better.
@@ -268,7 +268,7 @@ export function CombinePanel({
             </dl>
           </section>
 
-          <section className="card">
+          <section className="card box-dark">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <h3 className="font-display text-xl text-masters-800">Where the strokes go</h3>
               <SgBenchmarkToggle
@@ -291,7 +291,7 @@ export function CombinePanel({
           </section>
 
           {sorted.length > 1 ? (
-            <section className="card">
+            <section className="card box-dark">
               <h3 className="font-display text-xl text-masters-800">Test history</h3>
               <ul className="mt-2 divide-y divide-slate-100">
                 {[...sorted].reverse().map((t) => {

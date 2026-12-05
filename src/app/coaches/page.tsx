@@ -78,7 +78,7 @@ export default async function CoachesPage() {
       </section>
 
       {!coaches.length ? (
-        <section className="card">
+        <section className="card box-dark">
           <h2 className="font-semibold text-masters-800">
             No coaches listed yet
           </h2>
@@ -107,7 +107,7 @@ export default async function CoachesPage() {
               <Link
                 key={coach.id}
                 href={`/coaches/${coach.public_slug}`}
-                className="card block space-y-3"
+                className="card box-dark block space-y-3"
               >
                 <span className="flex items-start gap-3">
                   <CoachAvatar coach={coach} />

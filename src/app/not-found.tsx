@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 export default function NotFound() {
   return (
     <div className="space-y-5">
-      <section className="card space-y-3">
+      <section className="card box-dark space-y-3">
         <h1 className="font-display text-3xl font-bold leading-tight text-masters-800">
           Page not found
         </h1>

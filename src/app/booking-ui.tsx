@@ -239,7 +239,7 @@ export function BookingLists(props: {
   return (
     <div className="space-y-5">
       {props.only === "history" ? null : (
-      <section className={bare ? "space-y-2" : "card space-y-2"}>
+      <section className={bare ? "space-y-2" : "card box-dark space-y-2"}>
         {bare ? null : (
           <h2 className="font-semibold text-masters-800">
             Upcoming lessons ({upcoming.length})
@@ -274,7 +274,7 @@ export function BookingLists(props: {
       </section>
       )}
       {props.only === "upcoming" ? null : history.length ? (
-        <section className={bare ? "space-y-2" : "card space-y-2"}>
+        <section className={bare ? "space-y-2" : "card box-dark space-y-2"}>
           {bare ? null : (
             <h2 className="font-semibold text-masters-800">History</h2>
           )}

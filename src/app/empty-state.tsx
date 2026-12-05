@@ -15,7 +15,7 @@ export default function EmptyState({
   ctaLabel?: string;
 }) {
   return (
-    <div className="card space-y-3 text-center">
+    <div className="card box-dark space-y-3 text-center">
       <p className="font-display text-xl text-masters-800">{title}</p>
       <p className="text-sm text-slate-500">{children}</p>
       {ctaHref && ctaLabel ? (

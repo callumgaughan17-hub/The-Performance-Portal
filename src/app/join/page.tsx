@@ -32,7 +32,7 @@ export default function JoinPage() {
 
   if (coachName) {
     return (
-      <div className="card space-y-3">
+      <div className="card box-dark space-y-3">
         <h1 className="text-xl font-bold text-masters-800">You&apos;re in!</h1>
         <p className="text-sm text-slate-600">
           You&apos;ve joined <strong>{coachName}</strong>. You&apos;ll only
@@ -52,7 +52,7 @@ export default function JoinPage() {
   }
 
   return (
-    <div className="card space-y-4">
+    <div className="card box-dark space-y-4">
       <h1 className="text-xl font-bold text-masters-800">Join my coach</h1>
       <p className="text-sm text-slate-600">
         Enter the invite code your coach gave you. You need to be signed in

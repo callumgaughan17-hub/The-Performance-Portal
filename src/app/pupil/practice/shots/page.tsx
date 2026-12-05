@@ -69,7 +69,7 @@ export default async function PupilRoundShotsPage({
             ← Dashboard
           </Link>
         </section>
-        <section className="card space-y-3">
+        <section className="card box-dark space-y-3">
           <p className="font-display text-xl text-masters-800">
             Shot-by-shot rounds are a Paid feature
           </p>

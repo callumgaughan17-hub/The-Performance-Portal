@@ -178,7 +178,7 @@ function SgCategoryBar({
         />
       </span>
       <span
-        className={`w-14 shrink-0 text-right text-sm font-semibold ${
+        className={`w-12 shrink-0 text-right text-sm font-semibold ${
           nonNegative ? "text-masters-700" : "text-red-600"
         }`}
       >
@@ -457,7 +457,7 @@ export default function PerformanceView({
           <>
             <ul className="space-y-2.5">
               <li className="space-y-1 text-sm">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
                   <span className="w-36 shrink-0 font-medium text-slate-700">
                     Off the tee{" "}
                     <span className="font-normal text-slate-500">(rounds, per 18)</span>
@@ -477,7 +477,7 @@ export default function PerformanceView({
                 ) : null}
               </li>
               <li className="space-y-1 text-sm">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
                   <span className="w-36 shrink-0 font-medium text-slate-700">
                     Approach{" "}
                     <span className="font-normal text-slate-500">
@@ -501,7 +501,7 @@ export default function PerformanceView({
                 ) : null}
               </li>
               <li className="space-y-1 text-sm">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
                   <span className="w-36 shrink-0 font-medium text-slate-700">
                     Around the green{" "}
                     <span className="font-normal text-slate-500">(rounds, per 18)</span>
@@ -521,7 +521,7 @@ export default function PerformanceView({
                 ) : null}
               </li>
               <li className="space-y-1 text-sm">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
                   <span className="w-36 shrink-0 font-medium text-slate-700">
                     Putting{" "}
                     <span className="font-normal text-slate-500">

@@ -251,7 +251,7 @@ export default async function CoachRewardsPage({
       </section>
 
       {rewardsNotSetUp ? (
-        <section className="card">
+        <section className="card box-dark">
           <p className="text-sm text-slate-600">
             Rewards are not set up yet — run supabase/schema-stage7.sql in
             Supabase (SQL Editor, after schema-stage2.sql). Until then,
@@ -268,7 +268,7 @@ export default async function CoachRewardsPage({
         contentClassName="space-y-5 pt-3"
       >
         {leaderboardNotSetUp ? (
-          <section className="card">
+          <section className="card box-dark">
             <p className="text-sm text-slate-600">
               The leaderboard is not set up yet — run supabase/schema-stage8.sql in Supabase
               (SQL Editor, after schema-stage2.sql and schema-stage7.sql). Until then, no
@@ -325,14 +325,14 @@ export default async function CoachRewardsPage({
         contentClassName="space-y-3 pt-3"
       >
         {closeList.length === 0 ? (
-          <p className="card text-sm leading-6 text-slate-500">
+          <p className="card box-dark text-sm leading-6 text-slate-500">
             Nobody is on the brink right now — pupils appear here when they&apos;re one drill
             from a free coffee or within two shots of their goal handicap.
           </p>
         ) : (
           <ul className="space-y-2">
             {closeList.map((x) => (
-              <li key={x.pupil.id} className="card text-sm leading-6 text-slate-800">
+              <li key={x.pupil.id} className="card box-dark text-sm leading-6 text-slate-800">
                 <span className="font-semibold">
                   {x.pupil.full_name ?? x.pupil.email}
                 </span>
@@ -367,7 +367,7 @@ export default async function CoachRewardsPage({
         >
           <ul className="space-y-2">
             {referralsToConfirm.map((r) => (
-              <li key={r.id} className="card text-sm leading-6 text-slate-800">
+              <li key={r.id} className="card box-dark text-sm leading-6 text-slate-800">
                 <span className="font-semibold">{pupilName(r.referrer_pupil_id)}</span>
                 {" referred "}
                 <span className="font-semibold">{r.referred_name || "a player"}</span>
@@ -399,7 +399,7 @@ export default async function CoachRewardsPage({
         contentClassName="space-y-3 pt-3"
       >
         {available.length === 0 ? (
-          <p className="card text-sm leading-6 text-slate-500">
+          <p className="card box-dark text-sm leading-6 text-slate-500">
             No active rewards right now. Approved rewards appear here until a pupil uses them.
           </p>
         ) : (
@@ -419,7 +419,7 @@ export default async function CoachRewardsPage({
         >
           <ul className="space-y-2">
             {confirmedReferrals.map((r) => (
-              <li key={r.id} className="card text-sm leading-6 text-slate-800">
+              <li key={r.id} className="card box-dark text-sm leading-6 text-slate-800">
                 <span className="font-semibold">{pupilName(r.referrer_pupil_id)}</span>
                 {" referred "}
                 <span className="font-semibold">{r.referred_name || "a player"}</span>

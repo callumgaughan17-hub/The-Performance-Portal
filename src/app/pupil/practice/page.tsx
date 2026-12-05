@@ -43,7 +43,7 @@ function PupilDrillRow({ a }: { a: {
   const d = a.drills;
   if (!d) return null;
   return (
-    <li className="card">
+    <li className="card box-dark">
       <form action={toggleAssignment} className="flex items-start gap-3">
         <input type="hidden" name="assignment_id" value={a.id} />
         <input

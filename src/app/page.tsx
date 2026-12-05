@@ -75,7 +75,7 @@ export default async function Home() {
       )}
 
       <section className="space-y-3 md:grid md:grid-cols-2 md:gap-4 md:space-y-0">
-        <Link href="/sign-up?role=coach" className="card block border-masters-200 p-5">
+        <Link href="/sign-up?role=coach" className="card box-dark block border-masters-200 p-5">
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-teal-600 text-xl font-bold text-white">
             C
           </span>
@@ -87,7 +87,7 @@ export default async function Home() {
             Combines and goals.
           </span>
         </Link>
-        <Link href="/sign-up?role=pupil" className="card block border-sky-200 p-5">
+        <Link href="/sign-up?role=pupil" className="card box-dark block border-sky-200 p-5">
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-sky-500 text-xl font-bold text-white">
             P
           </span>
@@ -107,7 +107,7 @@ export default async function Home() {
         </Link>
       </section>
 
-      <section className="card">
+      <section className="card box-dark">
         <h2 className="font-semibold text-masters-800">How it works</h2>
         {/* The page has four steps, not three — each keeps its copy
             verbatim, styled as a visual step with a gold number. */}

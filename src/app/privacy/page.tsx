@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
   return (
     <div className="space-y-5">
-      <div className="card">
+      <div className="card box-dark">
         <h1 className="font-display text-3xl font-bold text-masters-800">
           Privacy notice
         </h1>
@@ -33,7 +33,7 @@ export default function PrivacyPage() {
         </p>
       </div>
 
-      <section className="card space-y-2">
+      <section className="card box-dark space-y-2">
         <h2 className="font-display text-xl font-bold text-masters-800">
           Who we are
         </h2>
@@ -51,7 +51,7 @@ export default function PrivacyPage() {
         </p>
       </section>
 
-      <section className="card space-y-2">
+      <section className="card box-dark space-y-2">
         <h2 className="font-display text-xl font-bold text-masters-800">
           What we collect
         </h2>
@@ -68,7 +68,7 @@ export default function PrivacyPage() {
         </p>
       </section>
 
-      <section className="card space-y-2">
+      <section className="card box-dark space-y-2">
         <h2 className="font-display text-xl font-bold text-masters-800">
           Why we use it
         </h2>
@@ -82,7 +82,7 @@ export default function PrivacyPage() {
         </p>
       </section>
 
-      <section className="card space-y-2">
+      <section className="card box-dark space-y-2">
         <h2 className="font-display text-xl font-bold text-masters-800">
           Who sees it
         </h2>
@@ -96,7 +96,7 @@ export default function PrivacyPage() {
         </p>
       </section>
 
-      <section className="card space-y-2">
+      <section className="card box-dark space-y-2">
         <h2 className="font-display text-xl font-bold text-masters-800">
           How long we keep it
         </h2>
@@ -109,7 +109,7 @@ export default function PrivacyPage() {
         </p>
       </section>
 
-      <section className="card space-y-2">
+      <section className="card box-dark space-y-2">
         <h2 className="font-display text-xl font-bold text-masters-800">
           Your rights
         </h2>
@@ -130,7 +130,7 @@ export default function PrivacyPage() {
         </p>
       </section>
 
-      <section className="card space-y-2">
+      <section className="card box-dark space-y-2">
         <h2 className="font-display text-xl font-bold text-masters-800">
           Children
         </h2>
@@ -141,7 +141,7 @@ export default function PrivacyPage() {
         </p>
       </section>
 
-      <section className="card space-y-2">
+      <section className="card box-dark space-y-2">
         <h2 className="font-display text-xl font-bold text-masters-800">
           Cookies
         </h2>
@@ -151,7 +151,7 @@ export default function PrivacyPage() {
         </p>
       </section>
 
-      <section className="card space-y-2">
+      <section className="card box-dark space-y-2">
         <h2 className="font-display text-xl font-bold text-masters-800">
           Changes and contact
         </h2>

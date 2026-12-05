@@ -310,7 +310,7 @@ export default function LeaderboardBoard({
         </div>
       ) : null}
       {isCoach && !award && !confirmForm && board.length > 0 ? (
-        <p className="card text-sm leading-6 text-slate-500">
+        <p className="card box-dark text-sm leading-6 text-slate-500">
           No Paid pupil in the group improved their {scoreNoun} in {label}, so there&rsquo;s
           no winner to confirm this month.
         </p>
@@ -323,7 +323,7 @@ export default function LeaderboardBoard({
         >
           <ul className="space-y-2">
             {pastAwards.map((a) => (
-              <li key={a.award.id} className="card flex items-center gap-3 p-3.5">
+              <li key={a.award.id} className="card box-dark flex items-center gap-3 p-3.5">
                 <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-base">
                   🏆
                 </span>

@@ -64,7 +64,7 @@ export default function SettingsSection({
   }, []);
 
   return (
-    <section className="card" id={id}>
+    <section className="card box-dark" id={id}>
       <h2 className="font-display text-[22px] leading-7">
         <button
           type="button"

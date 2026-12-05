@@ -53,7 +53,7 @@ export default function ForgotPasswordPage() {
 
   if (done) {
     return (
-      <div className="card space-y-3">
+      <div className="card box-dark space-y-3">
         <h1 className="text-xl font-bold text-masters-800">Check your email</h1>
         <p className="text-sm text-slate-600">{SENT_MESSAGE}</p>
         <Link href="/sign-in" className="btn-primary">
@@ -74,7 +74,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="card space-y-4">
+    <div className="card box-dark space-y-4">
       <h1 className="text-xl font-bold text-masters-800">Reset your password</h1>
       <p className="text-sm text-slate-600">
         Enter the email you signed up with and we&apos;ll send you a link to

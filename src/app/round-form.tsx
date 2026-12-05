@@ -343,7 +343,7 @@ function RoundFormInner({
   return (
     <form
       action={action}
-      className={bare ? "space-y-3" : "card space-y-3"}
+      className={bare ? "space-y-3" : "card box-dark space-y-3"}
       onSubmit={(e) => {
         // Scores and putts must be entered on every hole — blank
         // blocks the save (0 putts is valid and passes). The

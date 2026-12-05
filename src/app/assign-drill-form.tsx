@@ -29,7 +29,7 @@ export function AssignDrillForm(props: {
     { ok: false },
   );
   return (
-    <form action={action} className={props.bare ? "space-y-3" : "card space-y-3"}>
+    <form action={action} className={props.bare ? "space-y-3" : "card box-dark space-y-3"}>
       {props.bare ? null : (
         <h2 className="font-display text-xl text-masters-800">Assign a drill</h2>
       )}

@@ -85,7 +85,7 @@ export default async function PupilSwingsPage() {
           <UploadForm isPaid={isPaid} checkinsUsed={checkinsUsed} bare />
         </SettingsSection>
       ) : (
-        <div className="card">
+        <div className="card box-dark">
           <p className="text-sm text-slate-600">
             Join your coach first to upload a swing — ask them for their
             invite code.

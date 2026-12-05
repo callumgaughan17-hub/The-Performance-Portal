@@ -215,7 +215,7 @@ export default async function CoachPracticePage({
         </EmptyState>
       ) : (
         <>
-          <form className="card flex items-center gap-3">
+          <form className="card box-dark flex items-center gap-3">
             <label className="label mb-0 shrink-0" htmlFor="pupil-pick">Pupil</label>
             <select id="pupil-pick" name="pupil" defaultValue={pupil?.id ?? ""} className="input">
               {list.map((p) => (
@@ -346,7 +346,7 @@ export default async function CoachPracticePage({
         </p>
         <p className="text-sm text-slate-500">This week · {weekRange}</p>
         {!(drills ?? []).length ? (
-          <div className="card text-center">
+          <div className="card box-dark text-center">
             <p className="font-display text-xl text-masters-800">No drills yet</p>
             <p className="mt-2 text-sm text-slate-500">
               Run supabase/schema-stage2.sql — it seeds the 9-drill library.
@@ -358,7 +358,7 @@ export default async function CoachPracticePage({
             {(drills ?? []).map((d) => {
               const assigned = weekAssignments.filter((a) => a.drill_id === d.id);
               return (
-                <li key={d.id} className="card space-y-2">
+                <li key={d.id} className="card box-dark space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="font-semibold text-slate-900">
                       {d.title} {d.is_basic ? <span title="Basic drill (Free plan)">★</span> : null}

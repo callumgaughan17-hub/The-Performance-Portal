@@ -68,7 +68,7 @@ export default function SignInPage() {
   }
 
   return (
-    <div className="card space-y-4">
+    <div className="card box-dark space-y-4">
       <h1 className="text-xl font-bold text-masters-800">Sign in to TPP</h1>
       {checkingSession ? (
         <p className="inline-flex items-center gap-2 text-sm text-slate-500">

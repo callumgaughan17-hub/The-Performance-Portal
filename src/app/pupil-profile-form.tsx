@@ -42,7 +42,7 @@ export function PupilProfileForm(props: {
     { ok: false },
   );
   return (
-    <form action={action} className={props.bare ? "space-y-3" : "card space-y-3"}>
+    <form action={action} className={props.bare ? "space-y-3" : "card box-dark space-y-3"}>
       <div>
         <label className="label" htmlFor="full-name">
           Display name

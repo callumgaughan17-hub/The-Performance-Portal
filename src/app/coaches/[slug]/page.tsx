@@ -56,7 +56,7 @@ export default async function CoachPage({ params }: Props) {
         </Link>
       </p>
 
-      <section className="card space-y-3">
+      <section className="card box-dark space-y-3">
         <div className="flex items-start gap-3">
           {coach.photo_url ? (
             <img
@@ -111,7 +111,7 @@ export default async function CoachPage({ params }: Props) {
         ) : null}
       </section>
 
-      <section className="card space-y-3">
+      <section className="card box-dark space-y-3">
         <h2 className="font-display text-xl text-masters-800">
           Lessons &amp; packages
         </h2>
@@ -148,7 +148,7 @@ export default async function CoachPage({ params }: Props) {
         </p>
       </section>
 
-      <section className="card space-y-3">
+      <section className="card box-dark space-y-3">
         <h2 className="font-display text-xl text-masters-800">
           What&apos;s included
         </h2>

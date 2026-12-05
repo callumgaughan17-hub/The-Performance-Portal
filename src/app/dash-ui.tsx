@@ -64,7 +64,7 @@ export function DashChecklist({
   if (steps.length === 0 || steps.every((s) => s.done)) return null;
   const doneCount = steps.filter((s) => s.done).length;
   return (
-    <section className="dash-card" aria-label={title}>
+    <section className="dash-card box-dark" aria-label={title}>
       <p className="dash-tag">
         {title} · {doneCount} of {steps.length} done
       </p>

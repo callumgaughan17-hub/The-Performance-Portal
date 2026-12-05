@@ -26,7 +26,7 @@ export default async function PupilMessagesPage() {
             ← Dashboard
           </Link>
         </section>
-        <div className="card text-center">
+        <div className="card box-dark text-center">
           <p className="font-display text-xl text-masters-800">No coach yet</p>
           <p className="mt-2 text-sm text-slate-500">
             Join your coach with their invite code first — then you can

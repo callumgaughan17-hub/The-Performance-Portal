@@ -152,7 +152,7 @@ export default function ShotEntry({
       </section>
 
       {/* Hole picker */}
-      <section className="card">
+      <section className="card box-dark">
         <SectionHeading>Pick a hole</SectionHeading>
         <div className="mt-2 flex flex-wrap gap-2">
           {holeNumbers.map((h) => {
@@ -189,7 +189,7 @@ export default function ShotEntry({
       </section>
 
       {/* Shots on this hole */}
-      <section className="card space-y-3">
+      <section className="card box-dark space-y-3">
         <div className="flex items-baseline justify-between gap-2">
           <SectionHeading>Hole {hole} — {holeShots.length} shot{holeShots.length === 1 ? "" : "s"}</SectionHeading>
           {holeShots.length > 0 ? (
@@ -266,7 +266,7 @@ export default function ShotEntry({
       </section>
 
       {/* Add / edit a shot */}
-      <form action={action} className="card space-y-3">
+      <form action={action} className="card box-dark space-y-3">
         <h2 className="font-display text-xl text-masters-800">
           {editing ? `Edit shot ${editing.shot_number} — hole ${hole}` : `Add a shot — hole ${hole}`}
         </h2>

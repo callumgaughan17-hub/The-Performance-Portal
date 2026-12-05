@@ -193,7 +193,7 @@ export default function DiaryView(props: {
       </div>
 
       {/* Week navigation + strip (Setmore-style). */}
-      <section className="card space-y-3">
+      <section className="card box-dark space-y-3">
         <div className="flex items-center justify-between gap-2">
           <Link href={props.prevWeekHref} className="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700" aria-label="Previous week">
             ←

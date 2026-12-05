@@ -128,7 +128,7 @@ export default async function InboxList({
         </form>
       ) : null}
       {notifications.length === 0 ? (
-        <div className="card text-center">
+        <div className="card box-dark text-center">
           <p className="font-display text-xl text-masters-800">Inbox empty</p>
           <p className="mt-2 text-sm text-slate-500">
             Booking, payment, lesson, feedback and drill notifications
@@ -146,7 +146,7 @@ export default async function InboxList({
             return (
             <li
               key={n.id}
-              className={`card space-y-1.5 ${
+              className={`card box-dark space-y-1.5 ${
                 n.read_at ? "" : "border-l-4 border-l-azalea-400 bg-azalea-50/40"
               }`}
             >

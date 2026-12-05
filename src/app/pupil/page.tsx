@@ -354,7 +354,7 @@ export default async function PupilDashboard() {
           />
 
           {drillRows.length > 0 || overdueDue > 0 ? (
-            <section className="dash-card" aria-label="Drills due">
+            <section className="dash-card box-dark" aria-label="Drills due">
               <p className="dash-tag">
                 {drillRows.length > 0
                   ? `Drills due · ${drillsDone} of ${drillRows.length} done`
@@ -463,7 +463,7 @@ export default async function PupilDashboard() {
               </div>
             </article>
           ) : (
-            <div className="dash-card">
+            <div className="dash-card box-dark">
               <p className="dash-tag">Next lesson</p>
               <p className="dash-muted mt-1">No upcoming lesson — book one when you&apos;re ready.</p>
               <Link href="/pupil/bookings" className="dash-btn dash-btn-primary mt-3">
@@ -472,7 +472,7 @@ export default async function PupilDashboard() {
             </div>
           )}
 
-          <section className="dash-card" aria-label="Handicap goal">
+          <section className="dash-card box-dark" aria-label="Handicap goal">
             <p className="dash-tag">Handicap goal</p>
             {hasGoal && currentHcp != null && goalHcp != null ? (
               <>

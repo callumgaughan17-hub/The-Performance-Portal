@@ -107,7 +107,7 @@ export default async function CoachMessagesPage({
               <li key={p.id}>
                 <Link
                   href={`/coach/messages?pupil=${p.id}`}
-                  className="card flex items-center justify-between gap-3 p-4"
+                  className="card box-dark flex items-center justify-between gap-3 p-4"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-slate-900">

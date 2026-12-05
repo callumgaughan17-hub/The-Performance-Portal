@@ -83,7 +83,7 @@ function PuttingTestFormCoach({
   bare?: boolean;
 }) {
   return (
-    <form action={addPuttingTest} className={bare ? "space-y-3" : "card space-y-3"}>
+    <form action={addPuttingTest} className={bare ? "space-y-3" : "card box-dark space-y-3"}>
       {bare ? null : (
         <h2 className="font-display text-xl text-masters-800">
           Add a putting test — {pupilLabel}
@@ -116,7 +116,7 @@ function PuttingTestFormPupilInner({
     { ok: false },
   );
   return (
-    <form action={action} className={bare ? "space-y-3" : "card space-y-3"}>
+    <form action={action} className={bare ? "space-y-3" : "card box-dark space-y-3"}>
       {bare ? null : (
         <h2 className="font-display text-xl text-masters-800">
           Add a putting test by hand

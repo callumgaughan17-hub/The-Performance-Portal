@@ -361,7 +361,7 @@ export default async function CoachPupilProfilePage(props: {
         )}
       </SettingsSection>
 
-      <section className="card space-y-3">
+      <section className="card box-dark space-y-3">
         <SectionHeading>About this pupil</SectionHeading>
         <dl className="space-y-2 text-sm">
           {rows.map((row) => (

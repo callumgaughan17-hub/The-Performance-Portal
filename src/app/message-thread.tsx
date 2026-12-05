@@ -53,7 +53,7 @@ export default function MessageThread({
     <div className="space-y-4">
       <MarkThreadRead pupilId={pupilId} />
       {messages.length === 0 ? (
-        <div className="card text-center">
+        <div className="card box-dark text-center">
           <p className="font-display text-xl text-masters-800">No messages yet</p>
           <p className="mt-2 text-sm text-slate-500">
             Say hello to {otherName} — messages here stay between the two
@@ -96,7 +96,7 @@ export default function MessageThread({
         </ul>
       )}
       {canSend ? (
-        <form action={formAction} className="card space-y-3">
+        <form action={formAction} className="card box-dark space-y-3">
           <input type="hidden" name="pupil_id" value={pupilId} />
           <label className="label" htmlFor="message-body">
             Message {otherName}

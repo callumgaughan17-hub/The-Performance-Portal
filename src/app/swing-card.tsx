@@ -73,7 +73,7 @@ export function SwingCard({
     FormData
   >(giveFeedback, { ok: false });
   return (
-    <article className="card space-y-3">
+    <article className="card box-dark space-y-3">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="font-semibold text-slate-900">{swing.title}</h3>

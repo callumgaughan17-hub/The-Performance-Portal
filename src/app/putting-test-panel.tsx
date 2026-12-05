@@ -62,7 +62,7 @@ export function PuttingTestPanel({
 
   return (
     <div className="space-y-4">
-      <section className="card">
+      <section className="card box-dark">
         <p className="text-sm font-bold text-masters-700">Latest putting test</p>
         <div className="flex items-end justify-between gap-3">
           <div>
@@ -152,7 +152,7 @@ export function PuttingTestPanel({
       </section>
 
       {!limited && sorted.length > 1 ? (
-        <section className="card">
+        <section className="card box-dark">
           <h3 className="font-display text-xl text-masters-800">Putting history</h3>
           <ul className="mt-2 divide-y divide-slate-100">
             {[...sorted].reverse().map((t) => {

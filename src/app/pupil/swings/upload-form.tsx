@@ -164,7 +164,7 @@ export default function UploadForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className={bare ? "space-y-3" : "card space-y-3"}>
+    <form onSubmit={onSubmit} className={bare ? "space-y-3" : "card box-dark space-y-3"}>
       {bare ? null : (
         <h2 className="font-display text-xl text-masters-800">Upload a swing</h2>
       )}

@@ -84,7 +84,7 @@ export default function ResetPasswordPage() {
 
   if (hasSession === null) {
     return (
-      <div className="card space-y-3">
+      <div className="card box-dark space-y-3">
         <h1 className="text-xl font-bold text-masters-800">Choose a new password</h1>
         <p className="text-sm text-slate-600">Checking your reset link…</p>
       </div>
@@ -93,7 +93,7 @@ export default function ResetPasswordPage() {
 
   if (done) {
     return (
-      <div className="card space-y-3">
+      <div className="card box-dark space-y-3">
         <h1 className="text-xl font-bold text-masters-800">Password updated</h1>
         <p className="text-sm text-slate-600">
           Your password has been changed. Sign in with your new password.
@@ -107,7 +107,7 @@ export default function ResetPasswordPage() {
 
   if (!hasSession) {
     return (
-      <div className="card space-y-3">
+      <div className="card box-dark space-y-3">
         <h1 className="text-xl font-bold text-masters-800">
           This reset link isn&apos;t valid
         </h1>
@@ -128,7 +128,7 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="card space-y-4">
+    <div className="card box-dark space-y-4">
       <h1 className="text-xl font-bold text-masters-800">Choose a new password</h1>
       <form onSubmit={onSubmit} className="space-y-3">
         <div>
