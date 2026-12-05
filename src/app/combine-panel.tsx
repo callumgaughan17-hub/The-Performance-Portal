@@ -64,7 +64,7 @@ function SgBars({
           return (
             <li key={a.label} className="flex items-center gap-2 text-sm">
               <span className="w-44 shrink-0 text-slate-700">{a.label}</span>
-              <span className="h-3 flex-1 overflow-hidden rounded-full bg-slate-100" />
+              <span className="sg-bar-track h-3 flex-1 overflow-hidden rounded-full bg-slate-100" />
               <span className="w-12 shrink-0 text-right font-semibold text-slate-400">—</span>
             </li>
           );
@@ -75,9 +75,9 @@ function SgBars({
         return (
           <li key={a.label} className="flex items-center gap-2 text-sm">
             <span className="w-44 shrink-0 text-slate-700">{a.label}</span>
-            <span className="h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
+            <span className="sg-bar-track h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
               <span
-                className={`block h-full rounded-full ${nonNegative ? "bg-masters-600" : "bg-red-400"}`}
+                className={`block h-full rounded-full ${nonNegative ? "bg-masters-600 sg-bar-gain" : "bg-red-400"}`}
                 style={{ width: `${Math.min(100, Math.abs(a.value) * 40 + 8)}%` }}
               />
             </span>

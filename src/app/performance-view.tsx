@@ -126,9 +126,9 @@ function SgBar({ value, scale }: { value: number | null; scale: number }) {
   const width = Math.min(100, Math.abs(value) * scale + 6);
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
-      <span className="h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
+      <span className="sg-bar-track h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
         <span
-          className={`block h-full rounded-full ${nonNegative ? "bg-masters-600" : "bg-red-400"}`}
+          className={`block h-full rounded-full ${nonNegative ? "bg-masters-600 sg-bar-gain" : "bg-red-400"}`}
           style={{ width: `${width}%` }}
         />
       </span>
@@ -167,15 +167,15 @@ function SgCategoryBar({
   const halfWidth = Math.min(48, (Math.abs(value) * scale + 6) / 2);
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
-      <span className="relative h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
+      <span className="sg-bar-track relative h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
         <span
-          className="absolute left-1/2 top-0 h-full w-px bg-slate-400"
+          className="sg-bar-centre absolute left-1/2 top-0 h-full w-px bg-slate-400"
           aria-hidden="true"
         />
         <span
           className={`absolute top-0 h-full ${
             nonNegative
-              ? "left-1/2 rounded-r-full bg-masters-600"
+              ? "left-1/2 rounded-r-full bg-masters-600 sg-bar-gain"
               : "right-1/2 rounded-l-full bg-red-400"
           }`}
           style={{ width: `${halfWidth}%` }}
