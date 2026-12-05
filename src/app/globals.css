@@ -492,6 +492,27 @@ body {
     line-height: 1;
     color: var(--ink);
   }
+
+  /* Tap steppers on the hole-by-hole round cards — 40px targets,
+     token colours so they read in light and dark. */
+  .stepper-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .stepper-btn:disabled {
+    opacity: 0.35;
+  }
 }
 
 /* Top navigation progress bar (see nav-progress.tsx): an

@@ -19,11 +19,16 @@ import {
  * 18 holes, gross score, par, greens, putts, fairways, note.
  *
  * "Hole by hole" is a scorecard: 18 holes, or 9 with a front/back
- * choice. Per hole: par (defaults to 4), score, putts, fairway
- * buttons (disabled on par 3s), penalties. Score starts at par;
+ * choice. One card per hole, stacked vertically — par, score and
+ * putts are tap steppers, fairway is buttons, no keyboard and no
+ * sideways scrolling on a phone. Score starts at par (1–15);
  * putts start BLANK and must be entered on every hole — 0 is a
  * valid entry (holed out from off the green, say), so blank and
- * 0 are told apart and a blank putts field blocks the save. GIR
+ * 0 are told apart and a blank putts field blocks the save. The
+ * putts stepper goes blank → 1 → 0 → blank as you tap down from
+ * 1, so 0 is reachable and a cleared putts stays blank. Score is
+ * number | null and is never clamped from blank to 1 (the old
+ * text input did that — the score-snap bug, 2026-12-05). GIR
  * is derived per hole (green reached in score − putts strokes,
  * GIR when that is ≤ par − 2) and shown as a badge you can tap
  * to override. Each hole also takes its shots inline (optional):
@@ -127,6 +132,56 @@ function girOf(h: HoleEntry): boolean {
   // GIR cannot be derived until the score and putts are entered.
   if (h.score == null || h.putts == null) return false;
   return deriveGir(h.par, h.score, h.putts);
+}
+
+/** Tap stepper — one value on a hole card (par, score, putts).
+ *  No keyboard: on a phone the scorecard is tapped, not typed.
+ *  `display` is "—" for a blank value (putts, not entered yet). */
+function Stepper({
+  label,
+  display,
+  downLabel,
+  upLabel,
+  downDisabled,
+  upDisabled,
+  onDown,
+  onUp,
+}: {
+  label: string;
+  display: string;
+  downLabel: string;
+  upLabel: string;
+  downDisabled: boolean;
+  upDisabled: boolean;
+  onDown: () => void;
+  onUp: () => void;
+}) {
+  return (
+    <div className="min-w-0">
+      <span className="label mb-1 block text-center">{label}</span>
+      <div className="flex items-center justify-center gap-1">
+        <button
+          type="button"
+          aria-label={downLabel}
+          disabled={downDisabled}
+          onClick={onDown}
+          className="stepper-btn"
+        >
+          −
+        </button>
+        <span className="w-8 text-center text-base font-bold text-slate-900">{display}</span>
+        <button
+          type="button"
+          aria-label={upLabel}
+          disabled={upDisabled}
+          onClick={onUp}
+          className="stepper-btn"
+        >
+          +
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function RoundFormInner({
@@ -534,168 +589,163 @@ function RoundFormInner({
               Holes {[...derivedHoles].sort((a, b) => a - b).join(", ")} are derived from shots — edit the shots to change them. Fairway and penalties can still be changed here.
             </p>
           ) : null}
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-sm">
-              <thead>
-                <tr className="text-left text-xs font-bold tracking-wide text-slate-500">
-                  <th className="py-1 pr-2">Hole</th>
-                  <th className="py-1 pr-2">Par</th>
-                  <th className="py-1 pr-2">Score</th>
-                  <th className="py-1 pr-2">Putts</th>
-                  <th className="py-1 pr-2">Fairway</th>
-                  <th className="py-1 pr-2">Pen.</th>
-                  <th className="py-1 pr-2">GIR</th>
-                  {isEdit ? null : <th className="py-1">Shots</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((h, i) => {
-                  const gir = girOf(h);
-                  const holeShots = pendingShots[h.hole] ?? [];
-                  const shotsExpanded = expandedShotsHole === h.hole;
-                  return [
-                    <tr key={h.hole} className="border-t border-slate-100">
-                      <td className="py-1.5 pr-2 font-semibold text-slate-900">{h.hole}</td>
-                      <td className="py-1.5 pr-2">
-                        <select
-                          aria-label={`Par, hole ${h.hole}`}
-                          className="input w-14 px-1 py-1 text-center"
-                          value={h.par}
-                          disabled={derivedHoles.has(h.hole)}
-                          onChange={(e) => updateHole(i, { par: Number(e.target.value) })}
-                        >
-                          <option value={3}>3</option>
-                          <option value={4}>4</option>
-                          <option value={5}>5</option>
-                        </select>
-                      </td>
-                      <td className="py-1.5 pr-2">
-                        <input
-                          aria-label={`Score, hole ${h.hole}`}
-                          type="number"
-                          inputMode="numeric"
-                          min={1}
-                          max={15}
-                          className="input w-14 px-1 py-1 text-center"
-                          value={h.score ?? ""}
-                          disabled={derivedHoles.has(h.hole)}
-                          onChange={(e) => {
-                            const raw = e.target.value;
-                            updateHole(i, {
-                              score:
-                                raw === ""
-                                  ? null
-                                  : Math.min(15, Math.max(1, Number(raw) || 1)),
-                            });
-                          }}
-                        />
-                      </td>
-                      <td className="py-1.5 pr-2">
-                        <input
-                          aria-label={`Putts, hole ${h.hole}`}
-                          type="number"
-                          inputMode="numeric"
-                          min={0}
-                          max={6}
-                          className="input w-14 px-1 py-1 text-center"
-                          value={h.putts ?? ""}
-                          disabled={derivedHoles.has(h.hole)}
-                          onChange={(e) => {
-                            const raw = e.target.value;
-                            updateHole(i, {
-                              putts:
-                                raw === "" ? null : Math.max(0, Number(raw) || 0),
-                            });
-                          }}
-                        />
-                      </td>
-                      <td className="py-1.5 pr-2">
-                        {h.par === 3 ? (
-                          <span className="text-slate-400">—</span>
-                        ) : (
-                          <span className="flex gap-1">
-                            {(
-                              [
-                                ["hit", "Hit"],
-                                ["left", "L"],
-                                ["right", "R"],
-                              ] as const
-                            ).map(([value, label]) => (
-                              <button
-                                key={value}
-                                type="button"
-                                aria-label={`Fairway ${label}, hole ${h.hole}`}
-                                aria-pressed={h.fairway === value}
-                                onClick={() =>
-                                  updateHole(i, {
-                                    fairway: h.fairway === value ? null : value,
-                                  })
-                                }
-                                className={`rounded-md border px-2 py-1 text-xs font-semibold ${
-                                  h.fairway === value
-                                    ? "border-masters-600 bg-masters-600 text-white"
-                                    : "border-slate-300 bg-white text-slate-600"
-                                }`}
-                              >
-                                {label}
-                              </button>
-                            ))}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-1.5 pr-2">
-                        <input
-                          aria-label={`Penalties, hole ${h.hole}`}
-                          type="number"
-                          inputMode="numeric"
-                          min={0}
-                          max={4}
-                          className="input w-12 px-1 py-1 text-center"
-                          value={h.penalties}
-                          onChange={(e) =>
-                            updateHole(i, { penalties: Math.max(0, Number(e.target.value) || 0) })
-                          }
-                        />
-                      </td>
-                      <td className="py-1.5 pr-2">
-                        <button
-                          type="button"
-                          aria-label={`Green in regulation, hole ${h.hole} — tap to change`}
-                          aria-pressed={gir}
-                          disabled={derivedHoles.has(h.hole)}
-                          onClick={() =>
-                            updateHole(i, { girOverride: gir ? false : true })
-                          }
-                          title="Tap to change — GIR is worked out from score and putts"
-                          className={`rounded-md px-2 py-1 text-xs font-bold ${
-                            gir
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-slate-100 text-slate-500"
-                          }`}
-                        >
-                          {gir ? "GIR" : "—"}
-                        </button>
-                      </td>
-                      {isEdit ? null : (
-                        <td className="py-1.5">
+          <div className="space-y-3">
+            {entries.map((h, i) => {
+              const gir = girOf(h);
+              const holeShots = pendingShots[h.hole] ?? [];
+              const shotsExpanded = expandedShotsHole === h.hole;
+              const derived = derivedHoles.has(h.hole);
+              const scoreVal = h.score ?? h.par;
+              return (
+                <article
+                  key={h.hole}
+                  className="rounded-xl border border-slate-200 bg-white p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-base font-bold text-slate-900">Hole {h.hole}</p>
+                    <button
+                      type="button"
+                      aria-label={`Green in regulation, hole ${h.hole} — tap to change`}
+                      aria-pressed={gir}
+                      disabled={derived}
+                      onClick={() => updateHole(i, { girOverride: gir ? false : true })}
+                      title="Tap to change — GIR is worked out from score and putts"
+                      className={`rounded-md px-2 py-1 text-xs font-bold ${
+                        gir
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-slate-100 text-slate-500"
+                      }`}
+                    >
+                      {gir ? "GIR" : "No GIR"}
+                    </button>
+                  </div>
+                  <div className="mt-3 grid grid-cols-3 gap-2">
+                    <Stepper
+                      label="Par"
+                      display={String(h.par)}
+                      downLabel={`Par down, hole ${h.hole}`}
+                      upLabel={`Par up, hole ${h.hole}`}
+                      downDisabled={derived || h.par <= 3}
+                      upDisabled={derived || h.par >= 5}
+                      onDown={() => updateHole(i, { par: h.par - 1 })}
+                      onUp={() => updateHole(i, { par: h.par + 1 })}
+                    />
+                    <Stepper
+                      label="Score"
+                      display={h.score == null ? "—" : String(h.score)}
+                      downLabel={`Score down, hole ${h.hole}`}
+                      upLabel={`Score up, hole ${h.hole}`}
+                      downDisabled={derived || scoreVal <= 1}
+                      upDisabled={derived || scoreVal >= 15}
+                      onDown={() => updateHole(i, { score: Math.max(1, scoreVal - 1) })}
+                      onUp={() => updateHole(i, { score: Math.min(15, scoreVal + 1) })}
+                    />
+                    <Stepper
+                      label="Putts"
+                      display={h.putts == null ? "—" : String(h.putts)}
+                      downLabel={`Putts down, hole ${h.hole}`}
+                      upLabel={`Putts up, hole ${h.hole}`}
+                      downDisabled={derived || h.putts == null}
+                      upDisabled={
+                        derived ||
+                        h.putts === 6 ||
+                        (h.score != null && h.putts != null && h.putts >= h.score)
+                      }
+                      onDown={() => {
+                        if (h.putts == null) return;
+                        updateHole(i, {
+                          putts:
+                            h.putts === 1 ? 0 : h.putts === 0 ? null : h.putts - 1,
+                        });
+                      }}
+                      onUp={() =>
+                        updateHole(i, {
+                          putts: h.putts == null ? 1 : Math.min(6, h.putts + 1),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-slate-700">Fairway</span>
+                    {h.par === 3 ? (
+                      <span className="text-sm text-slate-400">—</span>
+                    ) : (
+                      <span className="flex gap-1">
+                        {(
+                          [
+                            ["hit", "Hit"],
+                            ["left", "L"],
+                            ["right", "R"],
+                          ] as const
+                        ).map(([value, label]) => (
                           <button
+                            key={value}
                             type="button"
+                            aria-label={`Fairway ${label}, hole ${h.hole}`}
+                            aria-pressed={h.fairway === value}
                             onClick={() =>
-                              setExpandedShotsHole(shotsExpanded ? null : h.hole)
+                              updateHole(i, {
+                                fairway: h.fairway === value ? null : value,
+                              })
                             }
-                            aria-expanded={shotsExpanded}
-                            className="text-xs font-semibold text-masters-700 underline"
+                            className={`rounded-md border px-3 py-2 text-xs font-semibold ${
+                              h.fairway === value
+                                ? "border-masters-600 bg-masters-600 text-white"
+                                : "border-slate-300 bg-white text-slate-600"
+                            }`}
                           >
-                            {holeShots.length > 0
-                              ? `Shots (${holeShots.length}) ${shotsExpanded ? "▾" : "▸"}`
-                              : `+ Shots ${shotsExpanded ? "▾" : "▸"}`}
+                            {label}
                           </button>
-                        </td>
-                      )}
-                    </tr>,
-                    shotsExpanded ? (
-                      <tr key={`${h.hole}-shots`}>
-                        <td colSpan={isEdit ? 7 : 8} className="bg-slate-50 px-3 py-3">
+                        ))}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-slate-700">Penalties</span>
+                    <span className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`Penalties down, hole ${h.hole}`}
+                        disabled={h.penalties <= 0}
+                        onClick={() =>
+                          updateHole(i, { penalties: Math.max(0, h.penalties - 1) })
+                        }
+                        className="stepper-btn"
+                      >
+                        −
+                      </button>
+                      <span className="w-6 text-center text-base font-bold text-slate-900">
+                        {h.penalties}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Penalties up, hole ${h.hole}`}
+                        disabled={h.penalties >= 4}
+                        onClick={() =>
+                          updateHole(i, { penalties: Math.min(4, h.penalties + 1) })
+                        }
+                        className="stepper-btn"
+                      >
+                        +
+                      </button>
+                    </span>
+                  </div>
+                  {isEdit ? null : (
+                    <div className="mt-3 border-t border-slate-100 pt-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedShotsHole(shotsExpanded ? null : h.hole)
+                        }
+                        aria-expanded={shotsExpanded}
+                        className="text-xs font-semibold text-masters-700 underline"
+                      >
+                        {holeShots.length > 0
+                          ? `Shots (${holeShots.length}) ${shotsExpanded ? "▾" : "▸"}`
+                          : `+ Shots ${shotsExpanded ? "▾" : "▸"}`}
+                      </button>
+                      {shotsExpanded ? (
+                        <div className="mt-2 rounded-xl bg-slate-50 px-3 py-3">
                           <PendingHoleShots
                             hole={h.hole}
                             holePar={h.par}
@@ -706,18 +756,18 @@ function RoundFormInner({
                             onAdd={(shot) => addPendingShot(h.hole, shot)}
                             onRemove={(tempId) => removePendingShot(h.hole, tempId)}
                           />
-                        </td>
-                      </tr>
-                    ) : null,
-                  ];
-                })}
-              </tbody>
-            </table>
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </div>
           <p className="text-xs text-slate-500">
             {isEdit
               ? "Change what differs — the totals above update as you go. Holes with finished shots show their shot-derived score and putts, which cannot be changed here; edit the shots on the scorecard to change them."
-              : "Score starts at par — change what differs. Putts start blank: enter them on every hole (0 counts, for example holed out from off the green). GIR is worked out from score and putts; tap it to override. Tap “Shots” on a hole to add its shots with the round — once a hole's shots are finished (holed out), its score and putts come from the shots. The totals above update as you go."}
+              : "One card per hole — tap − / + to change par, score and putts, no keyboard. Score starts at par. Putts start blank: tap + to enter them on every hole (0 counts, for example holed out from off the green — tap + then − to reach 0, and − again to clear). GIR is worked out from score and putts; tap it to override. Tap “Shots” on a hole to add its shots with the round — once a hole's shots are finished (holed out), its score and putts come from the shots. The totals above update as you go."}
           </p>
         </>
       )}
