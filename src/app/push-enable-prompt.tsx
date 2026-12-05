@@ -13,7 +13,8 @@
  * when push is actually possible on this device and the user has
  * not already decided: it stays hidden when push is unsupported,
  * when permission was already denied, and for 7 days after the
- * user taps "Not now" (localStorage snooze, per device).
+ * user taps "Not now" (localStorage snooze, per account on the
+ * device, so one account dismissing it never silences another).
  *
  * Renders nothing while checking, and nothing at all when there
  * is nothing to ask.
@@ -21,7 +22,11 @@
 import { useEffect, useState } from "react";
 
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
-const SNOOZE_KEY = "tpp-push-prompt-snoozed-until";
+/** Snooze is per account on this device: one account tapping "Not
+ * now" on a shared device must not silence the prompt for another
+ * account signing in on the same browser. */
+const snoozeKey = (userId: string) =>
+  `tpp-push-prompt-snoozed-until:${userId}`;
 const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 
 function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
@@ -37,9 +42,12 @@ type PromptState = "checking" | "hidden" | "show" | "busy" | "error";
 
 export default function PushEnablePrompt({
   role,
+  userId,
 }: {
   /** Tailors the one-line pitch: a coach hears about pupils, a pupil about their coach. */
   role: "coach" | "pupil";
+  /** Signed-in user id — the "Not now" snooze is stored per account. */
+  userId: string;
 }) {
   const [state, setState] = useState<PromptState>("checking");
   const [message, setMessage] = useState<string | null>(null);
@@ -67,7 +75,7 @@ export default function PushEnablePrompt({
     // Snoozed after "Not now" — ask again once the week is up.
     try {
       const snoozedUntil = Number(
-        window.localStorage.getItem(SNOOZE_KEY) ?? 0,
+        window.localStorage.getItem(snoozeKey(userId)) ?? 0,
       );
       if (snoozedUntil > Date.now()) {
         setState("hidden");
@@ -131,7 +139,7 @@ export default function PushEnablePrompt({
   function dismiss() {
     try {
       window.localStorage.setItem(
-        SNOOZE_KEY,
+        snoozeKey(userId),
         String(Date.now() + SNOOZE_MS),
       );
     } catch {

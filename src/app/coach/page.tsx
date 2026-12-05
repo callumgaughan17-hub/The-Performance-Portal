@@ -262,7 +262,7 @@ export default async function CoachDashboard() {
         </form>
       </section>
 
-      <PushEnablePrompt role="coach" />
+      <PushEnablePrompt role="coach" userId={user.id} />
 
       <section aria-label="Swings waiting for feedback" className="hero-panel relative overflow-hidden rounded-2xl p-5">
         <div className="flex items-start justify-between gap-4">

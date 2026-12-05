@@ -132,7 +132,7 @@ export default async function PupilDashboard() {
         </form>
       </section>
 
-      <PushEnablePrompt role="pupil" />
+      <PushEnablePrompt role="pupil" userId={user.id} />
 
       {trial ? (
         <section className="rounded-xl border border-gold-bright bg-gold-soft px-3 py-2 text-sm text-slate-700">
