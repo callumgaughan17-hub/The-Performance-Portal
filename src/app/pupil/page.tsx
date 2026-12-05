@@ -536,8 +536,8 @@ export default async function PupilDashboard() {
               />
               <DashListRow
                 href="/pupil/test-area"
-                icon="🧪"
-                label="Combine"
+                icon="🎯"
+                label="Test Centre & Performance"
                 badge={latestCombine ? `Last: ${latestCombine.total_score}` : undefined}
               />
               <DashListRow href="/pupil/practice" icon="📝" label="Log practice" />
