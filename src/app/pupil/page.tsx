@@ -11,6 +11,7 @@ import { isTrialActive, trialDaysLeft } from "@/lib/tiers";
 import { getPlanView } from "@/app/actions-stage9";
 import { fmtDay, fmtDayYear, isoDay, mondayOfIso } from "@/lib/booking";
 import SettingsSection from "@/app/settings-section";
+import PushEnablePrompt from "@/app/push-enable-prompt";
 
 export default async function PupilDashboard() {
   let supabase;
@@ -130,6 +131,8 @@ export default async function PupilDashboard() {
           </SubmitButton>
         </form>
       </section>
+
+      <PushEnablePrompt role="pupil" />
 
       {trial ? (
         <section className="rounded-xl border border-gold-bright bg-gold-soft px-3 py-2 text-sm text-slate-700">

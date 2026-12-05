@@ -15,6 +15,7 @@ import { publicAppUrl, inviteLink } from "@/lib/appUrl";
 import SectionHeading from "@/app/section-heading";
 import EmptyState from "@/app/empty-state";
 import SettingsSection from "@/app/settings-section";
+import PushEnablePrompt from "@/app/push-enable-prompt";
 import { computeAtRisk } from "@/lib/at-risk";
 
 /** Slim row shapes for the dashboard's batched status reads. */
@@ -260,6 +261,8 @@ export default async function CoachDashboard() {
           </SubmitButton>
         </form>
       </section>
+
+      <PushEnablePrompt role="coach" />
 
       <section aria-label="Swings waiting for feedback" className="hero-panel relative overflow-hidden rounded-2xl p-5">
         <div className="flex items-start justify-between gap-4">
