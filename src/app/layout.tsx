@@ -48,7 +48,11 @@ export default async function RootLayout({
 }) {
   // Signed-in role, for the mobile bottom nav only. Any failure
   // (Supabase not configured, signed out) just means no nav.
+  // The same profile row also decides whether Vercel Analytics is
+  // rendered: coach, founder and test accounts are excluded so the
+  // stats count real pupils (and signed-out prospects) only.
   let role: "coach" | "pupil" | null = null;
+  let skipAnalytics = false;
   try {
     const supabase = createClient();
     const {
@@ -57,15 +61,21 @@ export default async function RootLayout({
     if (user) {
       const { data: profile } = await supabase
         .from("profiles")
-        .select("role")
+        .select("role, is_founder, email")
         .eq("id", user.id)
         .single();
       if (profile?.role === "coach" || profile?.role === "pupil") {
         role = profile.role;
       }
+      skipAnalytics =
+        profile?.role === "coach" ||
+        profile?.is_founder === true ||
+        (typeof profile?.email === "string" &&
+          profile.email.includes("+test"));
     }
   } catch {
     role = null;
+    skipAnalytics = false;
   }
 
   return (
@@ -98,8 +108,10 @@ export default async function RootLayout({
         </div>
         {role ? <BottomNav role={role} /> : null}
         {/* Vercel Web Analytics — cookieless page views + unique
-          visitors, free on Hobby up to 50K events/month. */}
-        <Analytics />
+          visitors, free on Hobby up to 50K events/month.
+          Skipped for coach, founder and test accounts so the stats
+          count real pupils (and signed-out prospects) only. */}
+        {skipAnalytics ? null : <Analytics />}
       </body>
     </html>
   );
