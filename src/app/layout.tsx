@@ -71,7 +71,7 @@ export default async function RootLayout({
         profile?.role === "coach" ||
         profile?.is_founder === true ||
         (typeof profile?.email === "string" &&
-          profile.email.includes("+test"));
+          profile.email.includes("-test@"));
     }
   } catch {
     role = null;
