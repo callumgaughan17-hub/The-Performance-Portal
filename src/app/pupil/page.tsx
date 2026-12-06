@@ -428,7 +428,7 @@ export default async function PupilDashboard() {
 
           {nextLesson ? (
             <article className="dash-hero">
-              <p className="dash-hero-tag">🕐 Next lesson</p>
+              <p className="dash-hero-tag">Next lesson</p>
               <p className="dash-hero-time">
                 {nextLesson.start_time}
                 <span className="dash-hero-sub">
@@ -530,38 +530,33 @@ export default async function PupilDashboard() {
             <nav className="dash-list" aria-label="Pupil sections">
               <DashListRow
                 href="/pupil/swings"
-                icon="🎥"
                 label="My swings"
                 badge={newFeedbackCount != null && newFeedbackCount > 0 ? `${newFeedbackCount} new feedback` : undefined}
               />
               <DashListRow
                 href="/pupil/test-area"
-                icon="🎯"
                 label="Test Centre & Performance"
                 badge={latestCombine ? `Last: ${latestCombine.total_score}` : undefined}
               />
-              <DashListRow href="/pupil/practice" icon="📝" label="Log practice" />
-              <DashListRow href="/pupil/practice" icon="🏌️" label="Log a round" />
+              <DashListRow href="/pupil/practice" label="Log practice" />
+              <DashListRow href="/pupil/practice" label="Log a round" />
               <DashListRow
                 href="/pupil/messages"
-                icon="💬"
                 label="Messages"
                 badge={counts.unreadMessages > 0 ? String(counts.unreadMessages) : undefined}
               />
               <DashListRow
                 href="/pupil/inbox"
-                icon="✉️"
                 label="Inbox"
                 badge={counts.unreadNotifications > 0 ? String(counts.unreadNotifications) : undefined}
               />
               <DashListRow
                 href="/pupil/rewards"
-                icon="🏆"
                 label="Rewards"
                 badge={voucherCount != null && voucherCount > 0 ? `${voucherCount} voucher${voucherCount === 1 ? "" : "s"}` : undefined}
               />
-              <DashListRow href="/pupil/bookings" icon="📅" label="Bookings" />
-              <DashListRow href="/pupil/profile" icon="👤" label="Profile" />
+              <DashListRow href="/pupil/bookings" label="Bookings" />
+              <DashListRow href="/pupil/profile" label="Profile" />
             </nav>
           </div>
         </div>

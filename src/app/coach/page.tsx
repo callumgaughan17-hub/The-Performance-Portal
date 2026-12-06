@@ -445,7 +445,7 @@ export default async function CoachDashboard() {
 
           {nextBooking ? (
             <article className="dash-hero">
-              <p className="dash-hero-tag">🕐 Next lesson</p>
+              <p className="dash-hero-tag">Next lesson</p>
               <p className="dash-hero-time">
                 {nextBooking.start_time}
                 <span className="dash-hero-sub">
@@ -578,43 +578,37 @@ export default async function CoachDashboard() {
             <nav className="dash-list" aria-label="Coach sections">
               <DashListRow
                 href="/coach/diary"
-                icon="📅"
                 label="Diary"
                 badge={lessonsToday === 1 ? "1 lesson today" : `${lessonsToday} lessons today`}
               />
               <DashListRow
                 href="/coach/swings"
-                icon="🎥"
                 label="Swings"
                 badge={totalWaiting > 0 ? `${totalWaiting} waiting` : undefined}
               />
               <DashListRow
                 href="/coach#pupils"
-                icon="👥"
                 label="My pupils"
                 badge={String(pupils?.length ?? 0)}
               />
-              <DashListRow href="/coach/practice" icon="🏌️" label="Practice & Drills" />
-              <DashListRow href="/coach/test-area" icon="🎯" label="Test Centre & Performance" />
+              <DashListRow href="/coach/practice" label="Practice & Drills" />
+              <DashListRow href="/coach/test-area" label="Test Centre & Performance" />
               <DashListRow
                 href="/coach/messages"
-                icon="💬"
                 label="Messages"
                 badge={counts.unreadMessages > 0 ? String(counts.unreadMessages) : undefined}
               />
               <DashListRow
                 href="/coach/inbox"
-                icon="✉️"
                 label="Inbox"
                 badge={counts.unreadNotifications > 0 ? String(counts.unreadNotifications) : undefined}
               />
               <DashListRow
                 href="/coach/rewards"
-                icon="🏆"
                 label="Rewards & leaderboard"
                 badge={pendingRewardsCount > 0 ? `${pendingRewardsCount} to approve` : undefined}
               />
-              <DashListRow href="/coach/settings" icon="⚙️" label="Settings" />
+              <DashListRow href="/coach/settings" label="Settings" />
             </nav>
           </div>
 

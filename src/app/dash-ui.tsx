@@ -93,20 +93,15 @@ export function DashChecklist({
 /** One row of the "Everything else" list. */
 export function DashListRow({
   href,
-  icon,
   label,
   badge,
 }: {
   href: string;
-  icon: string;
   label: string;
   badge?: string;
 }) {
   return (
     <Link href={href} className="dash-list-row">
-      <span className="dash-list-icon" aria-hidden="true">
-        {icon}
-      </span>
       <span>{label}</span>
       {badge ? <span className="dash-list-badge">{badge}</span> : null}
       <span className="dash-list-chev" aria-hidden="true">
