@@ -4,7 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
-import { toggleAssignment } from "@/app/actions-stage2";
+import { toggleAssignment, ensureBasicDrillAssignments } from "@/app/actions-stage2";
 import { SubmitButton } from "@/app/submit-button";
 import EmptyState from "@/app/empty-state";
 import PracticeLogForm from "@/app/practice-log-form";
@@ -80,6 +80,17 @@ export default async function PupilPracticePage() {
   const session = await getSessionProfile();
   if (!session) redirect("/sign-in");
   if (session.profile.role !== "pupil") redirect("/coach/practice");
+
+  // Standalone players get the 5 shared basic drills to tick off
+  // (created lazily, refreshed each Monday inside). Best effort —
+  // a failure here must never break the page.
+  if (!session.profile.coach_id) {
+    try {
+      await ensureBasicDrillAssignments();
+    } catch (e) {
+      console.error("basic drills setup failed:", e instanceof Error ? e.message : e);
+    }
+  }
 
   const supabase = createClient();
   const { data: drills } = await supabase
@@ -209,7 +220,8 @@ export default async function PupilPracticePage() {
           </h1>
           <p className="text-sm text-slate-500">
             Log what you practised and the rounds you played — and tick
-            off this week&apos;s drills. Your coach sees it all.
+            off this week&apos;s drills.
+            {session.profile.coach_id ? " Your coach sees it all." : ""}
           </p>
         </div>
         <Link href="/pupil" className="text-sm font-semibold text-masters-700 underline">
@@ -230,14 +242,25 @@ export default async function PupilPracticePage() {
         defaultOpen
       >
         {!rows.length ? (
-          <EmptyState
-            title="No drills assigned yet"
-            ctaHref="/pupil/bookings"
-            ctaLabel="Book a lesson"
-          >
-            Your coach sets drills here after a lesson — usually the ones
-            that fix whatever your last Combine said was leaking.
-          </EmptyState>
+          session.profile.coach_id ? (
+            <EmptyState
+              title="No drills assigned yet"
+              ctaHref="/pupil/bookings"
+              ctaLabel="Book a lesson"
+            >
+              Your coach sets drills here after a lesson — usually the ones
+              that fix whatever your last Combine said was leaking.
+            </EmptyState>
+          ) : (
+            <EmptyState
+              title="No drills this week"
+              ctaHref="#drill-library"
+              ctaLabel="See the drill library"
+            >
+              The 5 basic drills show here each week — tick them off as
+              you do them.
+            </EmptyState>
+          )
         ) : (
           <ul className="space-y-3">
             {rows.map((a) => (
@@ -272,7 +295,9 @@ export default async function PupilPracticePage() {
         <p className="text-sm text-slate-500">
           {isPaid
             ? "Paid — the full library is yours."
-            : "Free — you can see the full library, but only the 5 basic drills (★) can be assigned to you. Paid (£12/month) unlocks the rest."}
+            : session.profile.coach_id
+              ? "Free — you can see the full library, but only the 5 basic drills (★) can be assigned to you. Paid (£12/month) unlocks the rest."
+              : "Free — the 5 basic drills (★) are yours to tick off above. Paid (£12/month) unlocks the rest."}
         </p>
         <p className="text-sm text-slate-500">★ = one of the 5 basic drills (Free plan).</p>
         <ul className="mt-3 space-y-2">

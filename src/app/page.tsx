@@ -111,7 +111,7 @@ export default async function Home() {
         <h2 className="font-semibold text-masters-800">No coach yet? No problem.</h2>
         <p className="mt-1 text-sm leading-6 text-slate-600">
           Sign up as a pupil and use the free features on your own —
-          practice logging, rounds and goals. Upgrade to Paid
+          Combine tests, practice logging, rounds and goals. Upgrade to Paid
           (£12/month) whenever you like, no coach needed. Join a
           coach later with an invite code to unlock lessons, swing
           feedback, messaging and drills from your coach.

@@ -13,6 +13,7 @@ import {
 } from "@/lib/strokes-gained";
 import { isTestSource, type TestSourceId } from "@/lib/launch-monitor";
 import { PRICING } from "@/lib/pricing";
+import { mondayOfIso, isoDay } from "@/lib/booking";
 import {
   parseTrackmanLink,
   fetchTrackmanReport,
@@ -131,9 +132,6 @@ export async function getSwingUploadUrl(input: {
     throw new Error("That file is not a video. Choose a video file (MP4 or MOV).");
   }
   const pupil = session.profile;
-  if (!pupil.coach_id) {
-    throw new Error("Join your coach first (you need an invite code) before uploading a swing.");
-  }
   // Stage 9 — check the tier rule BEFORE the file uploads, so a
   // refused check-in never leaves an orphan video in storage.
   // recordSwing re-checks (step 2 can be called directly).
@@ -141,7 +139,11 @@ export async function getSwingUploadUrl(input: {
     await assertCheckinAllowed(createAdminClient(), pupil);
   }
   const safeName = input.fileName.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 80) || "swing.mp4";
-  const path = `${pupil.coach_id}/${pupil.id}/${Date.now()}-${safeName}`;
+  // Standalone players have no coach id: their videos live under
+  // "standalone/<pupil_id>/..." instead of "<coach_id>/<pupil_id>/...".
+  const path = pupil.coach_id
+    ? `${pupil.coach_id}/${pupil.id}/${Date.now()}-${safeName}`
+    : `standalone/${pupil.id}/${Date.now()}-${safeName}`;
   const admin = createAdminClient();
   const { data, error } = await admin.storage
     .from(BUCKET)
@@ -186,7 +188,8 @@ export async function recordSwing(fd: FormData) {
     throw new Error("Only pupils upload swings. Sign in as a pupil first.");
   }
   const pupil = session.profile;
-  if (!pupil.coach_id) throw new Error("Join your coach first before uploading a swing.");
+  // No coach needed: the swing row saves with coach_id null (the
+  // column is nullable once schema-standalone-players.sql has run).
   const videoPath = str(fd, "video_path");
   const title = str(fd, "title") || "Swing";
   const club = str(fd, "club");
@@ -510,7 +513,9 @@ export async function toggleAssignment(fd: FormData) {
   // already saved, so a notification failure must never undo it.
   const wasCompleted =
     (row as { completed?: boolean | null }).completed === true;
-  if (completed && !wasCompleted && session.userId === row.pupil_id) {
+  // No coach → nobody to tell (a standalone player's tick-off
+  // notifies no one; the reward check above already no-ops).
+  if (completed && !wasCompleted && session.userId === row.pupil_id && pupil.coach_id) {
     try {
       const pupilName = pupil.full_name ?? pupil.email;
       const drillTitle =
@@ -541,6 +546,69 @@ export async function toggleAssignment(fd: FormData) {
   revalidatePath("/coach/practice");
   revalidatePath(`/coach/pupil/${pupil.id}`);
   revalidatePath("/coach");
+}
+
+/**
+ * Coach-less pupils get the 5 shared basic drills to tick off each
+ * week. A coach sets drills for their pupils (assignDrill); a
+ * standalone player has nobody to set them, so this lazily creates
+ * one assignment row per shared basic drill (coach_id null,
+ * is_basic) with assigned_by null — the column is nullable. Rows
+ * are refreshed each Monday (created_at + completed reset) so the
+ * drills keep showing in "This week" and on the dashboard Drills
+ * card, which both read assignments by created_at >= Monday.
+ * Idempotent and safe to call on every dashboard / practice load;
+ * pupils with a coach return immediately. Callers wrap it in
+ * try/catch so a failure never breaks the page.
+ */
+export async function ensureBasicDrillAssignments(): Promise<void> {
+  const session = await getSessionProfile();
+  if (!session || session.profile.role !== "pupil") return;
+  const pupil = session.profile;
+  if (pupil.coach_id) return;
+  const admin = createAdminClient();
+  const { data: basics } = await admin
+    .from("drills")
+    .select("id")
+    .is("coach_id", null)
+    .eq("is_basic", true)
+    .order("id", { ascending: true });
+  if (!basics || basics.length === 0) return;
+  const monday = mondayOfIso(isoDay(new Date()));
+  const { data: existing } = await admin
+    .from("drill_assignments")
+    .select("id, drill_id, created_at")
+    .eq("pupil_id", pupil.id)
+    .in(
+      "drill_id",
+      (basics as { id: number }[]).map((d) => d.id),
+    );
+  const nowIso = new Date().toISOString();
+  for (const d of basics as { id: number }[]) {
+    const row = (existing ?? []).find(
+      (r: { drill_id: number }) => r.drill_id === d.id,
+    ) as { id: number; created_at: string | null } | undefined;
+    if (!row) {
+      // ignoreDuplicates: the dashboard and the practice page both
+      // call this, so two loads can race on the same insert.
+      await admin.from("drill_assignments").upsert(
+        {
+          pupil_id: pupil.id,
+          drill_id: d.id,
+          completed: false,
+          week_label: "This week",
+          assigned_by: null,
+        },
+        { onConflict: "pupil_id,drill_id,week_label", ignoreDuplicates: true },
+      );
+    } else if ((row.created_at ?? "").slice(0, 10) < monday) {
+      // New week: fresh set, unticked.
+      await admin
+        .from("drill_assignments")
+        .update({ created_at: nowIso, completed: false })
+        .eq("id", row.id);
+    }
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -664,10 +732,9 @@ export async function savePuttingTestAsPupil(
   }
   const parsed = puttingMakes(fd);
   if ("error" in parsed) return { ok: false, error: parsed.error };
+  // No coach needed: putting_tests.coach_id is nullable, so a
+  // standalone player's test saves with coach_id null.
   const coachId = pupil.coach_id;
-  if (!coachId) {
-    return { ok: false, error: "Join your coach first (you need an invite code) before saving a putting test." };
-  }
   try {
     const admin = createAdminClient();
     const insertResult = await withDbTimeout(
@@ -781,11 +848,11 @@ export async function saveImportedCombine(
   ) {
     return { ok: false, error: "Those imported numbers do not look right. Fetch the link again." };
   }
+  // No coach needed: a standalone player's test saves with
+  // coach_id null (nullable once schema-standalone-players.sql has
+  // run). A coach saving for a pupil still records their own id.
   const coachId =
     session.profile.role === "coach" ? session.userId : pupil.coach_id;
-  if (!coachId) {
-    return { ok: false, error: "Join your coach first (you need an invite code) before saving a Combine test." };
-  }
   try {
     // Inside the try so a missing service-role key (or any other
     // setup failure) comes back as a plain error, never a throw.
@@ -941,11 +1008,11 @@ export async function saveCsvCombine(
   if (!Number.isFinite(totalScore) || totalScore < 0 || totalScore > 100) {
     return { ok: false, error: "The total Combine score should be between 0 and 100." };
   }
+  // No coach needed: a standalone player's test saves with
+  // coach_id null (nullable once schema-standalone-players.sql has
+  // run). A coach saving for a pupil still records their own id.
   const coachId =
     session.profile.role === "coach" ? session.userId : pupil.coach_id;
-  if (!coachId) {
-    return { ok: false, error: "Join your coach first (you need an invite code) before saving a Combine test." };
-  }
   try {
     // Inside the try so a missing service-role key (or any other
     // setup failure) comes back as a plain error, never a throw.
@@ -1137,10 +1204,10 @@ export async function saveManualCombineAsPupil(
     const v = numOrNull(fd, `yard_${y}`);
     if (v != null) scores[y] = v;
   }
+  // No coach needed: combines.coach_id is nullable, so a
+  // standalone player's test saves with coach_id null (once
+  // schema-standalone-players.sql has run).
   const coachId = pupil.coach_id;
-  if (!coachId) {
-    return { ok: false, error: "Join your coach first (you need an invite code) before saving a Combine test." };
-  }
   try {
     // Inside the try so a missing service-role key (or any other
     // setup failure) comes back as a plain error, never a throw.

@@ -25,6 +25,10 @@ import { PRICING } from "@/lib/pricing";
 export default function UploadForm({
   isPaid,
   checkinsUsed,
+  /** False for a standalone player: no coach inbox to send to, so
+      the success note and intro copy say so. Default true — every
+      other caller is a coach-linked pupil. */
+  hasCoach = true,
   /** Inside a SettingsSection the box is the card and the heading,
       so the form renders bare (no .card wrapper, no own heading).
       Default off — every other caller keeps the card. */
@@ -32,6 +36,7 @@ export default function UploadForm({
 }: {
   isPaid: boolean;
   checkinsUsed: number;
+  hasCoach?: boolean;
   bare?: boolean;
 }) {
   const checkinLimit = PRICING.pupil.paid.videoCheckInsBetweenLessons;
@@ -152,7 +157,11 @@ export default function UploadForm({
       fd.set("video_size_bytes", String(file.size));
       if (seconds != null) fd.set("video_seconds", String(Math.round(seconds * 10) / 10));
       await recordSwing(fd);
-      setDone("Swing uploaded — your coach will see it in their inbox.");
+      setDone(
+        hasCoach
+          ? "Swing uploaded — your coach will see it in their inbox."
+          : "Swing uploaded.",
+      );
       setTitle("");
       setClub("");
       if (fileRef.current) fileRef.current.value = "";
@@ -170,8 +179,10 @@ export default function UploadForm({
       )}
       <p className="text-sm text-slate-500">
         Video only, max 30 seconds and 25 MB. Videos are compressed on
-        your device where it allows it, to save space. Your coach gets
-        it in their inbox and leaves feedback here.
+        your device where it allows it, to save space.{" "}
+        {hasCoach
+          ? "Your coach gets it in their inbox and leaves feedback here."
+          : "Watch it back here with the video tools — join a coach later if you want feedback on your swings."}
       </p>
       <div>
         <label className="label" htmlFor="swing-file">Video file</label>

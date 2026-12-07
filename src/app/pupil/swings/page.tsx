@@ -80,30 +80,27 @@ export default async function PupilSwingsPage() {
         </Link>
       </section>
 
-      {session.profile.coach_id ? (
-        <SettingsSection title="Upload a swing" defaultOpen id="upload">
-          <UploadForm isPaid={isPaid} checkinsUsed={checkinsUsed} bare />
-        </SettingsSection>
-      ) : (
-        <div className="card box-dark">
-          <p className="text-sm text-slate-600">
-            Join your coach first to upload a swing — ask them for their
-            invite code.
-          </p>
-          <Link href="/join" className="btn-primary mt-3">
-            Join my coach
-          </Link>
-        </div>
-      )}
+      {/* Upload is open to every pupil — with a coach the swing goes
+        to them for feedback; without one it is the player's own
+        record, watched back with the video tools. */}
+      <SettingsSection title="Upload a swing" defaultOpen id="upload">
+        <UploadForm
+          isPaid={isPaid}
+          checkinsUsed={checkinsUsed}
+          hasCoach={!!session.profile.coach_id}
+          bare
+        />
+      </SettingsSection>
 
       {!rows.length ? (
         <EmptyState
           title="No swings yet"
-          ctaHref={session.profile.coach_id ? "#upload" : "/join"}
-          ctaLabel={session.profile.coach_id ? "Upload your first swing" : "Join my coach"}
+          ctaHref="#upload"
+          ctaLabel="Upload your first swing"
         >
-          Upload your first swing above — your coach will leave feedback
-          here.
+          {session.profile.coach_id
+            ? "Upload your first swing above — your coach will leave feedback here."
+            : "Upload your first swing above — watch it back with the video tools, and join a coach later if you want feedback on it."}
         </EmptyState>
       ) : (
         rows.map((s) => (

@@ -10,6 +10,7 @@ import { ensureWelcomeNotification } from "@/lib/notify";
 import { PRICING } from "@/lib/pricing";
 import { isTrialActive, startTrialIfEligible, trialDaysLeft } from "@/lib/tiers";
 import { getPlanView } from "@/app/actions-stage9";
+import { ensureBasicDrillAssignments } from "@/app/actions-stage2";
 import { fmtDay, fmtDayYear, isoDay, mondayOfIso } from "@/lib/booking";
 import SettingsSection from "@/app/settings-section";
 import PushEnablePrompt from "@/app/push-enable-prompt";
@@ -70,6 +71,18 @@ export default async function PupilDashboard() {
     await startTrialIfEligible(admin, profile.id, profile.coach_id ?? null);
   } catch (e) {
     console.error("trial start failed:", e instanceof Error ? e.message : e);
+  }
+
+  // Standalone players get the 5 shared basic drills on their
+  // dashboard Drills card (created lazily, refreshed each Monday
+  // inside). Same best-effort pattern as the trial above; pupils
+  // with a coach return immediately inside.
+  if (!profile.coach_id) {
+    try {
+      await ensureBasicDrillAssignments();
+    } catch (e) {
+      console.error("basic drills setup failed:", e instanceof Error ? e.message : e);
+    }
   }
 
   const now = new Date();
