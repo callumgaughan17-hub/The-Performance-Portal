@@ -394,10 +394,12 @@ export async function applySubscriptionEvent(
   } else {
     // No row yet (e.g. the Checkout event was missed) — record what
     // Stripe says, so the pupil's plan still reflects reality.
+    // A standalone player's subscription metadata carries "" for
+    // coach_id — normalise it to null, never "" into the uuid column.
     const { error } = await admin.from("pupil_subscriptions").upsert(
       {
         pupil_id: pupilId,
-        coach_id: sub.metadata?.coach_id ?? null,
+        coach_id: sub.metadata?.coach_id || null,
         stripe_customer_id: customerId,
         stripe_subscription_id: sub.id,
         status: nextStatus,
@@ -448,12 +450,13 @@ export async function applySubscriptionEvent(
 
 /**
  * 30-day free trial of Paid — the launch offer for every new pupil.
- * No card, no Stripe: on their FIRST join of a coach the pupil is
- * set Paid with a `pupil_subscriptions` row (status 'trial',
- * current_period_end = join + 30 days). The trial rides the existing
- * `pupil_tier` flag, so every tier gate above works unchanged — the
- * only things that know about trials are this section, the join
- * hook (src/app/actions.ts), the daily sweep
+ * No card, no Stripe: on their FIRST sign-in as a pupil (coach or
+ * not) the pupil is set Paid with a `pupil_subscriptions` row
+ * (status 'trial', current_period_end = start + 30 days). The
+ * trial rides the existing `pupil_tier` flag, so every tier gate
+ * above works unchanged — the only things that know about trials
+ * are this section, the pupil dashboard hook, the join hook
+ * (src/app/actions.ts), the daily sweep
  * (src/app/api/trial-sweep/route.ts) and the plan page. At the end
  * the sweep drops them back to Free (status 'expired'). Paying
  * through Stripe or a coach gift replaces the trial row — a pupil
@@ -497,17 +500,19 @@ export function trialNudgeDue(
 }
 
 /**
- * Start the trial for a pupil joining their first coach. First join
- * only: a pupil who already has any subscription row (paid, gifted,
- * trialled, expired) never gets another trial, and a pupil who is
- * already Paid is left alone. Throws on a DB failure — the caller
- * (join) catches it, so a trial that cannot start never breaks the
+ * Start the trial for a pupil on their first sign-in as a pupil —
+ * with or without a coach (coachId is null for a standalone
+ * player). First sign-in only: a pupil who already has any
+ * subscription row (paid, gifted, trialled, expired) never gets
+ * another trial, and a pupil who is already Paid is left alone.
+ * Throws on a DB failure — the caller (dashboard, join) catches
+ * it, so a trial that cannot start never breaks the page or the
  * join itself.
  */
 export async function startTrialIfEligible(
   admin: AdminClient,
   pupilId: string,
-  coachId: string,
+  coachId: string | null,
 ): Promise<{ started: boolean; endsAt: string | null }> {
   const existing = await getPupilSubscription(admin, pupilId);
   if (existing) return { started: false, endsAt: null };

@@ -111,12 +111,14 @@ export async function buyTierSubscription(): Promise<Stage9Result> {
     return { ok: false, error: "Only pupils upgrade their plan. Sign in as a pupil first." };
   }
   const pupil = session.profile;
-  if (!pupil.coach_id) {
-    return { ok: false, error: "Join your coach first (you need an invite code) before upgrading." };
-  }
   // A pupil on the free trial may upgrade before it ends — the
   // webhook replaces the trial row with the Stripe subscription.
   // Gifted and Stripe-paid pupils have nothing to buy.
+  // No coach is required: a standalone player can pay for Paid
+  // without a coach (the £2 coach commission simply stays with
+  // TPP when there is no coach to pay it to). Stripe metadata
+  // must be strings, so a missing coach goes over as "" and the
+  // webhook normalises it back to null.
   const admin = createAdminClient();
   const sub = await getPupilSubscription(admin, pupil.id);
   if (isPaidTier(pupil) && !isTrialActive(sub)) {
@@ -165,7 +167,7 @@ export async function buyTierSubscription(): Promise<Stage9Result> {
       metadata: {
         kind: "tier",
         pupil_id: pupil.id,
-        coach_id: pupil.coach_id,
+        coach_id: pupil.coach_id ?? "",
       },
       // Copy the same metadata onto the subscription itself, so the
       // customer.subscription.updated / .deleted webhook events can
@@ -174,7 +176,7 @@ export async function buyTierSubscription(): Promise<Stage9Result> {
         metadata: {
           kind: "tier",
           pupil_id: pupil.id,
-          coach_id: pupil.coach_id,
+          coach_id: pupil.coach_id ?? "",
         },
       },
       success_url: `${base}/pupil/plan?upgrade=success&session_id={CHECKOUT_SESSION_ID}`,

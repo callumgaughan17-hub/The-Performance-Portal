@@ -108,6 +108,17 @@ export default async function Home() {
       </section>
 
       <section className="card box-dark">
+        <h2 className="font-semibold text-masters-800">No coach yet? No problem.</h2>
+        <p className="mt-1 text-sm leading-6 text-slate-600">
+          Sign up as a pupil and use the free features on your own —
+          practice logging, rounds and goals. Upgrade to Paid
+          (£12/month) whenever you like, no coach needed. Join a
+          coach later with an invite code to unlock lessons, swing
+          feedback, messaging and drills from your coach.
+        </p>
+      </section>
+
+      <section className="card box-dark">
         <h2 className="font-semibold text-masters-800">How it works</h2>
         {/* The page has four steps, not three — each keeps its copy
             verbatim, styled as a visual step with a gold number. */}
@@ -115,7 +126,7 @@ export default async function Home() {
           {[
             "Coaches sign up with email and password — founders are free forever.",
             "Each coach gets an invite code to share with their pupils.",
-            "Pupils sign up, join their coach, and see only their own coach.",
+            "Pupils sign up and use the free features on their own — joining a coach with an invite code is optional, and pupils who join see only their own coach.",
             "Pupils start on Free. Paid is £12/month, paid by the pupil — upgrade from their plan page (Stripe test mode only, no real money moves).",
           ].map((step, i) => (
             <li key={i} className="flex items-start gap-3">

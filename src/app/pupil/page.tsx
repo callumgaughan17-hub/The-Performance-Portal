@@ -2,13 +2,13 @@ export const dynamic = "force-dynamic";
 
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/actions";
 import { SubmitButton } from "@/app/submit-button";
 import { getUnreadCounts } from "@/lib/messages";
 import { ensureWelcomeNotification } from "@/lib/notify";
 import { PRICING } from "@/lib/pricing";
-import { isTrialActive, trialDaysLeft } from "@/lib/tiers";
+import { isTrialActive, startTrialIfEligible, trialDaysLeft } from "@/lib/tiers";
 import { getPlanView } from "@/app/actions-stage9";
 import { fmtDay, fmtDayYear, isoDay, mondayOfIso } from "@/lib/booking";
 import SettingsSection from "@/app/settings-section";
@@ -58,6 +58,19 @@ export default async function PupilDashboard() {
   // Brand-new accounts get one welcome message in their Inbox
   // (first step included); existing accounts are skipped inside.
   await ensureWelcomeNotification(profile);
+
+  // Standalone players start their 30-day free trial of Paid on
+  // first sign-in — no coach needed. First sign-in only (the
+  // function no-ops when a subscription row already exists or the
+  // pupil is already Paid), and best effort: a failure here must
+  // never break the dashboard. The trial shows from this load
+  // onwards, because getPlanView below reads the row fresh.
+  try {
+    const admin = createAdminClient();
+    await startTrialIfEligible(admin, profile.id, profile.coach_id ?? null);
+  } catch (e) {
+    console.error("trial start failed:", e instanceof Error ? e.message : e);
+  }
 
   const now = new Date();
 

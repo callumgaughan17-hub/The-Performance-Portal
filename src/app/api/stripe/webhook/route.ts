@@ -159,7 +159,11 @@ export async function POST(req: Request) {
   // -- Stage 9: tier subscription checkout -------------------------
   if (session.metadata?.kind === "tier") {
     const pupilId = session.metadata?.pupil_id;
-    const coachId = session.metadata?.coach_id ?? null;
+    // A standalone player checks out with no coach: the metadata
+    // carries "" for coach_id (Stripe metadata is strings only),
+    // so normalise it back to null — "" would break the uuid
+    // column in recordTierCheckout.
+    const coachId = session.metadata?.coach_id || null;
     const subscriptionId =
       typeof session.subscription === "string" ? session.subscription : null;
     if (!pupilId || !subscriptionId) {
@@ -216,14 +220,18 @@ export async function POST(req: Request) {
         `Your Paid subscription (${paidPriceLabel()}) is confirmed. You now get 3 video check-ins between lessons, ` +
         `the full drill library, full Combine history, messaging, full practice and Rewards.`,
     });
-    await createNotification({
-      coachId,
-      pupilId,
-      recipientRole: "coach",
-      kind: "tier_upgraded",
-      title: `${who} upgraded to Paid`,
-      body: `${who} upgraded to the Paid plan (${paidPriceLabel()}).`,
-    });
+    // The coach hears about the upgrade only when there is one —
+    // a standalone player's checkout has no coach to tell.
+    if (coachId) {
+      await createNotification({
+        coachId,
+        pupilId,
+        recipientRole: "coach",
+        kind: "tier_upgraded",
+        title: `${who} upgraded to Paid`,
+        body: `${who} upgraded to the Paid plan (${paidPriceLabel()}).`,
+      });
+    }
     return NextResponse.json({ received: true, pupilId, tier: "paid" });
   }
 

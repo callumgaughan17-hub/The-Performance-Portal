@@ -178,6 +178,14 @@ export default async function PupilPlanPage({
 
       </SettingsSection>
 
+      {!session.profile.coach_id ? (
+        <p className="text-sm text-slate-600">
+          No coach yet — lessons, swing feedback, messaging and
+          coach-set drills unlock when you join a coach with an invite
+          code.
+        </p>
+      ) : null}
+
       {!isPaid || trial ? (
         <div className="space-y-2">
           <UpgradeButton
