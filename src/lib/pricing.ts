@@ -20,10 +20,10 @@ export const PRICING = {
   currency: "GBP",
   pupil: {
     // 30-day free trial of Paid — the launch offer for every new
-    // pupil, starting when they first join a coach. No card, no
-    // Stripe: the trial rides the pupil_tier flag (see
-    // src/lib/tiers.ts), and the daily sweep drops them back to
-    // Free at the end unless they upgrade.
+    // pupil, starting at sign-up. No card, no Stripe: the trial
+    // rides the pupil_tier flag (see src/lib/tiers.ts), and the
+    // daily sweep drops them back to Free at the end unless they
+    // upgrade.
     trial: {
       days: 30,
       nudgeDaysBeforeEnd: 3, // inbox nudge this many days before it ends

@@ -315,7 +315,7 @@ export async function ensureWelcomeNotification(profile: {
     const body =
       profile.role === "coach"
         ? `${hi}welcome aboard! Set your diary hours and packages in Settings, then share your invite code to bring in your first pupil.`
-        : `${hi}welcome aboard! Start with your handicap goal in Targets & Goals, then upload your first swing once you've joined your coach.`;
+        : `${hi}welcome aboard! Start with your handicap goal in Targets & Goals, then upload your first swing — join a coach later if you'd like feedback on it.`;
     await createNotification({
       coachId: profile.role === "coach" ? profile.id : profile.coach_id,
       pupilId: profile.role === "pupil" ? profile.id : null,
