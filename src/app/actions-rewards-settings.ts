@@ -9,6 +9,7 @@ import {
   type CoachRewardType,
   type RewardKind,
 } from "@/lib/rewards";
+import { COACH_FROZEN_MESSAGE, coachCanWrite } from "@/lib/coach-billing";
 
 /**
  * Per-coach reward settings actions (/coach/settings — Rewards section,
@@ -139,6 +140,10 @@ export async function saveRewardSettings(
     const session = await getSessionProfile();
     if (!session || session.profile.role !== "coach") {
       return { ok: false, error: "Only coaches can do that. Sign in as a coach first." };
+    }
+    // Coach billing — a frozen coach cannot change reward settings.
+    if (!(await coachCanWrite(createAdminClient(), session.profile))) {
+      return { ok: false, error: COACH_FROZEN_MESSAGE };
     }
     const coachId = session.userId;
     const rows: CoachRewardSetting[] = [];

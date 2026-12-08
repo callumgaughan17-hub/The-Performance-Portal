@@ -2,15 +2,22 @@ export const dynamic = "force-dynamic";
 
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/actions";
 import { SubmitButton } from "@/app/submit-button";
 import InviteCodeForm from "@/app/coach/invite-code-form";
 import PupilRow from "@/app/coach/pupil-row";
+import { CoachBillingBanner } from "@/app/coach/billing-actions";
+import {
+  coachAccess,
+  coachPriceLabel,
+  getCoachSubscription,
+  startCoachTrialIfEligible,
+} from "@/lib/coach-billing";
 import { getUnreadCounts } from "@/lib/messages";
 import { ensureWelcomeNotification } from "@/lib/notify";
 import { GiftButtons } from "@/app/coach/gift-buttons";
-import { fmtDay, isoDay as bookingIsoDay, mondayOfIso, parseIsoDay } from "@/lib/booking";
+import { fmtDay, fmtDayYear, isoDay as bookingIsoDay, mondayOfIso, parseIsoDay } from "@/lib/booking";
 import { fmtHcp } from "@/lib/combine";
 import { publicAppUrl, inviteLink } from "@/lib/appUrl";
 import SectionHeading from "@/app/section-heading";
@@ -112,6 +119,21 @@ export default async function CoachDashboard() {
   // Brand-new accounts get one welcome message in their Inbox
   // (first step included); existing accounts are skipped inside.
   await ensureWelcomeNotification(profile);
+
+  // Coach billing — the 2-week free trial starts on first
+  // dashboard load (founders never get one; the starter no-ops
+  // when a row already exists). Best effort, like the welcome
+  // above: a failure must never break the dashboard. The billing
+  // state is read fresh below, so the banner shows from this load
+  // onwards.
+  const admin = createAdminClient();
+  try {
+    await startCoachTrialIfEligible(admin, user.id);
+  } catch (e) {
+    console.error("coach trial start failed:", e instanceof Error ? e.message : e);
+  }
+  const coachSub = await getCoachSubscription(admin, user.id);
+  const billing = coachAccess(profile.is_founder === true, coachSub);
 
   const now = new Date();
 
@@ -398,6 +420,11 @@ export default async function CoachDashboard() {
 
   return (
     <div className="mx-auto w-full max-w-[600px] space-y-5 lg:max-w-5xl xl:max-w-6xl">
+      {billing.state === "trial" ||
+      billing.state === "grace" ||
+      billing.state === "frozen" ? (
+        <CoachBillingBanner access={billing} />
+      ) : null}
       <section className="dash-frame">
         <header className="dash-frame-header">
           <div className="flex items-start justify-between gap-3">
@@ -411,9 +438,27 @@ export default async function CoachDashboard() {
                 <span className="mt-2 inline-block rounded-full border border-white/40 px-2 py-0.5 text-[11px] font-semibold text-white/90">
                   Founder · free forever
                 </span>
+              ) : billing.state === "trial" ? (
+                <span className="mt-2 inline-block rounded-full border border-white/40 px-2 py-0.5 text-[11px] font-semibold text-white/90">
+                  Free trial · {billing.daysLeft} day{billing.daysLeft === 1 ? "" : "s"} left
+                </span>
+              ) : billing.state === "grace" ? (
+                <span className="mt-2 inline-block rounded-full border border-white/40 px-2 py-0.5 text-[11px] font-semibold text-white/90">
+                  Grace · {billing.daysLeft} day{billing.daysLeft === 1 ? "" : "s"} left
+                </span>
+              ) : billing.state === "frozen" ? (
+                <span className="mt-2 inline-block rounded-full border border-white/40 px-2 py-0.5 text-[11px] font-semibold text-white/90">
+                  Read-only — subscribe to coach again
+                </span>
+              ) : billing.state === "active" ? (
+                <span className="mt-2 inline-block rounded-full border border-white/40 px-2 py-0.5 text-[11px] font-semibold text-white/90">
+                  {coachSub?.cancel_at_period_end && coachSub.current_period_end
+                    ? `Coach plan · cancels ${fmtDayYear(coachSub.current_period_end)}`
+                    : `Coach plan · ${coachPriceLabel()}`}
+                </span>
               ) : (
                 <span className="mt-2 inline-block rounded-full border border-white/40 px-2 py-0.5 text-[11px] font-semibold text-white/90">
-                  Beta · free
+                  Free trial
                 </span>
               )}
               {profile.partnership_logo_url || profile.logo_url ? (

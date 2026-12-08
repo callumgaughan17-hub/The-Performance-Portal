@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
+import { COACH_FROZEN_MESSAGE, coachCanWrite } from "@/lib/coach-billing";
 import { canLogRound } from "@/lib/tiers";
 import { reconcileHoleFromShots, SHOT_CLUBS } from "@/lib/practice";
 
@@ -98,13 +99,18 @@ export async function saveRoundShot(
 ): Promise<RoundShotResult> {
   const resolved = await resolvePupil(fd);
   if ("error" in resolved) return { ok: false, error: resolved.error };
-  const { pupil } = resolved;
+  const { session, pupil } = resolved;
 
   // Shot entry follows the rounds rule: Paid for pupils. A coach
   // logging shots for a Free pupil is refused too, or the tier
   // rule could be bypassed from the coach side.
   if (!canLogRound(pupil)) {
     return { ok: false, error: "Shot-by-shot rounds are a Paid feature — on the Free plan your Combine score still updates, but rounds and shots are not tracked. Upgrade to Paid (£14.99/month) to log rounds." };
+  }
+  // Coach billing — a frozen coach cannot log a shot for a pupil
+  // (a pupil logging their own is unaffected).
+  if (session.profile.role === "coach" && !(await coachCanWrite(createAdminClient(), session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
   }
 
   const roundId = intOrNull(fd, "round_id");
@@ -255,6 +261,11 @@ export async function deleteRoundShot(fd: FormData): Promise<RoundShotResult> {
   if (!round) return { ok: false, error: "That shot was not found." };
   const pupil = await getScopedPupil(round.pupil_id, session);
   if (!pupil) return { ok: false, error: "That shot is not yours to delete." };
+  // Coach billing — a frozen coach cannot delete a pupil's shot
+  // (a pupil deleting their own is unaffected).
+  if (session.profile.role === "coach" && !(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
   const { error } = await admin.from("round_shots").delete().eq("id", shotId);
   if (error) return { ok: false, error: missingTableMessage(error) };
   // The hole may now be unfinished — its row keeps the last

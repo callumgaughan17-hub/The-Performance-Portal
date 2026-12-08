@@ -23,6 +23,7 @@ import {
 } from "@/lib/stripe-connect";
 import { createNotification, maybeNotifyLowCredits } from "@/lib/notify";
 import { issuePaymentWithCredits } from "@/lib/payments";
+import { COACH_FROZEN_MESSAGE, coachCanWrite } from "@/lib/coach-billing";
 
 /**
  * Stage 11 — every user-facing action in this file returns a result
@@ -117,6 +118,8 @@ function pupilDisplay(p: { full_name: string | null; email: string }): string {
 export async function saveLessonPrice(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
   if (!session) return notCoach();
+  // Coach billing — a frozen (read-only) coach cannot write.
+  if (!(await coachCanWrite(createAdminClient(), session.profile))) return { ok: false, error: COACH_FROZEN_MESSAGE };
   const pence = Math.round(num(fd, "price_pence"));
   if (pence < 0 || pence > 100000) {
     return {
@@ -142,6 +145,8 @@ export async function saveLessonPrice(_prev: Stage3Result, fd: FormData): Promis
 export async function savePackage(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
   if (!session) return notCoach();
+  // Coach billing — a frozen (read-only) coach cannot write.
+  if (!(await coachCanWrite(createAdminClient(), session.profile))) return { ok: false, error: COACH_FROZEN_MESSAGE };
   const name = str(fd, "name");
   const pricePence = Math.round(num(fd, "price_pence"));
   const lessonsCount = Math.round(num(fd, "lessons_count"));
@@ -231,6 +236,8 @@ export async function savePackage(_prev: Stage3Result, fd: FormData): Promise<St
 export async function togglePackage(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
   if (!session) return notCoach();
+  // Coach billing — a frozen (read-only) coach cannot write.
+  if (!(await coachCanWrite(createAdminClient(), session.profile))) return { ok: false, error: COACH_FROZEN_MESSAGE };
   const packageId = num(fd, "package_id");
   const active = fd.get("active") === "on";
   const admin = createAdminClient();
@@ -292,6 +299,8 @@ export async function togglePackage(_prev: Stage3Result, fd: FormData): Promise<
 export async function deletePackage(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
   if (!session) return notCoach();
+  // Coach billing — a frozen (read-only) coach cannot write.
+  if (!(await coachCanWrite(createAdminClient(), session.profile))) return { ok: false, error: COACH_FROZEN_MESSAGE };
   const packageId = num(fd, "package_id");
   const admin = createAdminClient();
   const { data: existing } = await admin
@@ -346,6 +355,8 @@ export async function deletePackage(_prev: Stage3Result, fd: FormData): Promise<
 export async function saveAvailability(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
   if (!session) return notCoach();
+  // Coach billing — a frozen (read-only) coach cannot write.
+  if (!(await coachCanWrite(createAdminClient(), session.profile))) return { ok: false, error: COACH_FROZEN_MESSAGE };
   const weekday = num(fd, "weekday");
   if (weekday < 0 || weekday > 6) {
     return { ok: false, error: "Pick a day of the week first." };
@@ -375,6 +386,8 @@ export async function saveAvailability(_prev: Stage3Result, fd: FormData): Promi
 export async function blockSlot(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
   if (!session) return notCoach();
+  // Coach billing — a frozen (read-only) coach cannot write.
+  if (!(await coachCanWrite(createAdminClient(), session.profile))) return { ok: false, error: COACH_FROZEN_MESSAGE };
   const date = str(fd, "lesson_date");
   const time = str(fd, "start_time");
   if (!parseIsoDay(date)) return { ok: false, error: "Pick a date to block." };
@@ -416,6 +429,8 @@ export async function blockSlot(_prev: Stage3Result, fd: FormData): Promise<Stag
 export async function unblockSlot(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
   if (!session) return notCoach();
+  // Coach billing — a frozen (read-only) coach cannot write.
+  if (!(await coachCanWrite(createAdminClient(), session.profile))) return { ok: false, error: COACH_FROZEN_MESSAGE };
   const date = str(fd, "lesson_date");
   const time = str(fd, "start_time");
   const admin = createAdminClient();
@@ -507,6 +522,22 @@ export async function bookLesson(
     };
   }
   const admin = createAdminClient();
+  // Coach billing — a lesson with a frozen coach cannot be
+  // booked, whoever is booking it: the coach cannot deliver it,
+  // and the booking would spend the pupil's credit. (Grace and
+  // trial coaches book normally.)
+  if (
+    coachId &&
+    !(await coachCanWrite(admin, { id: coachId }))
+  ) {
+    return {
+      ok: false,
+      error:
+        session.profile.role === "coach"
+          ? COACH_FROZEN_MESSAGE
+          : "Your coach's subscription is paused, so lessons can't be booked right now. They'll be back once they resubscribe.",
+    };
+  }
   // Weekly availability: a row saying off means the slot is not
   // offered. A slot with NO row is offered only if it is on by
   // default (09:00, 12:00, 15:00, 18:00) — the newer hours start
@@ -663,6 +694,11 @@ export async function cancelBooking(_prev: Stage3Result, fd: FormData): Promise<
   };
   const pupil = await getScopedPupil(b.pupil_id, session);
   if (!pupil) return { ok: false, error: "That booking is not yours to cancel." };
+  // Coach billing — a frozen coach cannot cancel a lesson (a pupil
+  // cancelling their own is unaffected — the credit comes back).
+  if (session.profile.role === "coach" && !(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
   if (b.status !== "booked") {
     return {
       ok: false,
@@ -718,6 +754,8 @@ export async function cancelBooking(_prev: Stage3Result, fd: FormData): Promise<
 export async function completeBooking(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
   if (!session) return notCoach();
+  // Coach billing — a frozen (read-only) coach cannot write.
+  if (!(await coachCanWrite(createAdminClient(), session.profile))) return { ok: false, error: COACH_FROZEN_MESSAGE };
   const bookingId = num(fd, "booking_id");
   const admin = createAdminClient();
   const { data: booking } = await admin
@@ -750,6 +788,8 @@ export async function completeBooking(_prev: Stage3Result, fd: FormData): Promis
 export async function rescheduleBooking(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
   if (!session) return notCoach();
+  // Coach billing — a frozen (read-only) coach cannot write.
+  if (!(await coachCanWrite(createAdminClient(), session.profile))) return { ok: false, error: COACH_FROZEN_MESSAGE };
   const bookingId = num(fd, "booking_id");
   const date = str(fd, "lesson_date");
   const time = str(fd, "start_time");
@@ -901,6 +941,15 @@ export async function buyPackage(_prev: Stage3Result, fd: FormData): Promise<Sta
   const packages = await visiblePackages(pupil.coach_id);
   const pkg = packages.find((p) => p.id === packageId);
   if (!pkg) return { ok: false, error: "That package was not found." };
+  // Coach billing — a package from a frozen coach cannot be
+  // bought: the lessons it pays for cannot be delivered until the
+  // coach resubscribes.
+  if (!(await coachCanWrite(createAdminClient(), { id: pupil.coach_id }))) {
+    return {
+      ok: false,
+      error: "Your coach's subscription is paused, so packages can't be bought right now. They'll be back once they resubscribe.",
+    };
+  }
   const stripe = getStripe();
   if (!stripe) return { ok: false, error: stripeNotConfiguredError().message };
   // Stripe Connect — the money goes to the COACH, not the platform.
@@ -980,6 +1029,8 @@ export async function buyPackage(_prev: Stage3Result, fd: FormData): Promise<Sta
 export async function recordManualPayment(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await requireCoach();
   if (!session) return notCoach();
+  // Coach billing — a frozen (read-only) coach cannot write.
+  if (!(await coachCanWrite(createAdminClient(), session.profile))) return { ok: false, error: COACH_FROZEN_MESSAGE };
   const pupilId = str(fd, "pupil_id");
   const pupil = await getScopedPupil(pupilId, session);
   if (!pupil) return { ok: false, error: "That pupil is not one of yours." };

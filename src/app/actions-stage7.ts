@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
 import { createNotification } from "@/lib/notify";
+import { COACH_FROZEN_MESSAGE, coachCanWrite } from "@/lib/coach-billing";
 import {
   getOrCreateReferralCodeForPupil,
   issueReward,
@@ -52,6 +53,10 @@ export async function approveReward(fd: FormData): Promise<Stage7Result> {
     return { ok: false, error: "That reward was not found." };
   }
   const admin = createAdminClient();
+  // Coach billing — a frozen coach cannot approve rewards.
+  if (!(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
   const { data: reward } = await admin
     .from("rewards")
     .select("id, pupil_id, coach_id, status, title, code")
@@ -98,6 +103,10 @@ export async function markRewardUsed(fd: FormData): Promise<Stage7Result> {
     return { ok: false, error: "That reward was not found." };
   }
   const admin = createAdminClient();
+  // Coach billing — a frozen coach cannot mark rewards used.
+  if (!(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
   const { data: reward } = await admin
     .from("rewards")
     .select("id, coach_id, status")
@@ -213,6 +222,10 @@ export async function confirmReferral(fd: FormData): Promise<Stage7Result> {
     return { ok: false, error: "That referral was not found." };
   }
   const admin = createAdminClient();
+  // Coach billing — a frozen coach cannot confirm referrals.
+  if (!(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
   const { data: referral } = await admin
     .from("referrals")
     .select("id, referrer_pupil_id, coach_id, referred_name, status")

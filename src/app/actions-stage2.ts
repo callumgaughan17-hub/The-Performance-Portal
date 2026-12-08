@@ -6,6 +6,7 @@ import { getSessionProfile, getScopedPupil, VIDEO_LIMITS } from "@/lib/stage2";
 import { createNotification, weekDrillProgress } from "@/lib/notify";
 import { maybeIssueCoffeeReward, maybeIssueGoalReward } from "@/lib/rewards";
 import { checkinsUsedSinceLesson, drillUsableForTier } from "@/lib/tiers";
+import { COACH_FROZEN_MESSAGE, coachCanWrite } from "@/lib/coach-billing";
 import { YARDAGES } from "@/lib/combine";
 import {
   PUTTING_TEST_DISTANCES,
@@ -88,6 +89,13 @@ async function requireCoach() {
   const session = await getSessionProfile();
   if (!session || session.profile.role !== "coach") {
     throw new Error("Only coaches can do that. Sign in as a coach first.");
+  }
+  // Coach billing — a frozen (read-only) coach cannot write. This
+  // one check gates every coach-only action in this file that goes
+  // through requireCoach (feedback, drills, Combine, putting
+  // tests, tidy-up). Founders and paying/trial/grace coaches pass.
+  if (!(await coachCanWrite(createAdminClient(), session.profile))) {
+    throw new Error(COACH_FROZEN_MESSAGE);
   }
   return session;
 }
@@ -495,6 +503,11 @@ export async function toggleAssignment(fd: FormData) {
   const assignmentId = Number(fd.get("assignment_id"));
   const completed = fd.get("completed") === "on";
   const admin = createAdminClient();
+  // Coach billing — a frozen coach cannot tick drills off for a
+  // pupil (a pupil ticking their own is unaffected).
+  if (session.profile.role === "coach" && !(await coachCanWrite(admin, session.profile))) {
+    throw new Error(COACH_FROZEN_MESSAGE);
+  }
   const { data: row } = await admin
     .from("drill_assignments")
     .select("id, pupil_id, drill_id, completed, drills(is_basic, title)")
@@ -850,6 +863,14 @@ export async function saveImportedCombine(
       "finding your pupil record",
     );
     if (!pupil) return { ok: false, error: "That pupil is not one of yours." };
+    // Coach billing — a frozen coach cannot save a Combine import
+    // for a pupil (a pupil saving their own is unaffected).
+    if (
+      session.profile.role === "coach" &&
+      !(await coachCanWrite(createAdminClient(), session.profile))
+    ) {
+      return { ok: false, error: COACH_FROZEN_MESSAGE };
+    }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
   }
@@ -1001,6 +1022,14 @@ export async function saveCsvCombine(
       "finding your pupil record",
     );
     if (!pupil) return { ok: false, error: "That pupil is not one of yours." };
+    // Coach billing — a frozen coach cannot save a CSV import
+    // for a pupil (a pupil saving their own is unaffected).
+    if (
+      session.profile.role === "coach" &&
+      !(await coachCanWrite(createAdminClient(), session.profile))
+    ) {
+      return { ok: false, error: COACH_FROZEN_MESSAGE };
+    }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
   }
@@ -1091,6 +1120,11 @@ export async function saveTargetsGoals(
   const pupil = await getScopedPupil(pupilId, session);
   if (!pupil) return { ok: false, error: "Those goals are not yours to edit." };
   const admin = createAdminClient();
+  // Coach billing — a frozen coach cannot edit a pupil's goals
+  // (a pupil editing their own is unaffected).
+  if (session.profile.role === "coach" && !(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
   // The journey's start — read the stored row BEFORE the save, so
   // the start-recording decision below can tell a first goal, a
   // changed goal and a target-date/focus-only edit apart. select("*")

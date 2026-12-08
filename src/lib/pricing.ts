@@ -52,10 +52,33 @@ export const PRICING = {
     },
   },
   coach: {
-    // Coaches are not charged in the beta. Founders are free forever.
-    // Other coaches' pricing (£19 / £29 / £49 in the business plan)
-    // is a later-stage decision — no coach billing is wired in Stage 3.
-    betaFree: true,
+    // Coach subscription — LIVE since 2026-12-08 (test mode only,
+    // like pupil Paid). £39.99/month flat, NO tiers, no plan
+    // picker: one price for every coach. New coaches get a 2-week
+    // free trial, no card (mirrors the pupil trial). Founders are
+    // free forever (profiles.is_founder — never charged, never
+    // trialled). When a trial ends unpaid: 7-day grace (full
+    // access, email nudges), then read-only/frozen — the coach can
+    // still sign in and view everything, but cannot create lessons,
+    // assign drills, send feedback or messages, or take on new
+    // pupils. Resubscribing restores full access instantly. Coach
+    // subscription money goes to TPP (the platform), like pupil
+    // subs — only lesson/package money goes to the coach via
+    // Stripe Connect. Cancel keeps full access until the paid
+    // period ends, then the same grace → read-only path.
+    trial: {
+      days: 14,
+      nudgeDaysBeforeEnd: 3, // inbox nudge this many days before it ends
+    },
+    grace: {
+      days: 7,
+      nudgeDaysBeforeEnd: 3, // inbox nudge this many days before grace ends
+    },
+    subscription: {
+      name: "Coach",
+      priceMonthlyPence: 3999, // £39.99/month
+    },
+    betaFree: false,
     founderFreeForever: true,
   },
   beta: {

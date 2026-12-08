@@ -89,6 +89,14 @@ function kindLabel(kind: string): string {
       return "Combine completed";
     case "welcome":
       return "Welcome";
+    case "coach_trial_ending":
+      return "Coach trial ending";
+    case "coach_trial_ended":
+      return "Coach trial ended";
+    case "coach_grace_ending":
+      return "Grace period ending";
+    case "coach_readonly":
+      return "Account read-only";
     case "message":
       return "New message";
     default:

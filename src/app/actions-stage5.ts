@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { validateAnnotation } from "@/lib/annotation";
+import { COACH_FROZEN_MESSAGE, coachCanWrite } from "@/lib/coach-billing";
 
 /* ------------------------------------------------------------------ */
 /* Stage 5 — video annotation                                          */
@@ -29,6 +30,10 @@ export async function saveAnnotation(
   const session = await getSessionProfile();
   if (!session || session.profile.role !== "coach") {
     return { ok: false, error: "Only coaches can draw on a swing. Sign in as a coach first." };
+  }
+  // Coach billing — a frozen coach cannot annotate swings.
+  if (!(await coachCanWrite(createAdminClient(), session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
   }
   if (!Number.isFinite(swingId) || swingId <= 0) {
     return { ok: false, error: "That swing was not found." };

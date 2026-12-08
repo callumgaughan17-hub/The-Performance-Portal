@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
+import { COACH_FROZEN_MESSAGE, coachCanWrite } from "@/lib/coach-billing";
 import {
   fetchTrackmanActivityReport,
   parseActivityReport,
@@ -128,7 +129,7 @@ export async function savePracticeImport(
 ): Promise<PracticeImportSave> {
   const resolved = await resolvePupil(fd);
   if ("error" in resolved) return { ok: false, error: resolved.error };
-  const { pupil } = resolved;
+  const { session, pupil } = resolved;
 
   const payloadRaw = str(fd, "payload");
   if (!payloadRaw) return { ok: false, error: "Nothing to save — read the session in first." };
@@ -169,6 +170,11 @@ export async function savePracticeImport(
     });
 
   const admin = createAdminClient();
+  // Coach billing — a frozen coach cannot import a practice session
+  // for a pupil (a pupil importing their own is unaffected).
+  if (session.profile.role === "coach" && !(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
   const { data: sessionRow, error: sessionError } = await admin
     .from("practice_sessions")
     .insert({
@@ -250,6 +256,11 @@ export async function deletePracticeSession(fd: FormData): Promise<{ ok: boolean
   if (!data) return { ok: false, error: "That session is not there any more." };
   const pupil = await getScopedPupil((data as { pupil_id: string }).pupil_id, session);
   if (!pupil) return { ok: false, error: "That session is not one of yours." };
+  // Coach billing — a frozen coach cannot delete a pupil's session
+  // (a pupil deleting their own is unaffected).
+  if (session.profile.role === "coach" && !(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
   const { error } = await admin.from("practice_sessions").delete().eq("id", sessionId);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/pupil/practice");
@@ -299,6 +310,11 @@ export async function setSessionClubTarget(
   if (!sessionRow) return { ok: false, error: "That session is not there any more." };
   const pupil = await getScopedPupil((sessionRow as { pupil_id: string }).pupil_id, session);
   if (!pupil) return { ok: false, error: "That session is not one of yours." };
+  // Coach billing — a frozen coach cannot retarget a pupil's shots
+  // (a pupil retargeting their own is unaffected).
+  if (session.profile.role === "coach" && !(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
   const { data: shots } = await admin
     .from("practice_shots")
     .select("id, carry_yds, offline_yds")

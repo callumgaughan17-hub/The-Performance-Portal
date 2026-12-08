@@ -9,6 +9,7 @@ import {
   voiceoverExt,
   VOICEOVER_LIMITS,
 } from "@/lib/voiceover";
+import { COACH_FROZEN_MESSAGE, coachCanWrite } from "@/lib/coach-billing";
 
 /* ------------------------------------------------------------------ */
 /* Synced voice-over on swing videos                                   */
@@ -39,6 +40,11 @@ async function requireOwnSwing(swingId: number): Promise<OwnSwing> {
   const session = await getSessionProfile();
   if (!session || session.profile.role !== "coach") {
     return { ok: false, error: "Only coaches can do that. Sign in as a coach first." };
+  }
+  // Coach billing — a frozen coach cannot record, save or delete
+  // voice-overs. One check here gates all three voice-over actions.
+  if (!(await coachCanWrite(createAdminClient(), session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
   }
   if (!Number.isFinite(swingId) || swingId <= 0) {
     return { ok: false, error: "That swing was not found." };

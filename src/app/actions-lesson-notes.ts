@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { fmtDay, fmtTime, isoDay } from "@/lib/booking";
 import { createNotification } from "@/lib/notify";
+import { COACH_FROZEN_MESSAGE, coachCanWrite } from "@/lib/coach-billing";
 
 /**
  * Lesson Notes — the coach's debrief after a lesson (what was
@@ -89,6 +90,10 @@ export async function saveLessonNote(
       ok: false,
       error: "Only coaches can do that. Sign in as a coach first.",
     };
+  }
+  // Coach billing — a frozen coach cannot write lesson notes.
+  if (!(await coachCanWrite(createAdminClient(), session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
   }
   const bookingId = num(fd, "booking_id");
   const covered = str(fd, "covered").slice(0, MAX_NOTE_CHARS);

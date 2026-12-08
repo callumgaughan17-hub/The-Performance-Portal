@@ -11,6 +11,21 @@
  *    sends a 'trial_ending' notification once — a pupil who
  *    already has one is skipped, so the nudge only ever fires once.
  *
+ * Coach billing (2026-12-08) — the same route also sweeps
+ * coach_subscriptions rows with status 'trial' or 'grace':
+ *  - trial ended: moves the coach to grace (status 'grace',
+ *    current_period_end = now + 7 days) and sends a
+ *    'coach_trial_ended' notification — full access continues;
+ *  - trial ending within PRICING.coach.trial.nudgeDaysBeforeEnd
+ *    (3 days): sends a 'coach_trial_ending' notification once;
+ *  - grace ended: freezes the coach (status 'expired') and sends
+ *    a 'coach_readonly' notification — read-only until they
+ *    resubscribe, nothing deleted;
+ *  - grace ending within PRICING.coach.grace.nudgeDaysBeforeEnd
+ *    (3 days): sends a 'coach_grace_ending' notification once.
+ * Founders never have a coach_subscriptions row (the trial starter
+ * refuses them), but a founder row is skipped defensively anyway.
+ *
  * Auth — the same two secrets as /api/reminders, so nothing new
  * needs setting in Vercel:
  *  - REMINDER_SECRET, carried as the `secret` query param or the
@@ -40,6 +55,16 @@ import {
   trialNudgeDue,
   type PupilSubscriptionRow,
 } from "@/lib/tiers";
+import {
+  coachGraceDaysLeft,
+  coachGraceNudgeDue,
+  coachPriceLabel,
+  coachTrialDaysLeft,
+  coachTrialNudgeDue,
+  expireCoachGrace,
+  expireCoachTrial,
+  type CoachSubscriptionRow,
+} from "@/lib/coach-billing";
 
 export const dynamic = "force-dynamic";
 
@@ -139,5 +164,145 @@ export async function GET(req: Request) {
       errors.push(`${row.pupil_id}: ${e instanceof Error ? e.message : e}`);
     }
   }
-  return NextResponse.json({ expired, nudged, skipped, errors });
+  // Coach billing — same trigger, same day: trial → grace →
+  // frozen, with the coach nudges. A coach failure never hides
+  // the pupil counts above (they are already tallied).
+  const coachResult = await sweepCoachSubscriptions(admin, now);
+  return NextResponse.json({ expired, nudged, skipped, errors, coach: coachResult });
+}
+
+async function sweepCoachSubscriptions(
+  admin: ReturnType<typeof createAdminClient>,
+  now: Date,
+): Promise<{
+  graceStarted: number;
+  frozen: number;
+  nudged: number;
+  skipped: number;
+  errors: string[];
+}> {
+  const result = { graceStarted: 0, frozen: 0, nudged: 0, skipped: 0, errors: [] as string[] };
+  const { data: rows, error } = await admin
+    .from("coach_subscriptions")
+    .select("coach_id, status, current_period_end")
+    .in("status", ["trial", "grace"]);
+  if (error) {
+    // Table not there yet (coach-billing SQL not run) — the pupil
+    // sweep above already ran; report the coach pass as skipped.
+    result.errors.push(`coach subscriptions read failed: ${error.message}`);
+    return result;
+  }
+  const subs = (rows ?? []) as CoachSubscriptionRow[];
+  if (!subs.length) return result;
+  // Founders never have a row — skip any defensively anyway.
+  const { data: founders } = await admin
+    .from("profiles")
+    .select("id")
+    .in("id", subs.map((s) => s.coach_id))
+    .eq("is_founder", true);
+  const founderIds = new Set((founders ?? []).map((f: { id: string }) => f.id));
+  for (const row of subs) {
+    try {
+      if (founderIds.has(row.coach_id)) {
+        result.skipped++;
+        continue;
+      }
+      if (!row.current_period_end) {
+        result.skipped++;
+        continue;
+      }
+      const endsAt = new Date(row.current_period_end);
+      if (row.status === "trial") {
+        if (endsAt.getTime() <= now.getTime()) {
+          const moved = await expireCoachTrial(admin, row.coach_id);
+          if (!moved.ok) {
+            result.errors.push(`${row.coach_id}: ${moved.error ?? "grace failed"}`);
+            continue;
+          }
+          await createNotification({
+            coachId: row.coach_id,
+            pupilId: null,
+            recipientRole: "coach",
+            kind: "coach_trial_ended",
+            title: "Your free trial ended — 7 days of grace",
+            body: `Your 14-day free trial of the coach plan ended on ${fmtDayYear(row.current_period_end)}. You have 7 days of grace with full access — subscribe (${coachPriceLabel()}) from Settings → Billing before grace runs out, or your account turns read-only.`,
+          });
+          result.graceStarted++;
+          continue;
+        }
+        if (coachTrialNudgeDue(row, now)) {
+          // Nudge once only — skip when one already exists.
+          const { data: already } = await admin
+            .from("notifications")
+            .select("id")
+            .eq("coach_id", row.coach_id)
+            .eq("kind", "coach_trial_ending")
+            .limit(1);
+          if (already?.length) {
+            result.skipped++;
+            continue;
+          }
+          const days = coachTrialDaysLeft(row, now);
+          await createNotification({
+            coachId: row.coach_id,
+            pupilId: null,
+            recipientRole: "coach",
+            kind: "coach_trial_ending",
+            title: `Your free trial ends in ${days} day${days === 1 ? "" : "s"}`,
+            body: `Your 14-day free trial of the coach plan ends on ${fmtDayYear(row.current_period_end)}. Subscribe (${coachPriceLabel()}) from Settings → Billing to keep coaching — otherwise you get 7 days of grace, then your account turns read-only.`,
+          });
+          result.nudged++;
+        } else {
+          result.skipped++;
+        }
+        continue;
+      }
+      // status 'grace'
+      if (endsAt.getTime() <= now.getTime()) {
+        const moved = await expireCoachGrace(admin, row.coach_id);
+        if (!moved.ok) {
+          result.errors.push(`${row.coach_id}: ${moved.error ?? "freeze failed"}`);
+          continue;
+        }
+        await createNotification({
+          coachId: row.coach_id,
+          pupilId: null,
+          recipientRole: "coach",
+          kind: "coach_readonly",
+          title: "Your account is now read-only",
+          body: `Your 7 days of grace ended on ${fmtDayYear(row.current_period_end)} — your account is now read-only. You can still see your pupils, lessons and history, but you can't book lessons, set drills, send feedback or messages, or take on new pupils. Nothing has been deleted — subscribe (${coachPriceLabel()}) from Settings → Billing and everything comes straight back.`,
+        });
+        result.frozen++;
+        continue;
+      }
+      if (coachGraceNudgeDue(row, now)) {
+        // Nudge once only — skip when one already exists.
+        const { data: already } = await admin
+          .from("notifications")
+          .select("id")
+          .eq("coach_id", row.coach_id)
+          .eq("kind", "coach_grace_ending")
+          .limit(1);
+        if (already?.length) {
+          result.skipped++;
+          continue;
+        }
+        const days = coachGraceDaysLeft(row, now);
+        await createNotification({
+          coachId: row.coach_id,
+          pupilId: null,
+          recipientRole: "coach",
+          kind: "coach_grace_ending",
+          title: `Your grace period ends in ${days} day${days === 1 ? "" : "s"}`,
+          body: `Your grace period ends on ${fmtDayYear(row.current_period_end)}. Subscribe (${coachPriceLabel()}) from Settings → Billing before then, or your account turns read-only. Nothing is deleted either way.`,
+        });
+        result.nudged++;
+      } else {
+        result.skipped++;
+      }
+    } catch (e) {
+      result.errors.push(`${row.coach_id}: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  return result;
 }

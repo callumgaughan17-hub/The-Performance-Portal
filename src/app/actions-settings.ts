@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { isLaunchMonitor } from "@/lib/launch-monitor";
 import { slugifyName } from "@/lib/public-coaches";
+import { COACH_FROZEN_MESSAGE, coachCanWrite } from "@/lib/coach-billing";
 
 /**
  * Coach settings actions (/coach/settings).
@@ -559,6 +560,13 @@ export async function removePupil(
   const pupilId = str(fd, "pupil_id");
   if (!pupilId) {
     return { ok: false, error: "Pick a pupil to remove first." };
+  }
+  // Coach billing — a frozen coach cannot remove a pupil. (The
+  // other settings actions in this file — profile, diary hours,
+  // prices, rewards, notifications, photo/logo — are the coach's
+  // own setup, not coaching, so they stay open when frozen.)
+  if (!(await coachCanWrite(createAdminClient(), session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
   }
   const admin = createAdminClient();
   const { data, error } = await admin

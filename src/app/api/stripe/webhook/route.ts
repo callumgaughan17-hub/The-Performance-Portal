@@ -20,6 +20,11 @@
  *     a subscription already recorded is never applied twice. Sets
  *     profiles.pupil_tier = 'paid', paid_gifted = false, and upserts
  *     the pupil_subscriptions row (see src/lib/tiers.ts).
+ *   - metadata.kind === 'coach-tier' (coach billing, 2026-12-08): a
+ *     coach paid for the coach plan (£39.99/month). Idempotent the
+ *     same way; upserts the coach_subscriptions row (see
+ *     src/lib/coach-billing.ts). A trial/grace/frozen row is replaced
+ *     by the active Stripe subscription, restoring full access.
  *   - otherwise (Stage 3): a lesson-package payment. Idempotent on
  *     stripe_checkout_session_id. Records the payment, generates a
  *     receipt code and grants the lesson credits (see
@@ -36,6 +41,10 @@
  *   — UNLESS paid_gifted is true, in which case only the
  *   subscription row is marked cancelled and the gifted pupil stays
  *   Paid (the gifted guard in src/lib/tiers.ts).
+ * Coach subscriptions (metadata.kind === 'coach-tier') sync into
+ * coach_subscriptions instead (see src/lib/coach-billing.ts): a
+ * deleted coach subscription moves the coach to grace (7 days,
+ * full access) — the sweep freezes them only when grace runs out.
  *
  * No live keys: this only ever sees test-mode events while
  * STRIPE_SECRET_KEY is a test key. Live mode is not wired in.
@@ -52,6 +61,11 @@ import {
   subscriptionPeriodEndIso,
   paidPriceLabel,
 } from "@/lib/tiers";
+import {
+  applyCoachSubscriptionEvent,
+  coachPriceLabel,
+  recordCoachCheckout,
+} from "@/lib/coach-billing";
 
 export const dynamic = "force-dynamic";
 
@@ -104,11 +118,50 @@ export async function POST(req: Request) {
   const admin = createAdminClient();
 
   // -- Stage 9: subscription lifecycle events ----------------------
+  // A coach subscription (metadata.kind === 'coach-tier', set at
+  // Checkout) syncs into coach_subscriptions instead — a deleted
+  // coach subscription moves the coach to grace (7 days, full
+  // access), never straight to frozen; the sweep freezes them only
+  // when grace runs out. Pupil subscriptions sync as before.
   if (
     event.type === "customer.subscription.updated" ||
     event.type === "customer.subscription.deleted"
   ) {
     const sub = event.data.object;
+    if (sub.metadata?.kind === "coach-tier") {
+      const applied = await applyCoachSubscriptionEvent(admin, {
+        id: sub.id,
+        customer: sub.customer,
+        status: sub.status,
+        cancel_at_period_end: sub.cancel_at_period_end,
+        items: sub.items,
+        metadata: sub.metadata,
+      });
+      if (!applied.ok) {
+        console.error("Stripe webhook: coach subscription sync failed:", applied.error);
+        return NextResponse.json(
+          { error: applied.error ?? "Could not sync the coach subscription." },
+          { status: 500 },
+        );
+      }
+      // Paid period over: tell the coach they are in grace (the
+      // sweep sends the ending nudge and the frozen notice later).
+      if (event.type === "customer.subscription.deleted" && applied.movedToGrace && applied.coachId) {
+        await createNotification({
+          coachId: applied.coachId,
+          pupilId: null,
+          recipientRole: "coach",
+          kind: "tier_cancelled",
+          title: "Your coach plan has ended — 7 days of grace",
+          body: `Your coach plan (${coachPriceLabel()}) has ended — you have 7 days of grace with full access. Subscribe again before grace runs out, or your account turns read-only. Nothing is deleted either way.`,
+        });
+      }
+      return NextResponse.json({
+        received: true,
+        coachId: applied.coachId,
+        movedToGrace: applied.movedToGrace,
+      });
+    }
     const applied = await applySubscriptionEvent(admin, {
       id: sub.id,
       customer: sub.customer,
@@ -233,6 +286,58 @@ export async function POST(req: Request) {
       });
     }
     return NextResponse.json({ received: true, pupilId, tier: "paid" });
+  }
+
+  // -- Coach billing: coach subscription checkout ------------------
+  if (session.metadata?.kind === "coach-tier") {
+    const coachId = session.metadata?.coach_id;
+    const subscriptionId =
+      typeof session.subscription === "string" ? session.subscription : null;
+    if (!coachId || !subscriptionId) {
+      return NextResponse.json(
+        { error: "Coach checkout session is missing coach/subscription metadata." },
+        { status: 400 },
+      );
+    }
+    // The subscription itself carries the status + period end.
+    let status = "active";
+    let currentPeriodEnd: string | null = null;
+    try {
+      const sub = await stripe.subscriptions.retrieve(subscriptionId);
+      status = sub.status;
+      currentPeriodEnd = subscriptionPeriodEndIso(sub);
+    } catch (e) {
+      console.error("Stripe webhook: could not retrieve coach subscription:", e instanceof Error ? e.message : e);
+    }
+    const recorded = await recordCoachCheckout(admin, {
+      coachId,
+      stripeCustomerId:
+        typeof session.customer === "string" ? session.customer : null,
+      stripeSubscriptionId: subscriptionId,
+      status,
+      currentPeriodEnd,
+    });
+    if (!recorded.ok) {
+      console.error("Stripe webhook: could not record coach subscription:", recorded.error);
+      return NextResponse.json(
+        { error: recorded.error ?? "Could not record the coach subscription." },
+        { status: 500 },
+      );
+    }
+    if (recorded.duplicate) {
+      return NextResponse.json({ received: true, duplicate: true });
+    }
+    await createNotification({
+      coachId,
+      pupilId: null,
+      recipientRole: "coach",
+      kind: "tier_upgraded",
+      title: `You are on the coach plan — ${coachPriceLabel()}`,
+      body:
+        `Your coach subscription (${coachPriceLabel()}) is confirmed. ` +
+        `You have full access to coach on TPP — pupils, lessons, drills, Combine, messaging and rewards.`,
+    });
+    return NextResponse.json({ received: true, coachId, coachPlan: "active" });
   }
 
   // -- Stage 3: lesson-package checkout (unchanged) ----------------

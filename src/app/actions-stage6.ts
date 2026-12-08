@@ -7,6 +7,7 @@ import { maybeIssueCoffeeReward } from "@/lib/rewards";
 import { createNotification, weekDrillProgress } from "@/lib/notify";
 import { fmtDay } from "@/lib/booking";
 import { canLogRound, drillUsableForTier } from "@/lib/tiers";
+import { COACH_FROZEN_MESSAGE, coachCanWrite } from "@/lib/coach-billing";
 import {
   PRACTICE_FEELS,
   deriveHoleFromShots,
@@ -195,6 +196,11 @@ export async function logPractice(
   const drillId = drillRaw != null && drillRaw > 0 ? drillRaw : null;
 
   const admin = createAdminClient();
+  // Coach billing — a frozen coach cannot log practice for a pupil
+  // (a pupil logging their own is unaffected).
+  if (session.profile.role === "coach" && !(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
   let drillTitle: string | null = null;
   if (drillId != null) {
     const { data: drill } = await admin
@@ -321,6 +327,11 @@ export async function deletePracticeLog(fd: FormData): Promise<Stage6Result> {
   if (!row) return { ok: false, error: "That log was not found." };
   const pupil = await getScopedPupil(row.pupil_id, session);
   if (!pupil) return { ok: false, error: "That log is not yours to delete." };
+  // Coach billing — a frozen coach cannot delete a pupil's log (a
+  // pupil deleting their own is unaffected).
+  if (session.profile.role === "coach" && !(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
   const { error } = await admin.from("practice_logs").delete().eq("id", logId);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/pupil/practice");
@@ -369,6 +380,11 @@ export async function logRound(
   // the tier rule could be bypassed from the coach side.
   if (!canLogRound(pupil)) {
     return { ok: false, error: "On-course rounds are a Paid feature — on the Free plan your Combine score still updates, but rounds are not tracked. Upgrade to Paid (£14.99/month) to log rounds." };
+  }
+  // Coach billing — a frozen coach cannot log a round for a pupil
+  // (a pupil logging their own is unaffected).
+  if (session.profile.role === "coach" && !(await coachCanWrite(createAdminClient(), session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
   }
 
   const roundDate = str(fd, "round_date");
@@ -636,6 +652,11 @@ export async function deleteRound(fd: FormData): Promise<Stage6Result> {
   if (!row) return { ok: false, error: "That round was not found." };
   const pupil = await getScopedPupil(row.pupil_id, session);
   if (!pupil) return { ok: false, error: "That round is not yours to delete." };
+  // Coach billing — a frozen coach cannot delete a pupil's round
+  // (a pupil deleting their own is unaffected).
+  if (session.profile.role === "coach" && !(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
   const { error } = await admin.from("rounds").delete().eq("id", roundId);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/pupil/practice");
@@ -682,6 +703,11 @@ export async function updateRoundHoles(
   if (!row) return { ok: false, error: "That round was not found." };
   const pupil = await getScopedPupil(row.pupil_id, session);
   if (!pupil) return { ok: false, error: "That round is not yours to edit." };
+  // Coach billing — a frozen coach cannot edit a pupil's round
+  // (a pupil editing their own is unaffected).
+  if (session.profile.role === "coach" && !(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
   if (!canLogRound(pupil)) {
     return { ok: false, error: "On-course rounds are a Paid feature — on the Free plan your Combine score still updates, but rounds are not tracked. Upgrade to Paid (£14.99/month) to log rounds." };
   }

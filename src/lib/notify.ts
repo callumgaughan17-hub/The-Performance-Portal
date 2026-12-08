@@ -45,6 +45,10 @@ export type NotificationKind =
   | "lesson_note"
   | "trial_ending"
   | "trial_ended"
+  | "coach_trial_ending"
+  | "coach_trial_ended"
+  | "coach_grace_ending"
+  | "coach_readonly"
   | "welcome"
   | "message";
 
@@ -123,6 +127,13 @@ function pushUrlFor(
     case "trial_ending":
     case "trial_ended":
       return role === "pupil" ? "/pupil/plan" : "/coach";
+    case "coach_trial_ending":
+    case "coach_trial_ended":
+    case "coach_grace_ending":
+    case "coach_readonly":
+      // Coach billing notices open Settings → Billing, where the
+      // subscribe button lives.
+      return "/coach/settings";
     default:
       return base;
   }

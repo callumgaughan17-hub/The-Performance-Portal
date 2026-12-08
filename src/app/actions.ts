@@ -6,6 +6,7 @@ import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { issueReward } from "@/lib/rewards";
 import { startTrialIfEligible } from "@/lib/tiers";
 import { isLaunchMonitor } from "@/lib/launch-monitor";
+import { COACH_FROZEN_MESSAGE, coachCanWrite } from "@/lib/coach-billing";
 import type { ProfileRow } from "@/lib/stage2";
 
 /** Sign the current user out. */
@@ -61,6 +62,13 @@ export async function createInviteCode(
   if (profile.invite_code) {
     return { ok: true, code: profile.invite_code };
   }
+  // Coach billing — a frozen coach cannot create a NEW invite code
+  // (taking on new pupils is blocked when read-only). An existing
+  // code above is still shown — it is a read, not a new join.
+  const admin = createAdminClient();
+  if (!(await coachCanWrite(admin, { id: profile.id }))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
 
   const code = `TPP-${Array.from({ length: 6 }, () =>
     "ABCDEFGHJKMNPQRSTUVWXYZ23456789".charAt(
@@ -68,7 +76,6 @@ export async function createInviteCode(
     )
   ).join("")}`;
 
-  const admin = createAdminClient();
   const { error: inviteError } = await admin.from("invites").insert({
     code,
     coach_id: profile.id,
@@ -129,6 +136,12 @@ export async function joinCoachWithCode(code: string, referralCode?: string) {
   }
   if (invite.max_uses !== null && invite.uses >= invite.max_uses) {
     throw new Error("That invite code has already been used up.");
+  }
+  // Coach billing — a frozen coach cannot take on new pupils.
+  if (!(await coachCanWrite(admin, { id: invite.coach_id }))) {
+    throw new Error(
+      "That coach isn't taking new pupils right now — their subscription is paused. Ask them to resubscribe, or join another coach.",
+    );
   }
 
   // Validate the referral code BEFORE the join, so a bad code never

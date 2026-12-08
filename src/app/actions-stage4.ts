@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
 import { canSendMessage } from "@/lib/tiers";
+import { COACH_FROZEN_MESSAGE, coachCanWrite } from "@/lib/coach-billing";
 import { sendPushToUser } from "@/lib/push";
 
 /* ------------------------------------------------------------------ */
@@ -53,6 +54,10 @@ export async function sendMessage(
   if (session.profile.role === "coach") {
     const pupil = await getScopedPupil(str(fd, "pupil_id"), session);
     if (!pupil) throw new Error("That pupil is not one of yours.");
+    // Coach billing — a frozen coach cannot send messages.
+    if (!(await coachCanWrite(admin, session.profile))) {
+      return { ok: false, error: COACH_FROZEN_MESSAGE };
+    }
     coachId = session.userId;
     pupilId = pupil.id;
   } else {

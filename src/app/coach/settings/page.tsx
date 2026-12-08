@@ -22,6 +22,9 @@ import {
   removePupil,
 } from "@/app/actions-settings";
 import { saveRewardSettings } from "@/app/actions-rewards-settings";
+import { getCoachBillingView } from "@/app/actions-coach-billing";
+import { CancelButton, SubscribeButton } from "@/app/coach/billing-actions";
+import { coachPriceLabel } from "@/lib/coach-billing";
 import { startStripeOnboarding } from "@/app/actions-stripe-connect";
 import { getStripe } from "@/lib/stripe";
 import { getCoachStripeStatus } from "@/lib/stripe-connect";
@@ -49,6 +52,7 @@ import {
   creditsLeft,
   creditUsable,
   fmtDay,
+  fmtDayYear,
   fmtPence,
   fmtTime,
   isoDay,
@@ -121,7 +125,11 @@ const REWARD_TRIGGERS: { key: RewardKind; title: string; labelPlaceholder: strin
 ];
 
 /** Coach settings — diary hours, blocks, prices, rewards, pupils, invite code, notifications, public profile. */
-export default async function CoachSettingsPage() {
+export default async function CoachSettingsPage({
+  searchParams,
+}: {
+  searchParams?: { subscribe?: string };
+}) {
   const session = await getSessionProfile();
   if (!session) redirect("/sign-in");
   if (session.profile.role !== "coach") redirect("/pupil");
@@ -222,6 +230,23 @@ export default async function CoachSettingsPage() {
     credits
       .filter((c) => c.pupil_id === pupilId && creditUsable(c))
       .reduce((sum, c) => sum + creditsLeft(c), 0);
+
+  // Coach billing — trial / grace / paying / frozen, read fresh.
+  // Error-tolerant like the rewards read above: a missing
+  // coach_subscriptions table (SQL not run yet) reads as "no
+  // billing yet" instead of crashing the page.
+  let billing: Awaited<ReturnType<typeof getCoachBillingView>> = null;
+  try {
+    billing = await getCoachBillingView();
+  } catch {
+    billing = null;
+  }
+  const billingState = billing?.access.state ?? "none";
+  const billingAccess = billing?.access ?? null;
+  const billingSub = billing?.subscription ?? null;
+  const billingCancelsOn =
+    billingSub?.cancel_at_period_end ? (billingSub.current_period_end ?? null) : null;
+  const coachPrice = coachPriceLabel();
   const paidPrice = `£${(PRICING.pupil.paid.priceMonthlyPence / 100).toFixed(2)}`;
 
   return (
@@ -231,13 +256,28 @@ export default async function CoachSettingsPage() {
           <h1 className="font-display text-2xl font-bold text-masters-800">Settings</h1>
           <p className="text-sm text-slate-500">
             Diary hours, prices, rewards, pupils, invite code,
-            notifications and your public profile — all in one place.
+            notifications, billing and your public profile — all in
+            one place.
           </p>
         </div>
         <Link href="/coach" className="text-sm font-semibold text-masters-700 underline">
           ← Dashboard
         </Link>
       </section>
+
+      {searchParams?.subscribe === "success" ? (
+        <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          Payment confirmed — welcome to the coach plan. If this page
+          still shows your trial, give it a moment and refresh:
+          Stripe confirms the subscription in the background.
+        </p>
+      ) : null}
+      {searchParams?.subscribe === "cancelled" ? (
+        <p className="rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-700">
+          Checkout cancelled — nothing was charged, and your plan is
+          unchanged.
+        </p>
+      ) : null}
 
       {/* Tracking system — scopes the Test Area and leaderboards
         to one monitor, so scores from different systems never mix.
@@ -583,6 +623,134 @@ export default async function CoachSettingsPage() {
           details are never seen or stored by The Performance Portal.
           Until you connect, pupils can only pay by cash or bank
           transfer (you record those as manual payments in Bookings).
+        </p>
+      </SettingsSection>
+
+      {/* (c1b) Billing — your own coach subscription (£39.99/month
+        flat, no tiers). Lesson/package money goes to you via
+        Stripe Connect (Card payments above); this subscription
+        goes to The Performance Portal, like the pupil Paid plan. */}
+      <SettingsSection
+        title="Billing"
+        summary={
+          <span className="badge">
+            {billingState === "founder"
+              ? "Founder · free forever"
+              : billingState === "trial"
+                ? "Free trial"
+                : billingState === "grace"
+                  ? "Grace"
+                  : billingState === "frozen"
+                    ? "Read-only"
+                    : billingState === "active"
+                      ? "Active"
+                      : "Not started"}
+          </span>
+        }
+        contentClassName="space-y-3 pt-3"
+      >
+        {billingState === "founder" ? (
+          <p className="text-sm text-slate-600">
+            You&apos;re a founder — free forever. There is no
+            subscription, no trial and nothing to pay.
+          </p>
+        ) : billingState === "none" ? (
+          <>
+            <p className="text-sm text-slate-600">
+              Your 2-week free trial of the coach plan starts the
+              first time you open your dashboard — no card taken. Or
+              subscribe now and skip the trial.
+            </p>
+            <SubscribeButton label={`Subscribe — ${coachPrice}/month`} />
+          </>
+        ) : billingState === "trial" ? (
+          <>
+            <p className="text-sm text-slate-600">
+              <strong>Free trial</strong> — your first 14 days of the
+              coach plan, free. It ends{" "}
+              <strong>
+                {billingAccess?.endsAt ? fmtDayYear(billingAccess.endsAt) : ""}
+              </strong>{" "}
+              {billingAccess?.daysLeft === 1
+                ? "(tomorrow)"
+                : (billingAccess?.daysLeft ?? 0) > 0
+                  ? `(${billingAccess?.daysLeft} days left)`
+                  : ""}
+              . No card was taken. Subscribe now to keep coaching
+              after your trial, or you get 7 days of grace and then
+              your account turns read-only.
+            </p>
+            <SubscribeButton label={`Keep coaching after your trial — ${coachPrice}/month`} />
+          </>
+        ) : billingState === "grace" ? (
+          <>
+            <p className="text-sm text-slate-600">
+              <strong>Grace period</strong> — your trial ended, so you
+              have 7 days of grace with full access. It ends{" "}
+              <strong>
+                {billingAccess?.endsAt ? fmtDayYear(billingAccess.endsAt) : ""}
+              </strong>{" "}
+              {billingAccess?.daysLeft === 1
+                ? "(tomorrow)"
+                : (billingAccess?.daysLeft ?? 0) > 0
+                  ? `(${billingAccess?.daysLeft} days left)`
+                  : ""}
+              . Subscribe before then, or your account turns
+              read-only — you&apos;ll still see everything, but
+              you won&apos;t be able to book lessons, set drills or
+              message pupils until you subscribe.
+            </p>
+            <SubscribeButton label={`Subscribe — ${coachPrice}/month`} />
+          </>
+        ) : billingState === "frozen" ? (
+          <>
+            <p className="text-sm text-slate-600">
+              <strong>Read-only</strong> — your trial and grace period
+              have ended. You can still see your pupils, lessons and
+              history, but you can&apos;t book lessons, set drills,
+              send feedback or messages, or take on new pupils.
+              Nothing has been deleted — subscribe and everything
+              comes straight back.
+            </p>
+            <SubscribeButton label={`Subscribe — ${coachPrice}/month`} />
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-slate-600">
+              <strong>
+                {billingSub?.status === "active" ? "Active" : (billingSub?.status ?? "Active")}
+              </strong>{" "}
+              — {coachPrice}, paid by you through Stripe (test mode
+              — no real money moves).
+              {billingCancelsOn ? (
+                <>
+                  {" "}
+                  Cancels on{" "}
+                  <strong>{fmtDayYear(billingCancelsOn)}</strong> — you
+                  keep full access until then, then 7 days of grace.
+                </>
+              ) : billingSub?.current_period_end ? (
+                <>
+                  {" "}
+                  Next payment{" "}
+                  <strong>{fmtDayYear(billingSub.current_period_end)}</strong>.
+                </>
+              ) : null}
+            </p>
+            {billingSub?.stripe_subscription_id ? (
+              <CancelButton cancelsOn={billingCancelsOn} />
+            ) : null}
+            <p className="text-xs text-slate-500">
+              Cancelling stops the next payment. You stay full access
+              until the end of the month already paid for, then 7
+              days of grace before your account turns read-only.
+            </p>
+          </>
+        )}
+        <p className="text-xs text-slate-500">
+          Stripe Checkout in test mode — pay with test card 4242 4242
+          4242 4242 (any future date, any CVC). No real money moves.
+          One price for every coach: {coachPrice}, no tiers.
         </p>
       </SettingsSection>
 

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getScopedPupil, getSessionProfile } from "@/lib/stage2";
+import { COACH_FROZEN_MESSAGE, coachCanWrite } from "@/lib/coach-billing";
 import { issueReward } from "@/lib/rewards";
 import { testSource } from "@/lib/launch-monitor";
 import {
@@ -90,6 +91,10 @@ export async function confirmLeaderboardWinner(fd: FormData): Promise<Stage8Resu
   const source = testSource(str(fd, "source"));
   const coachId = session.userId;
   const admin = createAdminClient();
+  // Coach billing — a frozen coach cannot confirm a winner.
+  if (!(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
 
   // Already confirmed? Return the existing award — never a second voucher.
   const existing = await getAward(admin, coachId, month);

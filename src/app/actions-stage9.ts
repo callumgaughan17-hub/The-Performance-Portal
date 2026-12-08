@@ -12,6 +12,7 @@ import {
   appUrl,
 } from "@/lib/stripe";
 import { createNotification } from "@/lib/notify";
+import { COACH_FROZEN_MESSAGE, coachCanWrite } from "@/lib/coach-billing";
 import { fmtDayYear } from "@/lib/booking";
 import {
   checkinsUsedSinceLesson,
@@ -336,6 +337,11 @@ export async function giftPaid(fd: FormData): Promise<Stage9Result> {
   const pupil = await getScopedPupil(str(fd, "pupil_id"), session);
   if (!pupil) return { ok: false, error: "That pupil is not one of yours." };
   const admin = createAdminClient();
+  // Coach billing — a frozen coach cannot gift Paid (it spends
+  // TPP's money on a pupil they cannot currently coach).
+  if (!(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
   const existing = await getPupilSubscription(admin, pupil.id);
   if (hasActiveStripeSubscription(existing)) {
     return {
@@ -404,6 +410,10 @@ export async function revokeGift(fd: FormData): Promise<Stage9Result> {
     return { ok: false, error: `${pupil.full_name ?? pupil.email} does not have a gift to take back.` };
   }
   const admin = createAdminClient();
+  // Coach billing — a frozen coach cannot take a gift back.
+  if (!(await coachCanWrite(admin, session.profile))) {
+    return { ok: false, error: COACH_FROZEN_MESSAGE };
+  }
   const existing = await getPupilSubscription(admin, pupil.id);
   if (hasActiveStripeSubscription(existing)) {
     // Paying for it themselves — the gift flag goes, the tier stays.
