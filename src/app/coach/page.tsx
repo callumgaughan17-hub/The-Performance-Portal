@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/actions";
 import { SubmitButton } from "@/app/submit-button";
 import InviteCodeForm from "@/app/coach/invite-code-form";
+import PupilRow from "@/app/coach/pupil-row";
 import { getUnreadCounts } from "@/lib/messages";
 import { ensureWelcomeNotification } from "@/lib/notify";
 import { GiftButtons } from "@/app/coach/gift-buttons";
@@ -707,49 +708,54 @@ export default async function CoachDashboard() {
                 .filter((s): s is string => s !== null)
                 .join(" · ");
               return (
-                <div key={p.id} className="card box-dark">
-                  <div className="flex items-center gap-3">
-                    <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0d9488] text-sm font-bold text-white ring-2 ring-white shadow">
-                      {initialsOf(p)}
+                <PupilRow
+                  key={p.id}
+                  header={
+                    <span className="flex items-center gap-3">
+                      <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0d9488] text-sm font-bold text-white ring-2 ring-white shadow">
+                        {initialsOf(p)}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-slate-900">{p.full_name ?? p.email}</span>
+                        <span className="mt-1 flex flex-wrap gap-1.5">
+                          <span className={`pill ${paid ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
+                            ★ {paid ? (gifted ? "Paid · gifted" : "Paid") : "Free"}
+                          </span>
+                          {atRiskByPupil.has(p.id) ? (
+                            <span className="pill bg-amber-100 text-amber-800">⚠ At risk</span>
+                          ) : null}
+                          {waiting > 0 ? (
+                            <span className="pill bg-amber-100 text-amber-800">
+                              {waiting} swing{waiting > 1 ? "s" : ""} waiting
+                            </span>
+                          ) : null}
+                        </span>
+                      </span>
                     </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-900">{p.full_name ?? p.email}</p>
-                      <p className="text-xs text-slate-500">{subLine}</p>
-                      {drillCount && drillCount.assigned > 0 ? (
-                        <p className="text-xs text-slate-500">
-                          {drillCount.assigned} drill{drillCount.assigned === 1 ? "" : "s"} assigned ·{" "}
-                          {drillCount.done} done · {drillCount.assigned - drillCount.done} to do
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
+                  }
+                >
+                  {/* Collapsed, a pupil is just the row above. The
+                      detail below only shows on tap: handicap and
+                      package, drills, focus, next lesson. Combine,
+                      practice and credits live on the pupil detail
+                      page (/coach/pupil/[id]). */}
+                  <p className="text-xs text-slate-500">{subLine}</p>
+                  {drillCount && drillCount.assigned > 0 ? (
+                    <p className="mt-1 text-xs text-slate-500">
+                      {drillCount.assigned} drill{drillCount.assigned === 1 ? "" : "s"} assigned ·{" "}
+                      {drillCount.done} done · {drillCount.assigned - drillCount.done} to do
+                    </p>
+                  ) : null}
                   {goals?.focus ? (
                     <p className="mt-3 text-sm leading-6 text-slate-600">{goals.focus}</p>
                   ) : null}
-                  {/* At most three pills — tier, at-risk, swings
-                      waiting, next lesson. When all four would show,
-                      the next-lesson pill drops (the at-risk flag and
-                      the swings waiting are the urgent ones). Combine,
-                      practice and credits live on the pupil detail
-                      page (/coach/pupil/[id]). */}
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <span className={`pill ${paid ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
-                      ★ {paid ? (gifted ? "Paid · gifted" : "Paid") : "Free"}
-                    </span>
-                    {atRiskByPupil.has(p.id) ? (
-                      <span className="pill bg-amber-100 text-amber-800">⚠ At risk</span>
-                    ) : null}
-                    {waiting > 0 ? (
-                      <span className="pill bg-amber-100 text-amber-800">
-                        {waiting} swing{waiting > 1 ? "s" : ""} waiting
-                      </span>
-                    ) : null}
-                    {next && !(atRiskByPupil.has(p.id) && waiting > 0) ? (
+                  {next ? (
+                    <div className="mt-2 flex flex-wrap gap-2">
                       <span className="pill bg-sky-100 text-sky-800">
                         Next: {fmtDay(next.lesson_date)}, {next.start_time}
                       </span>
-                    ) : null}
-                  </div>
+                    </div>
+                  ) : null}
                   <Link href={`/coach/pupil/${p.id}`} className="mt-3 inline-block text-sm font-semibold text-masters-700 underline">
                     View profile →
                   </Link>
@@ -761,7 +767,7 @@ export default async function CoachDashboard() {
                       isPaid={paid}
                     />
                   </div>
-                </div>
+                </PupilRow>
               );
             })}
           </div>
