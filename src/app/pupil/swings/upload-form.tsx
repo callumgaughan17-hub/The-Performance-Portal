@@ -65,7 +65,7 @@ export default function UploadForm({
     // re-checks before the upload and again when recording).
     if (kind === "checkin" && !isPaid) {
       setError(
-        "On the Free plan, swings are added at a booked lesson only — there are no between-lesson check-ins. Upgrade to Paid (£12/month) for 3 check-ins between lessons.",
+        "On the Free plan, swings are added at a booked lesson only — there are no between-lesson check-ins. Upgrade to Paid (£14.99/month) for 3 check-ins between lessons.",
       );
       return;
     }
@@ -241,7 +241,7 @@ export default function UploadForm({
           ) : (
             <p className="mt-1 text-sm text-slate-500">
               On the Free plan, swings are added at a booked lesson only
-              — there are no between-lesson check-ins. Paid (£12/month)
+              — there are no between-lesson check-ins. Paid (£14.99/month)
               gives you 3 check-ins between lessons.
             </p>
           )

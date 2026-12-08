@@ -66,7 +66,7 @@ export default function PracticeHistory({
         <p className="mt-1 text-sm text-slate-600">
           {thisWeek} practice session{thisWeek === 1 ? "" : "s"} ticked off this week.
           Streaks and your full practice history are part of the Paid
-          plan (£12/month).
+          plan (£14.99/month).
         </p>
       </section>
     );

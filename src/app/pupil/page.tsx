@@ -293,7 +293,7 @@ export default async function PupilDashboard() {
   const tierLabel = isPaid
     ? trial
       ? "Paid — free trial"
-      : "Paid — £12/month"
+      : "Paid — £14.99/month"
     : "Free";
 
   return (
@@ -638,7 +638,7 @@ export default async function PupilDashboard() {
           isPaid ? (
             <>
               <span className="badge badge-paid">
-                {trial ? "Paid — free trial" : "Paid — £12/month"}
+                {trial ? "Paid — free trial" : "Paid — £14.99/month"}
               </span>
               {plan ? ` · ${plan.checkinsUsed} of ${plan.checkinLimit} check-ins` : ""}
             </>

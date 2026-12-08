@@ -38,7 +38,7 @@ import {
 /*                                                                     */
 /* Stripe is test mode only: every subscription step refuses unless  */
 /* STRIPE_SECRET_KEY starts with sk_test_. No live key is ever used, */
-/* no real card is ever charged. The Paid price (£12/month) is read  */
+/* no real card is ever charged. The Paid price (£14.99/month) is read  */
 /* from src/lib/pricing.ts — never hard-coded here.                  */
 /* ------------------------------------------------------------------ */
 
@@ -97,12 +97,14 @@ export async function getPlanView(): Promise<PlanView | null> {
 const TIER_LOOKUP_KEY = "tpp-paid-pupil-monthly";
 
 /**
- * Pupil upgrades to Paid (£12/month) via Stripe Checkout, mode
+ * Pupil upgrades to Paid (£14.99/month) via Stripe Checkout, mode
  * 'subscription'. The Product + recurring Price are looked up by
- * lookup_key and reused when they already exist (so re-running this
- * never creates a duplicate product); otherwise they are created
- * from PRICING. The tier itself is only set by the webhook after
- * Stripe confirms payment — buying never sets Paid directly.
+ * lookup_key and reused when they already exist at the current
+ * price (so re-running this never creates a duplicate product);
+ * if the stored Price charges a stale amount, it is archived and
+ * a fresh one is created from PRICING. The tier itself is only set
+ * by the webhook after Stripe confirms payment — buying never sets
+ * Paid directly.
  * Returns the Checkout URL; the plan page sends the pupil there.
  */
 export async function buyTierSubscription(): Promise<Stage9Result> {
@@ -135,23 +137,41 @@ export async function buyTierSubscription(): Promise<Stage9Result> {
 
   const pricePence = PRICING.pupil.paid.priceMonthlyPence;
   try {
-    // Reuse the existing recurring Price when there is one.
+    // Reuse the existing recurring Price when there is one that
+    // charges the current price. If the stored Price charges a
+    // stale amount (e.g. the price changed from £12 to £14.99),
+    // archive it and create a fresh one at the new amount —
+    // Stripe allows only one active Price per lookup key, so the
+    // old one must go inactive first. The existing Product is
+    // reused when there is one, so a price change never creates
+    // a duplicate product.
     let priceId: string | null = null;
     const found = await stripe.prices.list({
       lookup_keys: [TIER_LOOKUP_KEY],
       active: true,
       limit: 1,
     });
-    if (found.data.length > 0) {
-      priceId = found.data[0].id;
+    const existing = found.data[0] ?? null;
+    if (existing && existing.unit_amount === pricePence) {
+      priceId = existing.id;
     } else {
-      const product = await stripe.products.create({
-        name: "TPP Paid pupil",
-        description:
-          "The Performance Portal — Paid pupil plan: 3 video check-ins between lessons, full drill library, full Combine history, messaging, full practice and Rewards.",
-      });
+      let productId: string;
+      if (existing) {
+        await stripe.prices.update(existing.id, { active: false });
+        productId =
+          typeof existing.product === "string"
+            ? existing.product
+            : existing.product.id;
+      } else {
+        const product = await stripe.products.create({
+          name: "TPP Paid pupil",
+          description:
+            "The Performance Portal — Paid pupil plan: 3 video check-ins between lessons, full drill library, full Combine history, messaging, full practice and Rewards.",
+        });
+        productId = product.id;
+      }
       const price = await stripe.prices.create({
-        product: product.id,
+        product: productId,
         currency: "gbp",
         unit_amount: pricePence,
         recurring: { interval: "month" },

@@ -231,7 +231,7 @@ function PaidNotice({ planHref, what }: { planHref: string; what: string }) {
   return (
     <div className="space-y-3 rounded-xl bg-azalea-100 px-4 py-3">
       <p className="text-sm text-azalea-800">
-        {what} is a Paid feature (£12/month). Upgrade to see it here.
+        {what} is a Paid feature (£14.99/month). Upgrade to see it here.
       </p>
       <Link href={planHref} className="btn-gold w-full sm:w-auto">
         See your plan — upgrade to Paid

@@ -69,7 +69,7 @@ export async function sendMessage(
       return {
         ok: false,
         error:
-          "Messaging is a Paid feature — on the Free plan you can read your coach's messages but not send your own. Upgrade to Paid (£12/month) to message your coach.",
+          "Messaging is a Paid feature — on the Free plan you can read your coach's messages but not send your own. Upgrade to Paid (£14.99/month) to message your coach.",
       };
     }
     coachId = session.profile.coach_id;

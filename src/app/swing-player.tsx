@@ -1117,7 +1117,7 @@ export function SwingPlayer({
         {videoToolsLocked ? (
           <p className="rounded-xl bg-azalea-100 px-3 py-2 text-sm text-azalea-800">
             Video tools — drawing, slow-motion scrub and side-by-side
-            comparison — are part of Paid (£12/month). On Free you
+            comparison — are part of Paid (£14.99/month). On Free you
             still get the video above and your coach&apos;s written
             feedback on every swing.
           </p>

@@ -164,7 +164,7 @@ async function assertCheckinAllowed(
   if (pupil.pupil_tier === "free") {
     throw new Error(
       "On the Free plan, swings are added at a booked lesson only — there are no between-lesson check-ins. " +
-        "Upgrade to Paid (£12/month) for 3 check-ins between lessons.",
+        "Upgrade to Paid (£14.99/month) for 3 check-ins between lessons.",
     );
   }
   let used: number;
@@ -428,7 +428,7 @@ export async function assignDrill(
   if (pupil.pupil_tier === "free" && !drill.is_basic) {
     return {
       ok: false,
-      error: `${pupil.full_name ?? pupil.email} is on the Free plan — only the 5 basic drills can be assigned. Paid (£12/month) unlocks the full library.`,
+      error: `${pupil.full_name ?? pupil.email} is on the Free plan — only the 5 basic drills can be assigned. Paid (£14.99/month) unlocks the full library.`,
     };
   }
   const { error } = await admin.from("drill_assignments").upsert(
@@ -487,7 +487,7 @@ export async function toggleAssignment(fd: FormData) {
   const drill = (row as { drills: { is_basic: boolean; title: string } | null }).drills;
   if (drill && !drillUsableForTier(drill.is_basic, pupil)) {
     throw new Error(
-      `"${drill.title}" is a Paid drill — on the Free plan only the 5 basic drills can be done. Upgrade to Paid (£12/month) to unlock the full library.`,
+      `"${drill.title}" is a Paid drill — on the Free plan only the 5 basic drills can be done. Upgrade to Paid (£14.99/month) to unlock the full library.`,
     );
   }
   const { error } = await admin

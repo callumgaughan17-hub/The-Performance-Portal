@@ -3,7 +3,7 @@
  *
  * Every server action that enforces a tier limit calls these helpers
  * — no scattered `pupil_tier === "free"` checks in the actions.
- * The limits themselves live in src/lib/pricing.ts (Paid £12/month,
+ * The limits themselves live in src/lib/pricing.ts (Paid £14.99/month,
  * 3 check-ins between lessons, 5 basic drills, etc.) and are read
  * from there, never hard-coded here.
  *

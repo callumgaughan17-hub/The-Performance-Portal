@@ -104,7 +104,7 @@ export async function saveRoundShot(
   // logging shots for a Free pupil is refused too, or the tier
   // rule could be bypassed from the coach side.
   if (!canLogRound(pupil)) {
-    return { ok: false, error: "Shot-by-shot rounds are a Paid feature — on the Free plan your Combine score still updates, but rounds and shots are not tracked. Upgrade to Paid (£12/month) to log rounds." };
+    return { ok: false, error: "Shot-by-shot rounds are a Paid feature — on the Free plan your Combine score still updates, but rounds and shots are not tracked. Upgrade to Paid (£14.99/month) to log rounds." };
   }
 
   const roundId = intOrNull(fd, "round_id");

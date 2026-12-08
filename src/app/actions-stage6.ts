@@ -205,7 +205,7 @@ export async function logPractice(
     // drill (the full library is Paid); basic drills and general
     // practice are open to everyone.
     if (!drillUsableForTier((drill as { is_basic: boolean }).is_basic, pupil)) {
-      return { ok: false, error: "That drill is part of the Paid library — on the Free plan only the 5 basic drills can be logged. Upgrade to Paid (£12/month) to unlock the full library." };
+      return { ok: false, error: "That drill is part of the Paid library — on the Free plan only the 5 basic drills can be logged. Upgrade to Paid (£14.99/month) to unlock the full library." };
     }
   }
   const { error } = await admin.from("practice_logs").insert({
@@ -339,7 +339,7 @@ export async function logRound(
   // it: a coach logging a round for a Free pupil is refused too, or
   // the tier rule could be bypassed from the coach side.
   if (!canLogRound(pupil)) {
-    return { ok: false, error: "On-course rounds are a Paid feature — on the Free plan your Combine score still updates, but rounds are not tracked. Upgrade to Paid (£12/month) to log rounds." };
+    return { ok: false, error: "On-course rounds are a Paid feature — on the Free plan your Combine score still updates, but rounds are not tracked. Upgrade to Paid (£14.99/month) to log rounds." };
   }
 
   const roundDate = str(fd, "round_date");
@@ -628,7 +628,7 @@ export async function updateRoundHoles(
   const pupil = await getScopedPupil(row.pupil_id, session);
   if (!pupil) return { ok: false, error: "That round is not yours to edit." };
   if (!canLogRound(pupil)) {
-    return { ok: false, error: "On-course rounds are a Paid feature — on the Free plan your Combine score still updates, but rounds are not tracked. Upgrade to Paid (£12/month) to log rounds." };
+    return { ok: false, error: "On-course rounds are a Paid feature — on the Free plan your Combine score still updates, but rounds are not tracked. Upgrade to Paid (£14.99/month) to log rounds." };
   }
   // Only hole-by-hole rounds have holes to edit ([] also when the
   // round_holes table does not exist yet).

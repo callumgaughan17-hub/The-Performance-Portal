@@ -1,6 +1,6 @@
 /**
  * TPP pricing — single source of truth, easy to edit.
- * Stage 9: the beta is OFF — pupils pay £12/month for Paid through
+ * Stage 9: the beta is OFF — pupils pay £14.99/month for Paid through
  * Stripe Checkout (test mode only, see src/app/actions-stage9.ts).
  * Coaches can still gift Paid free to beta pupils from the coach
  * dashboard (src/app/actions-stage9.ts giftPaid). Founders are free
@@ -41,7 +41,7 @@ export const PRICING = {
     },
     paid: {
       name: "Paid",
-      priceMonthlyPence: 1200, // £12.00/month
+      priceMonthlyPence: 1499, // £14.99/month
       videoCheckInsBetweenLessons: 3,
       drills: "unlimited",
       combineHistory: true,
@@ -59,13 +59,13 @@ export const PRICING = {
     founderFreeForever: true,
   },
   beta: {
-    // Beta is OFF (Stage 9): pupils pay £12/month for Paid through
+    // Beta is OFF (Stage 9): pupils pay £14.99/month for Paid through
     // Stripe Checkout (test mode only). Coaches can still gift Paid
     // free to individual pupils — that is the beta place now. New
     // pupils also get a 30-day free trial of Paid on first join
     // (PRICING.pupil.trial above) — the launch offer.
     enabled: false,
-    note: "Beta is off since Stage 9: Paid is charged at £12/mo via Stripe test mode; coaches gift Paid free to beta pupils.",
+    note: "Beta is off since Stage 9: Paid is charged at £14.99/mo via Stripe test mode; coaches gift Paid free to beta pupils.",
   },
   videoStorage: {
     maxSeconds: 30,
@@ -86,7 +86,7 @@ export const FOUNDER_COACH_EMAILS = [
 export type PupilTier = "free" | "paid";
 
 export function pupilTierLabel(tier: PupilTier): string {
-  return tier === "paid" ? "Paid — £12/month" : "Free";
+  return tier === "paid" ? "Paid — £14.99/month" : "Free";
 }
 
 /** One package row, as stored in lesson_packages (subset of fields

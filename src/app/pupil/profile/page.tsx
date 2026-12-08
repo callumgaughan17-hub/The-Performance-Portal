@@ -157,7 +157,7 @@ export default async function PupilProfilePage() {
           <span
             className={`badge shrink-0 whitespace-nowrap ${isPaid ? "badge-paid" : "badge-free"}`}
           >
-            {isPaid ? "Paid — £12/month" : "Free"}
+            {isPaid ? "Paid — £14.99/month" : "Free"}
           </span>
         </p>
         {cancelsOn ? (

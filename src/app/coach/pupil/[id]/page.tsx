@@ -179,7 +179,7 @@ export default async function CoachPupilProfilePage(props: {
     },
     {
       label: "Plan",
-      value: isPaid ? "Paid — £12/month" : "Free",
+      value: isPaid ? "Paid — £14.99/month" : "Free",
     },
   ];
 

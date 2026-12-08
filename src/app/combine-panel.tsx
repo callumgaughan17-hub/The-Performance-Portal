@@ -226,7 +226,7 @@ export function CombinePanel({
         <p className="rounded-xl bg-azalea-100 px-3 py-2 text-sm text-azalea-800">
           On the Free plan you see your latest test score — the test
           history, the yardage breakdown and the Strokes Gained-style view
-          are Paid features (£12/month).
+          are Paid features (£14.99/month).
         </p>
       ) : (
         <>

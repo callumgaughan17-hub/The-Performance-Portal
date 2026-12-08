@@ -123,7 +123,7 @@ export default function MessageThread({
       ) : (
         <p className="rounded-xl bg-azalea-100 px-3 py-2 text-sm text-azalea-800">
           You are on the Free plan, so you can read your coach&apos;s
-          messages here but not send your own. Paid (£12/month) opens
+          messages here but not send your own. Paid (£14.99/month) opens
           messaging — see <Link href="/pupil/plan" className="font-semibold underline">your plan</Link>.
         </p>
       )}

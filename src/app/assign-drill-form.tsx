@@ -60,7 +60,7 @@ export function AssignDrillForm(props: {
       </div>
       <p className="text-xs text-slate-500">
         Free-plan pupils can only be assigned the 5 basic drills — the full
-        library is Paid (£12/month).
+        library is Paid (£14.99/month).
       </p>
       {state.error ? (
         <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">

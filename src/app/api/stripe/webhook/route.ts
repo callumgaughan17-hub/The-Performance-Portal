@@ -16,7 +16,7 @@
  *
  * checkout.session.completed:
  *   - metadata.kind === 'tier' (Stage 9): a pupil paid for the Paid
- *     plan (£12/month). Idempotent on the Stripe subscription id —
+ *     plan (£14.99/month). Idempotent on the Stripe subscription id —
  *     a subscription already recorded is never applied twice. Sets
  *     profiles.pupil_tier = 'paid', paid_gifted = false, and upserts
  *     the pupil_subscriptions row (see src/lib/tiers.ts).

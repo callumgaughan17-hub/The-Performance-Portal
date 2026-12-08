@@ -75,11 +75,11 @@ export default async function PupilRoundShotsPage({
           </p>
           <p className="text-sm leading-6 text-slate-600">
             Logging rounds — score vs par, greens, fairways, putts and
-            strokes gained — is Paid (£12/month). Your Combine score still
+            strokes gained — is Paid (£14.99/month). Your Combine score still
             updates on Free.
           </p>
           <Link href="/pupil/plan" className="btn-primary">
-            See your plan — upgrade to Paid (£12/month)
+            See your plan — upgrade to Paid (£14.99/month)
           </Link>
         </section>
       </div>

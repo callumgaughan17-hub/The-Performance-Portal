@@ -216,7 +216,7 @@ export default async function CoachSettingsPage() {
     credits
       .filter((c) => c.pupil_id === pupilId && creditUsable(c))
       .reduce((sum, c) => sum + creditsLeft(c), 0);
-  const paidPrice = `£${(PRICING.pupil.paid.priceMonthlyPence / 100).toFixed(0)}`;
+  const paidPrice = `£${(PRICING.pupil.paid.priceMonthlyPence / 100).toFixed(2)}`;
 
   return (
     <div className="space-y-5">
@@ -523,7 +523,7 @@ export default async function CoachSettingsPage() {
           straight to your own Stripe account and pays out to your
           bank. The Performance Portal takes nothing from lessons —
           Stripe takes its normal card fee out of each payment. The
-          £12/month pupil Paid plan is separate and goes to the
+          £14.99/month pupil Paid plan is separate and goes to the
           platform.
         </p>
         {stripeStatus.state === "ready" ? (
@@ -925,7 +925,7 @@ export default async function CoachSettingsPage() {
         <p className="text-sm text-slate-600">
           Lesson and package payments go to your own Stripe account
           (see Card payments above) — The Performance Portal takes
-          nothing from lessons. The £12/month pupil Paid plan is
+          nothing from lessons. The £14.99/month pupil Paid plan is
           separate and goes to the platform. Lessons are 60 minutes,
           starting on the hour.
         </p>

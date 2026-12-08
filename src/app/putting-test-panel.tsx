@@ -88,7 +88,7 @@ export function PuttingTestPanel({
           <p className="mt-3 rounded-xl bg-azalea-100 px-3 py-2 text-sm text-azalea-800">
             On the Free plan you see your latest test&apos;s makes —
             the per-distance strokes gained and the putting history
-            are Paid features (£12/month).
+            are Paid features (£14.99/month).
             {planHref ? (
               <>
                 {" "}

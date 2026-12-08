@@ -42,7 +42,7 @@ export default async function CoachPage({ params }: Props) {
   const name = coach.full_name ?? "Golf coach";
   const packages = await publicPackagesForCoach(coach.id);
   const testLabel = testSourceLabel(defaultTestSource(coach.launch_monitor));
-  const paidPrice = `£${(PRICING.pupil.paid.priceMonthlyPence / 100).toFixed(0)}`;
+  const paidPrice = `£${(PRICING.pupil.paid.priceMonthlyPence / 100).toFixed(2)}`;
   const trialDays = PRICING.pupil.trial.days;
 
   return (

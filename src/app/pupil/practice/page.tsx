@@ -296,8 +296,8 @@ export default async function PupilPracticePage() {
           {isPaid
             ? "Paid — the full library is yours."
             : session.profile.coach_id
-              ? "Free — you can see the full library, but only the 5 basic drills (★) can be assigned to you. Paid (£12/month) unlocks the rest."
-              : "Free — the 5 basic drills (★) are yours to tick off above. Paid (£12/month) unlocks the rest."}
+              ? "Free — you can see the full library, but only the 5 basic drills (★) can be assigned to you. Paid (£14.99/month) unlocks the rest."
+              : "Free — the 5 basic drills (★) are yours to tick off above. Paid (£14.99/month) unlocks the rest."}
         </p>
         <p className="text-sm text-slate-500">★ = one of the 5 basic drills (Free plan).</p>
         <ul className="mt-3 space-y-2">
@@ -380,7 +380,7 @@ export default async function PupilPracticePage() {
               Combine score above still updates on Free.
             </p>
             <Link href="/pupil/plan" className="btn-primary mt-3">
-              See your plan — upgrade to Paid (£12/month)
+              See your plan — upgrade to Paid (£14.99/month)
             </Link>
           </SettingsSection>
           <SettingsSection title="Add a round" summary="Quick totals / Hole by hole">
@@ -390,7 +390,7 @@ export default async function PupilPracticePage() {
               Strokes Gained-style putting.
             </p>
             <Link href="/pupil/plan" className="btn-primary mt-3">
-              See your plan — upgrade to Paid (£12/month)
+              See your plan — upgrade to Paid (£14.99/month)
             </Link>
           </SettingsSection>
         </>

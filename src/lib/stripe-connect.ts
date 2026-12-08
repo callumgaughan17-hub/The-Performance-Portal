@@ -8,7 +8,7 @@
  * account (application fee 0): the connected account pays Stripe's
  * processing fee out of the charge and the money settles to the
  * coach's bank. TPP takes no cut of lessons and never holds the
- * money. The £12/month pupil Paid tier is separate and stays on
+ * money. The £14.99/month pupil Paid tier is separate and stays on
  * the platform account.
  *
  * TEST MODE ONLY, like the rest of Stripe in this app.

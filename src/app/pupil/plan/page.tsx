@@ -229,7 +229,7 @@ export default async function PupilPlanPage({
 
       <SettingsSection title="Lesson packages are separate">
         <p className="text-sm text-slate-600">
-          Paid is your plan (£12/month). Lesson credits are bought
+          Paid is your plan (£14.99/month). Lesson credits are bought
           separately as packages
           {packages.length > 0 ? (
             <>

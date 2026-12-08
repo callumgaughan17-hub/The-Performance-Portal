@@ -112,7 +112,7 @@ export default async function Home() {
         <p className="mt-1 text-sm leading-6 text-slate-600">
           Sign up as a pupil and use the free features on your own —
           Combine tests, practice logging, rounds and goals. Upgrade to Paid
-          (£12/month) whenever you like, no coach needed. Join a
+          (£14.99/month) whenever you like, no coach needed. Join a
           coach later with an invite code to unlock lessons, swing
           feedback, messaging and drills from your coach.
         </p>
@@ -127,7 +127,7 @@ export default async function Home() {
             "Coaches sign up with email and password — founders are free forever.",
             "Each coach gets an invite code to share with their pupils.",
             "Pupils sign up and use the free features on their own — joining a coach with an invite code is optional, and pupils who join see only their own coach.",
-            "Pupils start on Free. Paid is £12/month, paid by the pupil — upgrade from their plan page (Stripe test mode only, no real money moves).",
+            "Pupils start on Free. Paid is £14.99/month, paid by the pupil — upgrade from their plan page (Stripe test mode only, no real money moves).",
           ].map((step, i) => (
             <li key={i} className="flex items-start gap-3">
               <span
