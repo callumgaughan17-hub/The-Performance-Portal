@@ -117,15 +117,22 @@ export function PuttingTestPanel({
               {latestSg.bands.map((b) => {
                 const nonNegative = Math.round(b.sgPerPutt * 10) / 10 >= 0;
                 return (
-                  <li key={b.distance} className="flex items-center gap-2 text-sm">
-                    <span className="w-16 shrink-0 font-medium text-slate-700">{b.distance} ft</span>
+                  // The row must fit a ~360px phone: card + page
+                  // padding leave ~288px, and the old fixed widths
+                  // summed to exactly that, so the SG value clipped
+                  // off the right edge. The bar + value now wrap to
+                  // a second full-width line on narrow screens
+                  // (min-w on the bar group forces the wrap) and
+                  // stay on one line on wider screens.
+                  <li key={b.distance} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm">
+                    <span className="w-12 shrink-0 font-medium text-slate-700">{b.distance} ft</span>
                     <span className="w-16 shrink-0 text-slate-500">
                       {b.makes}/{b.attempts} made
                     </span>
-                    <span className="w-20 shrink-0 text-slate-500">
+                    <span className="w-[4.5rem] shrink-0 text-slate-500">
                       exp. {b.expectedPutts.toFixed(2)}
                     </span>
-                    <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className="flex min-w-[9rem] flex-1 items-center gap-2">
                       <span className="h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
                         <span
                           className={`block h-full rounded-full ${nonNegative ? "bg-masters-600" : "bg-red-400"}`}
