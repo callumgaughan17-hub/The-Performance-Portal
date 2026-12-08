@@ -1,5 +1,5 @@
 /**
- * 30-day free trial sweep — ends expired trials, nudges trials
+ * 14-day free trial sweep — ends expired trials, nudges trials
  * about to end.
  *
  * GET /api/trial-sweep — finds every pupil_subscriptions row with
@@ -105,7 +105,7 @@ export async function GET(req: Request) {
           recipientRole: "pupil",
           kind: "trial_ended",
           title: "Your free trial ended",
-          body: `Your 30-day free trial of Paid ended on ${fmtDayYear(row.current_period_end)} — you're on the Free plan now. Upgrade to Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month) from your plan page to get it back.`,
+          body: `Your 14-day free trial of Paid ended on ${fmtDayYear(row.current_period_end)} — you're on the Free plan now. Upgrade to Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month) from your plan page to get it back.`,
         });
         expired++;
         continue;
@@ -129,7 +129,7 @@ export async function GET(req: Request) {
           recipientRole: "pupil",
           kind: "trial_ending",
           title: `Your free trial ends in ${days} day${days === 1 ? "" : "s"}`,
-          body: `Your 30-day free trial of Paid ends on ${fmtDayYear(row.current_period_end)}. Upgrade to Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month) from your plan page to keep it — otherwise you drop back to Free.`,
+          body: `Your 14-day free trial of Paid ends on ${fmtDayYear(row.current_period_end)}. Upgrade to Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month) from your plan page to keep it — otherwise you drop back to Free.`,
         });
         nudged++;
       } else {

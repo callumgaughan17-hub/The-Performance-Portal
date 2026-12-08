@@ -219,7 +219,7 @@ export async function joinCoachWithCode(code: string, referralCode?: string) {
     }
   }
 
-  // 30-day free trial of Paid — first join only. Best effort after
+  // 14-day free trial of Paid — first join only. Best effort after
   // the join itself has saved: a failure here must never un-join
   // the pupil (same rule as the referral block above).
   try {

@@ -445,14 +445,14 @@ export async function applySubscriptionEvent(
 }
 
 /* ------------------------------------------------------------------ */
-/* 30-day free trial of Paid (launch offer)                            */
+/* 14-day free trial of Paid (launch offer)                            */
 /* ------------------------------------------------------------------ */
 
 /**
- * 30-day free trial of Paid — the launch offer for every new pupil.
+ * 14-day free trial of Paid — the launch offer for every new pupil.
  * No card, no Stripe: on their FIRST sign-in as a pupil (coach or
  * not) the pupil is set Paid with a `pupil_subscriptions` row
- * (status 'trial', current_period_end = start + 30 days). The
+ * (status 'trial', current_period_end = start + 14 days). The
  * trial rides the existing `pupil_tier` flag, so every tier gate
  * above works unchanged — the only things that know about trials
  * are this section, the pupil dashboard hook, the join hook

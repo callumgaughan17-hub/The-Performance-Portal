@@ -98,7 +98,7 @@ export default async function PupilPlanPage({
           <div className="space-y-2 text-sm text-slate-600">
             {trial ? (
               <p>
-                <strong>Free trial</strong> — your first 30 days of Paid,
+                <strong>Free trial</strong> — your first 14 days of Paid,
                 free. It ends{" "}
                 <strong>{trial.current_period_end ? fmtDayYear(trial.current_period_end) : ""}</strong>
                 {trialDays === 1

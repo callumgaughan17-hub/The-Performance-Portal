@@ -60,7 +60,7 @@ export default async function PupilDashboard() {
   // (first step included); existing accounts are skipped inside.
   await ensureWelcomeNotification(profile);
 
-  // Standalone players start their 30-day free trial of Paid on
+  // Standalone players start their 14-day free trial of Paid on
   // first sign-in — no coach needed. First sign-in only (the
   // function no-ops when a subscription row already exists or the
   // pupil is already Paid), and best effort: a failure here must
