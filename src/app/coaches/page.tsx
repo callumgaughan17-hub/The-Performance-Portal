@@ -7,6 +7,7 @@ import {
   listPublicPackages,
   type PublicCoach,
 } from "@/lib/public-coaches";
+import PartnershipLockup from "@/app/coaches/partnership-lockup";
 import { effectivePackages } from "@/lib/pricing";
 import { fmtPence } from "@/lib/booking";
 
@@ -145,6 +146,7 @@ export default async function CoachesPage() {
                     {bio}
                   </span>
                 ) : null}
+                <PartnershipLockup coach={coach} size="card" />
                 <span className="flex items-center justify-between gap-2 text-sm">
                   {price !== undefined ? (
                     <span className="font-semibold text-masters-700">

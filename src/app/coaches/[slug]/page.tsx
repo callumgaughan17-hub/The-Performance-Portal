@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getPublicCoach, publicPackagesForCoach } from "@/lib/public-coaches";
+import PartnershipLockup from "@/app/coaches/partnership-lockup";
 import {
   launchMonitorLabel,
   testSourceLabel,
@@ -109,6 +110,7 @@ export default async function CoachPage({ params }: Props) {
         {coach.bio?.trim() ? (
           <p className="text-sm leading-6 text-slate-600">{coach.bio.trim()}</p>
         ) : null}
+        <PartnershipLockup coach={coach} size="profile" />
       </section>
 
       <section className="card box-dark space-y-3">

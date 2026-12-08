@@ -277,8 +277,8 @@ export async function getCoachPhotoUploadUrl(input: {
   return { token: data.token, path: data.path };
 }
 
-/** Revalidate every surface that shows the coach's photo. */
-async function revalidateCoachPhoto(
+/** Revalidate every surface that shows the coach's photo or logo. */
+async function revalidateCoachPublicProfile(
   admin: ReturnType<typeof createAdminClient>,
   coachId: string,
 ) {
@@ -338,7 +338,7 @@ export async function saveCoachPhoto(photoPath: string): Promise<SettingsResult>
     }
     return { ok: false, error: error.message };
   }
-  await revalidateCoachPhoto(admin, session.userId);
+  await revalidateCoachPublicProfile(admin, session.userId);
   return { ok: true };
 }
 
@@ -384,7 +384,139 @@ export async function removeCoachPhoto(): Promise<SettingsResult> {
     }
     return { ok: false, error: error.message };
   }
-  await revalidateCoachPhoto(admin, session.userId);
+  await revalidateCoachPublicProfile(admin, session.userId);
+  return { ok: true };
+}
+
+/**
+ * Step 1 of a coach logo upload: validate the file (image only,
+ * max 5 MB) and mint a signed upload URL. The browser uploads the
+ * file straight to Supabase Storage, then calls saveCoachLogo
+ * (step 2). Same signed-upload pattern as getCoachPhotoUploadUrl
+ * above — same "coach-photos" bucket, stable per-coach path
+ * <coach_id>/logo.<ext> — so re-uploading replaces the logo and
+ * the public URL never changes.
+ */
+export async function getCoachLogoUploadUrl(input: {
+  fileName: string;
+  mime: string;
+  sizeBytes: number;
+}): Promise<{ token: string; path: string }> {
+  const session = await requireCoach();
+  if (!session) {
+    throw new Error("Only coaches can do that. Sign in as a coach first.");
+  }
+  if (!(COACH_PHOTO_MIMES as readonly string[]).includes(input.mime)) {
+    throw new Error("Choose a JPG, PNG or WebP logo.");
+  }
+  if (input.sizeBytes > COACH_PHOTO_MAX_BYTES) {
+    throw new Error(
+      `That logo is ${(input.sizeBytes / (1024 * 1024)).toFixed(1)} MB — the limit is 5 MB. Pick a smaller one.`,
+    );
+  }
+  const ext = COACH_PHOTO_EXT[input.mime as CoachPhotoMime];
+  const path = `${session.userId}/logo.${ext}`;
+  const admin = createAdminClient();
+  const { data, error } = await admin.storage
+    .from(COACH_PHOTO_BUCKET)
+    .createSignedUploadUrl(path);
+  if (error || !data) {
+    throw new Error(error?.message ?? "Could not start the upload. Try again.");
+  }
+  return { token: data.token, path: data.path };
+}
+
+/**
+ * Step 2 of a coach logo upload: save the public URL of the file
+ * just uploaded to profiles.logo_url. The path must be the
+ * coach's own stable logo path — a path for anyone else is
+ * refused. Any previous extension of the same logo is tidied
+ * away best-effort, so the bucket never keeps a stale copy.
+ */
+export async function saveCoachLogo(logoPath: string): Promise<SettingsResult> {
+  const session = await requireCoach();
+  if (!session) return notCoach();
+  const valid = (["jpg", "png", "webp"] as const).some(
+    (ext) => logoPath === `${session.userId}/logo.${ext}`,
+  );
+  if (!valid) {
+    return {
+      ok: false,
+      error: "That logo path doesn't look right — try uploading again.",
+    };
+  }
+  const admin = createAdminClient();
+  const stale = (["jpg", "png", "webp"] as const)
+    .filter((ext) => logoPath !== `${session.userId}/logo.${ext}`)
+    .map((ext) => `${session.userId}/logo.${ext}`);
+  try {
+    await admin.storage.from(COACH_PHOTO_BUCKET).remove(stale);
+  } catch {
+    // Best effort only — a stale copy is invisible, never fatal.
+  }
+  const { data } = admin.storage
+    .from(COACH_PHOTO_BUCKET)
+    .getPublicUrl(logoPath);
+  const { error } = await admin
+    .from("profiles")
+    .update({ logo_url: data.publicUrl })
+    .eq("id", session.userId);
+  if (error) {
+    if (/logo_url/.test(error.message)) {
+      return {
+        ok: false,
+        error: "Your logo is still being set up — try again shortly.",
+      };
+    }
+    return { ok: false, error: error.message };
+  }
+  await revalidateCoachPublicProfile(admin, session.userId);
+  return { ok: true };
+}
+
+/**
+ * Remove the coach's brand logo: delete the file from storage
+ * (best effort) and clear profiles.logo_url. The public page and
+ * directory fall back to showing no lockup.
+ */
+export async function removeCoachLogo(): Promise<SettingsResult> {
+  const session = await requireCoach();
+  if (!session) return notCoach();
+  const admin = createAdminClient();
+  const { data: profile } = await admin
+    .from("profiles")
+    .select("logo_url")
+    .eq("id", session.userId)
+    .single();
+  const url = (profile as { logo_url: string | null } | null)?.logo_url;
+  if (url) {
+    const marker = `/${COACH_PHOTO_BUCKET}/`;
+    const idx = url.indexOf(marker);
+    if (idx >= 0) {
+      const path = url.slice(idx + marker.length).split("?")[0];
+      if (path.startsWith(`${session.userId}/`)) {
+        try {
+          await admin.storage.from(COACH_PHOTO_BUCKET).remove([path]);
+        } catch {
+          // Best effort only — the column clear below is what matters.
+        }
+      }
+    }
+  }
+  const { error } = await admin
+    .from("profiles")
+    .update({ logo_url: null })
+    .eq("id", session.userId);
+  if (error) {
+    if (/logo_url/.test(error.message)) {
+      return {
+        ok: false,
+        error: "Your logo is still being set up — try again shortly.",
+      };
+    }
+    return { ok: false, error: error.message };
+  }
+  await revalidateCoachPublicProfile(admin, session.userId);
   return { ok: true };
 }
 

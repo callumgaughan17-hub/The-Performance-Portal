@@ -32,6 +32,15 @@ export type PublicCoach = {
   photo_url: string | null;
   /** Where the coach is based (e.g. "Rotherham, South Yorkshire") — null until they enter one. */
   location: string | null;
+  /** Coach's own brand logo URL, uploaded in Coach Settings —
+   * null until they upload one. Shown as a live lockup (TPP badge
+   * × their logo) unless partnership_logo_url is set. */
+  logo_url: string | null;
+  /** Pre-made composite lockup image (TPP badge × coach logo,
+   * gold ×) — null except for coaches whose lockup was made by
+   * hand (currently the two founders). Shown instead of the live
+   * lockup when set. */
+  partnership_logo_url: string | null;
 };
 
 /** One row of the public_coach_packages view. */
@@ -48,7 +57,7 @@ export type PublicPackage = {
 };
 
 const COACH_COLUMNS =
-  "id, full_name, public_slug, club, bio, years_playing, launch_monitor, invite_code, photo_url, location";
+  "id, full_name, public_slug, club, bio, years_playing, launch_monitor, invite_code, photo_url, location, logo_url, partnership_logo_url";
 
 const PACKAGE_COLUMNS =
   "id, coach_id, name, price_pence, lessons_count, duration_days, blurb, includes, active";

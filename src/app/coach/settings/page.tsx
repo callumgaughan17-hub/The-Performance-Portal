@@ -36,6 +36,7 @@ import { ActionForm } from "@/app/action-form";
 import { SubmitButton } from "@/app/submit-button";
 import SettingsSection from "@/app/settings-section";
 import PhotoUploadForm from "@/app/coach/settings/photo-upload-form";
+import LogoUploadForm from "@/app/coach/settings/logo-upload-form";
 import PushSubscribeToggle from "@/app/push-subscribe-toggle";
 import EmptyState from "@/app/empty-state";
 import InviteCodeForm from "@/app/coach/invite-code-form";
@@ -72,10 +73,11 @@ const WEEKDAYS: { n: number; label: string }[] = [
  * its data is null, so a failed request degrades instead.
  *
  * The profile columns Settings writes (club, location, bio,
- * photo_url, email_notify_*, public_page, public_slug) only exist
- * once supabase/schema-settings.sql,
+ * photo_url, logo_url, email_notify_*, public_page, public_slug)
+ * only exist once supabase/schema-settings.sql,
  * supabase/schema-public-coach-pages.sql,
- * supabase/schema-coach-photo.sql and
+ * supabase/schema-coach-photo.sql,
+ * supabase/schema-coach-logo.sql and
  * supabase/schema-coach-location.sql have been run, so
  * the page reads profiles with select("*") and treats a missing
  * column as its default — it renders before the SQL is run.
@@ -95,6 +97,9 @@ type CoachProfileExtras = {
   /** Profile photo URL (schema-coach-photo.sql). Undefined until
    * that SQL has been run; read as "no photo" then. */
   photo_url?: string | null;
+  /** Brand logo URL (schema-coach-logo.sql). Undefined until
+   * that SQL has been run; read as "no logo" then. */
+  logo_url?: string | null;
   email_notify_bookings?: boolean | null;
   email_notify_payments?: boolean | null;
   email_notify_reminders?: boolean | null;
@@ -829,6 +834,10 @@ export default async function CoachSettingsPage() {
         </p>
         <PhotoUploadForm
           photoUrl={profile.photo_url ?? null}
+          name={profile.full_name ?? ""}
+        />
+        <LogoUploadForm
+          logoUrl={profile.logo_url ?? null}
           name={profile.full_name ?? ""}
         />
         <ActionForm action={savePublicProfile} className="space-y-3" savedMessage="Profile saved.">

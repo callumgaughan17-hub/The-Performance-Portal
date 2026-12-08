@@ -563,14 +563,20 @@ body {
      "On-course averages" / "Rounds" cards inside the "Rounds"
      collapsible on the Practice pages, which used to keep the
      subtle green line) — the user asked for gold on all boxes.
-     The hero card gets the same frame. These rules are unlayered,
+     The hero card gets the same frame, and so does the green
+     greeting banner at the top of each dashboard
+     (.dash-frame-header — "Good evening, Callum" and the pupil
+     equivalent): that banner is a different element from the
+     Next-lesson hero card, which is why the earlier rule never
+     reached it. These rules are unlayered,
      like the rest of .box-dark, so they win over the layered
      .card/.dash-card borders. */
   .box-dark.card,
   .box-dark.dash-card,
   .box-dark .box-dark.card,
   .box-dark .box-dark.dash-card,
-  .dash-hero {
+  .dash-hero,
+  .dash-frame-header {
     border: 2px solid #d7b248;
   }
   /* Book a lesson — time slot buttons (BookLessonForm, shared by
@@ -603,6 +609,18 @@ body {
     background: #044d2a;
     color: #d7b248;
     border-color: #d7b248;
+  }
+  /* Partnership lockup frame (coaches/partnership-lockup.tsx):
+     the pre-made black-background composites get a gold edge +
+     rounded corners so they read as a deliberate plaque on the
+     dark-green cards, not a black rectangle pasted on. Unlayered,
+     like .slot-free, so it wins over the .box-dark remaps. */
+  .partnership-lockup-frame {
+    display: inline-block;
+    overflow: hidden;
+    border: 1px solid #d7b248;
+    border-radius: 0.75rem;
+    line-height: 0;
   }
   .box-dark .bg-white { background-color: var(--surface); }
   .box-dark .bg-white\/95 { background-color: rgba(47, 93, 66, 0.95); }
