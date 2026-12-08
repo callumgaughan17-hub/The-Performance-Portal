@@ -7,6 +7,13 @@ import { redirect } from "next/navigation";
 
 export default async function Home() {
   // If Supabase is configured and the user is signed in, send them on.
+  // NOTE: redirect() works by throwing, so it must NOT sit inside the
+  // try below — a catch would swallow the redirect and render the
+  // public home page to a signed-in user instead. (That is what
+  // happened until 2026-12-08: the logo link to "/" landed on the
+  // public page.) The try only guards the Supabase reads; the
+  // redirects happen after it, uncaught.
+  let role: string | null = null;
   try {
     const supabase = createClient();
     const {
@@ -18,12 +25,13 @@ export default async function Home() {
         .select("role")
         .eq("id", user.id)
         .single();
-      if (profile?.role === "coach") redirect("/coach");
-      if (profile?.role === "pupil") redirect("/pupil");
+      role = profile?.role ?? null;
     }
   } catch {
     // Not configured yet — fall through to the setup landing page.
   }
+  if (role === "coach") redirect("/coach");
+  if (role === "pupil") redirect("/pupil");
 
   const configured =
     !!process.env.NEXT_PUBLIC_SUPABASE_URL &&
