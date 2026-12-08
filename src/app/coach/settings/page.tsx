@@ -661,7 +661,7 @@ export default async function CoachSettingsPage({
               first time you open your dashboard — no card taken. Or
               subscribe now and skip the trial.
             </p>
-            <SubscribeButton label={`Subscribe — ${coachPrice}/month`} />
+            <SubscribeButton label={`Subscribe — ${coachPrice}`} />
           </>
         ) : billingState === "trial" ? (
           <>
@@ -680,7 +680,7 @@ export default async function CoachSettingsPage({
               after your trial, or you get 7 days of grace and then
               your account turns read-only.
             </p>
-            <SubscribeButton label={`Keep coaching after your trial — ${coachPrice}/month`} />
+            <SubscribeButton label={`Keep coaching after your trial — ${coachPrice}`} />
           </>
         ) : billingState === "grace" ? (
           <>
@@ -700,7 +700,7 @@ export default async function CoachSettingsPage({
               you won&apos;t be able to book lessons, set drills or
               message pupils until you subscribe.
             </p>
-            <SubscribeButton label={`Subscribe — ${coachPrice}/month`} />
+            <SubscribeButton label={`Subscribe — ${coachPrice}`} />
           </>
         ) : billingState === "frozen" ? (
           <>
@@ -712,7 +712,7 @@ export default async function CoachSettingsPage({
               Nothing has been deleted — subscribe and everything
               comes straight back.
             </p>
-            <SubscribeButton label={`Subscribe — ${coachPrice}/month`} />
+            <SubscribeButton label={`Subscribe — ${coachPrice}`} />
           </>
         ) : (
           <>
