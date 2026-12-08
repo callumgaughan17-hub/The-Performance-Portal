@@ -373,7 +373,7 @@ export default async function CoachDashboard() {
   const hasFirstLesson = (anyLessonRows ?? []).length > 0;
 
   return (
-    <div className="mx-auto w-full max-w-[600px] space-y-5">
+    <div className="mx-auto w-full max-w-[600px] space-y-5 lg:max-w-5xl xl:max-w-6xl">
       <section className="dash-frame">
         <header className="dash-frame-header">
           <div className="flex items-start justify-between gap-3">
@@ -422,8 +422,9 @@ export default async function CoachDashboard() {
             )}
           </div>
 
-          <DashChecklist
-            title="Getting started"
+          <div className="lg:grid lg:grid-cols-2 lg:gap-5">
+            <DashChecklist
+              title="Getting started"
             steps={[
               {
                 label: "Set your diary hours & packages",
@@ -572,6 +573,7 @@ export default async function CoachDashboard() {
               </div>
             </section>
           ) : null}
+          </div>
 
           <div>
             <p className="dash-else-heading">Everything else</p>

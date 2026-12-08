@@ -120,8 +120,8 @@ export function DayPicker(props: {
             href={`${props.hrefBase}?${params.toString()}`}
             className={
               active
-                ? "rounded-full bg-masters-600 px-3 py-1.5 text-xs font-semibold text-white"
-                : "rounded-full border border-masters-200 bg-white px-3 py-1.5 text-xs font-semibold text-masters-700 hover:bg-masters-50"
+                ? "rounded-full border border-gold bg-masters-600 px-3 py-1.5 text-xs font-semibold text-gold"
+                : "rounded-full border border-gold bg-white px-3 py-1.5 text-xs font-semibold text-gold hover:bg-masters-50"
             }
             aria-current={active ? "date" : undefined}
           >

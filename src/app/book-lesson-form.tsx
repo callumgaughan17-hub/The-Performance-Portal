@@ -83,8 +83,8 @@ export function BookLessonForm(props: {
               <span
                 className={`flex items-center justify-center rounded-xl border px-3 py-3 text-sm font-semibold ${
                   s.disabled
-                    ? "border-slate-200 bg-slate-50 text-slate-400"
-                    : "border-masters-200 bg-white text-masters-700 hover:bg-masters-50 peer-checked:border-masters-600 peer-checked:bg-masters-600 peer-checked:text-white"
+                    ? "border-gold bg-slate-50 text-gold opacity-60"
+                    : "border-gold bg-white text-gold hover:bg-masters-50 peer-checked:border-gold peer-checked:bg-masters-600 peer-checked:text-gold"
                 }`}
               >
                 {s.label}

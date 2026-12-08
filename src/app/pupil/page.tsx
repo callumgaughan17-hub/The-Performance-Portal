@@ -297,7 +297,7 @@ export default async function PupilDashboard() {
     : "Free";
 
   return (
-    <div className="mx-auto w-full max-w-[600px] space-y-5">
+    <div className="mx-auto w-full max-w-[600px] space-y-5 lg:max-w-5xl xl:max-w-6xl">
       {trial ? (
         <section className="rounded-xl border border-gold-bright bg-gold-soft px-3 py-2 text-sm text-slate-700">
           <strong>Free trial of Paid</strong> — ends{" "}
@@ -365,8 +365,9 @@ export default async function PupilDashboard() {
             )}
           </div>
 
-          <DashChecklist
-            title="Getting started"
+          <div className="lg:grid lg:grid-cols-2 lg:gap-5">
+            <DashChecklist
+              title="Getting started"
             steps={[
               { label: "Set your handicap goal", href: "/pupil/test-area", done: hasGoal },
               {
@@ -550,6 +551,7 @@ export default async function PupilDashboard() {
               {hasGoal ? "See Targets & Goals" : "Set your goal"}
             </Link>
           </section>
+          </div>
 
           <div>
             <p className="dash-else-heading">Everything else</p>
