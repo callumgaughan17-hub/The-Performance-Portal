@@ -9,7 +9,7 @@ import InviteCodeForm from "@/app/coach/invite-code-form";
 import { getUnreadCounts } from "@/lib/messages";
 import { ensureWelcomeNotification } from "@/lib/notify";
 import { GiftButtons } from "@/app/coach/gift-buttons";
-import { fmtDay, isoDay as bookingIsoDay, mondayOfIso } from "@/lib/booking";
+import { fmtDay, isoDay as bookingIsoDay, mondayOfIso, parseIsoDay } from "@/lib/booking";
 import { fmtHcp } from "@/lib/combine";
 import { publicAppUrl, inviteLink } from "@/lib/appUrl";
 import SectionHeading from "@/app/section-heading";
@@ -51,30 +51,39 @@ function initialsOf(p: { full_name: string | null; email: string }): string {
   return initials(p.full_name, p.email);
 }
 
-/** "N days quiet" for a Gone quiet row — the longest gap in the
- *  at-risk reasons ("No practice in 14 days", "No lesson in 3
- *  weeks"); when a reason carries no number ("No completed lesson
- *  yet") it falls back to the days since the pupil joined. */
+/** "N days quiet" for a Gone quiet row — days since the pupil's
+ *  last activity of any kind (practice log, round, completed
+ *  lesson or swing upload). The at-risk reasons themselves are
+ *  untouched — only the number changes — so a pupil flagged only
+ *  for "No completed lesson yet" reads 2 days quiet when they
+ *  played a round 2 days ago, instead of the days since they
+ *  joined. Days since joined is the fallback only when the pupil
+ *  has no activity at all. Drills are deliberately NOT in here:
+ *  drill_assignments has no completion timestamp (only
+ *  created_at + a completed flag, and the tick writes no date),
+ *  so there is no reliable "drill done on" date to use. */
 function quietDays(
-  reasons: AtRiskPupil["reasons"],
+  lastActivityDate: string | null,
   joinedAt: string | null,
   now: Date,
 ): number {
-  let max = 0;
-  for (const r of reasons) {
-    const m = r.text.match(/(\d+)\s*(day|week)/i);
-    if (m) {
-      const n = Number(m[1]) * (m[2].toLowerCase().startsWith("week") ? 7 : 1);
-      if (n > max) max = n;
+  if (lastActivityDate) {
+    const last = parseIsoDay(lastActivityDate);
+    if (last) {
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      return Math.max(
+        0,
+        Math.floor((today.getTime() - last.getTime()) / 86400000),
+      );
     }
   }
-  if (max === 0 && joinedAt) {
-    max = Math.max(
+  if (joinedAt) {
+    return Math.max(
       0,
       Math.floor((now.getTime() - new Date(joinedAt).getTime()) / 86400000),
     );
   }
-  return max;
+  return 0;
 }
 
 export default async function CoachDashboard() {
@@ -250,6 +259,19 @@ export default async function CoachDashboard() {
   for (const s of swingsData) if (!lastSwing.has(s.pupil_id)) lastSwing.set(s.pupil_id, s.created_at);
   const lastCompletedLesson = new Map<string, string>();
   for (const b of completedData) if (!lastCompletedLesson.has(b.pupil_id)) lastCompletedLesson.set(b.pupil_id, b.lesson_date);
+  // Last activity of any kind, for the "N days quiet" number: the
+  // latest of the practice date (logs + rounds), the latest swing
+  // upload and the latest completed lesson. See quietDays — drills
+  // are excluded (no completion timestamp exists).
+  const lastActivity = new Map<string, string>();
+  const noteActivity = (pupilId: string, isoDay: string | null) => {
+    if (!isoDay) return;
+    const cur = lastActivity.get(pupilId);
+    if (!cur || isoDay > cur) lastActivity.set(pupilId, isoDay);
+  };
+  for (const [pid, d] of lastPractice) noteActivity(pid, d);
+  for (const [pid, at] of lastSwing) noteActivity(pid, bookingIsoDay(new Date(at)));
+  for (const [pid, d] of lastCompletedLesson) noteActivity(pid, d);
   const atRisk = computeAtRisk(
     (pupils ?? []).map((p) => ({
       pupilId: p.id as string,
@@ -544,7 +566,7 @@ export default async function CoachDashboard() {
                 {atRisk.map((a) => {
                   const pupil = (pupils ?? []).find((pp) => pp.id === a.pupilId);
                   const name = pupil ? (pupil.full_name ?? pupil.email) : "Pupil";
-                  const days = quietDays(a.reasons, pupilJoined.get(a.pupilId) ?? null, now);
+                  const days = quietDays(lastActivity.get(a.pupilId) ?? null, pupilJoined.get(a.pupilId) ?? null, now);
                   return (
                     <div key={a.pupilId} className="dash-row">
                       <span className="dash-avatar" aria-hidden="true">
