@@ -110,8 +110,9 @@ export function PuttingTestPanel({
             </div>
             <p className="mt-1 text-sm text-slate-500">
               From the {latest.test_date} test, against {against} (estimated).
-              A made putt costs 1 putt, a miss costs 2 (the putt + the
-              tap-in).
+              Exp. is how many putts it should take to get the ball in
+              the hole from that distance. A made putt costs 1 putt, a
+              miss costs 2 (the putt + the tap-in).
             </p>
             <ul className="mt-3 space-y-2">
               {latestSg.bands.map((b) => {
