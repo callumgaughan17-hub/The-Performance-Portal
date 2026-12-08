@@ -16,6 +16,7 @@ import SectionHeading from "@/app/section-heading";
 import EmptyState from "@/app/empty-state";
 import PushEnablePrompt from "@/app/push-enable-prompt";
 import { computeAtRisk, type AtRiskPupil } from "@/lib/at-risk";
+import PartnershipLockup from "@/app/coaches/partnership-lockup";
 import { BellIcon, DashChecklist, DashCount, DashListRow, DashPin } from "@/app/dash-ui";
 import {
   firstName,
@@ -414,6 +415,11 @@ export default async function CoachDashboard() {
                   Beta · free
                 </span>
               )}
+              {profile.partnership_logo_url || profile.logo_url ? (
+                <div className="mt-3">
+                  <PartnershipLockup coach={profile} size="card" />
+                </div>
+              ) : null}
             </div>
             <Link href="/coach/messages" className="dash-bell" aria-label="Messages">
               <BellIcon />
