@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
 import { maybeIssueCoffeeReward } from "@/lib/rewards";
 import { createNotification, weekDrillProgress } from "@/lib/notify";
+import { fmtDay } from "@/lib/booking";
 import { canLogRound, drillUsableForTier } from "@/lib/tiers";
 import {
   PRACTICE_FEELS,
@@ -25,10 +26,12 @@ import {
 /* save shows as a plain message on the form — never the generic     */
 /* "Application error" page (the Stage 5 pattern).                     */
 /*                                                                     */
-/* No notification is sent when a pupil logs a practice session or   */
-/* a round: none of the existing notification kinds fits, and adding */
-/* a new kind would need a schema change. The coach sees the logs    */
-/* on /coach/practice instead.                                         */
+/* A pupil logging a practice session or a round notifies their   */
+/* coach (practice_logged / round_added, Dec 2026) — but only when  */
+/* the pupil did it themselves; a coach logging for a pupil already */
+/* knows. Best-effort, like the drill_completed notifications in    */
+/* Stage 2: the save already happened, so a notification failure    */
+/* must never undo it.                                               */
 /* ------------------------------------------------------------------ */
 
 function str(fd: FormData, key: string): string {
@@ -268,6 +271,32 @@ export async function logPractice(
       }
     }
   }
+  // Practice logged: tell the coach — but only when the pupil
+  // logged it themselves (a coach logging for them already knows).
+  // Best-effort, like the drill_completed notification above: the
+  // log already saved, so a notification failure must never undo
+  // it. Fires whether or not a drill was ticked off too — a log
+  // that ticks a drill sends both this and drill_completed.
+  // No coach → nobody to tell (a standalone player's log
+  // notifies no one).
+  if (session.profile.role === "pupil" && pupil.coach_id) {
+    try {
+      const pupilName = pupil.full_name ?? pupil.email;
+      await createNotification({
+        coachId: pupil.coach_id,
+        pupilId: pupil.id,
+        recipientRole: "coach",
+        kind: "practice_logged",
+        title: `${pupilName} logged a practice session`,
+        body: `${drillTitle ?? "General practice"} — ${reps} reps${feel ? `, felt ${feel.toLowerCase()}` : ""} on ${fmtDay(logDate)}.`,
+      });
+    } catch (e) {
+      console.error(
+        "practice_logged notification failed:",
+        e instanceof Error ? e.message : e,
+      );
+    }
+  }
   revalidatePath("/pupil/practice");
   revalidatePath("/coach/practice");
   revalidatePath(`/coach/pupil/${pupil.id}`);
@@ -333,7 +362,7 @@ export async function logRound(
 ): Promise<Stage6Result> {
   const resolved = await resolvePupil(fd);
   if ("error" in resolved) return { ok: false, error: resolved.error };
-  const { pupil } = resolved;
+  const { session, pupil } = resolved;
 
   // Stage 9 — on-course rounds are Paid. This applies whoever calls
   // it: a coach logging a round for a Free pupil is refused too, or
@@ -557,6 +586,32 @@ export async function logRound(
       } catch (e) {
         console.error("hole reconcile failed:", e instanceof Error ? e.message : e);
       }
+    }
+  }
+  // Round added: tell the coach — but only when the pupil logged
+  // it themselves (a coach logging for them already knows).
+  // Best-effort: the round (and its holes/shots) already saved,
+  // so a notification failure must never undo it. No coach →
+  // nobody to tell (a standalone player's round notifies no one).
+  if (session.profile.role === "pupil" && pupil.coach_id) {
+    try {
+      const pupilName = pupil.full_name ?? pupil.email;
+      const vsPar = gross - par;
+      const vsParText = vsPar === 0 ? "level par" : vsPar > 0 ? `+${vsPar}` : `${vsPar}`;
+      const course = str(fd, "course");
+      await createNotification({
+        coachId: pupil.coach_id,
+        pupilId: pupil.id,
+        recipientRole: "coach",
+        kind: "round_added",
+        title: `${pupilName} added a round`,
+        body: `${fmtDay(roundDate)}: ${holes} holes${course ? ` at ${course}` : ""}, ${gross} gross (${vsParText}).`,
+      });
+    } catch (e) {
+      console.error(
+        "round_added notification failed:",
+        e instanceof Error ? e.message : e,
+      );
     }
   }
   revalidatePath("/pupil/practice");

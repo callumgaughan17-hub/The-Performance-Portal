@@ -34,6 +34,10 @@ export type NotificationKind =
   | "feedback_ready"
   | "drill_assigned"
   | "drill_completed"
+  | "round_added"
+  | "practice_logged"
+  | "swing_uploaded"
+  | "combine_completed"
   | "reward_earned"
   | "reward_approved"
   | "tier_upgraded"
@@ -47,7 +51,9 @@ export type NotificationKind =
 /**
  * Which email_notify_* column gates a coach notification kind.
  * Bookings, payments and reminders each have their own switch in
- * /coach/settings; every other kind emails as before.
+ * /coach/settings; pupil-activity kinds (rounds, practice, swings
+ * and Combine tests) share the email_notify_activity switch;
+ * every other kind emails as before.
  */
 function coachEmailPrefFor(kind: NotificationKind): string | null {
   switch (kind) {
@@ -60,6 +66,11 @@ function coachEmailPrefFor(kind: NotificationKind): string | null {
       return "email_notify_payments";
     case "lesson_reminder":
       return "email_notify_reminders";
+    case "round_added":
+    case "practice_logged":
+    case "swing_uploaded":
+    case "combine_completed":
+      return "email_notify_activity";
     default:
       return null;
   }
@@ -97,6 +108,13 @@ function pushUrlFor(
       return "/pupil/practice#this-weeks-drills";
     case "drill_completed":
       return role === "coach" && pupilId ? `/coach/pupil/${pupilId}` : "/pupil/practice#this-weeks-drills";
+    case "round_added":
+    case "practice_logged":
+    case "swing_uploaded":
+    case "combine_completed":
+      // Coach notifications for pupil activity open the coach's
+      // view of that pupil, like drill_completed.
+      return role === "coach" && pupilId ? `/coach/pupil/${pupilId}` : base;
     case "reward_earned":
     case "reward_approved":
       return `${base}/rewards`;

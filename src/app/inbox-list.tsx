@@ -79,6 +79,14 @@ function kindLabel(kind: string): string {
       return "New drill";
     case "drill_completed":
       return "Drill completed";
+    case "round_added":
+      return "Round added";
+    case "practice_logged":
+      return "Practice logged";
+    case "swing_uploaded":
+      return "Swing uploaded";
+    case "combine_completed":
+      return "Combine completed";
     case "welcome":
       return "Welcome";
     case "message":

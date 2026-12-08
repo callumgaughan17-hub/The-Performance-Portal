@@ -13,7 +13,7 @@ import {
 } from "@/lib/strokes-gained";
 import { isTestSource, type TestSourceId } from "@/lib/launch-monitor";
 import { PRICING } from "@/lib/pricing";
-import { mondayOfIso, isoDay } from "@/lib/booking";
+import { mondayOfIso, isoDay, fmtDay } from "@/lib/booking";
 import {
   parseTrackmanLink,
   fetchTrackmanReport,
@@ -288,6 +288,29 @@ export async function recordSwing(fd: FormData) {
     video_removed: false,
   });
   if (error) throw new Error(error.message);
+  // Swing uploaded: tell the coach. Only pupils can call this
+  // action, so no role check is needed. Best-effort: the swing
+  // already saved, so a notification failure must never undo it.
+  // No coach → nobody to tell (a standalone player's upload
+  // notifies no one).
+  if (pupil.coach_id) {
+    try {
+      const pupilName = pupil.full_name ?? pupil.email;
+      await createNotification({
+        coachId: pupil.coach_id,
+        pupilId: pupil.id,
+        recipientRole: "coach",
+        kind: "swing_uploaded",
+        title: `${pupilName} uploaded a swing`,
+        body: `${title}${club ? ` · ${club}` : ""} · ${viewType}${kind === "checkin" ? " · video check-in" : ""}.`,
+      });
+    } catch (e) {
+      console.error(
+        "swing_uploaded notification failed:",
+        e instanceof Error ? e.message : e,
+      );
+    }
+  }
   revalidatePath("/pupil/swings");
   revalidatePath("/coach/swings");
 }
@@ -1237,6 +1260,30 @@ export async function saveManualCombineAsPupil(
     if (insertResult.error) return { ok: false, error: insertResult.error.message };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
+  }
+  // Combine completed: tell the coach. This action is pupil-only
+  // already, so no role check is needed. Best-effort: the test
+  // already saved, so a notification failure must never undo it.
+  // No coach → nobody to tell (a standalone player's test
+  // notifies no one). Trackman-link and CSV imports are NOT wired
+  // here — this is the single canonical manual path.
+  if (pupil.coach_id) {
+    try {
+      const pupilName = pupil.full_name ?? pupil.email;
+      await createNotification({
+        coachId: pupil.coach_id,
+        pupilId: pupil.id,
+        recipientRole: "coach",
+        kind: "combine_completed",
+        title: `${pupilName} completed a Combine test`,
+        body: `Total score ${totalScore} · ${fmtDay(testDate)}.`,
+      });
+    } catch (e) {
+      console.error(
+        "combine_completed notification failed:",
+        e instanceof Error ? e.message : e,
+      );
+    }
   }
   revalidatePath("/coach/test-area");
   revalidatePath("/pupil/test-area");

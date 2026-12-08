@@ -103,6 +103,7 @@ type CoachProfileExtras = {
   email_notify_bookings?: boolean | null;
   email_notify_payments?: boolean | null;
   email_notify_reminders?: boolean | null;
+  email_notify_activity?: boolean | null;
   /** Public coach page (schema-public-coach-pages.sql). Undefined
    * until that SQL has been run; read as "off" then. */
   public_page?: boolean | null;
@@ -810,6 +811,14 @@ export default async function CoachSettingsPage() {
               defaultChecked={profile.email_notify_reminders ?? true}
             />
             Email me lesson reminders (lessons tomorrow)
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+            <input
+              type="checkbox"
+              name="email_notify_activity"
+              defaultChecked={profile.email_notify_activity ?? true}
+            />
+            Email me about pupil activity (rounds, practice sessions, swings and Combine tests)
           </label>
           <SubmitButton className="btn-primary" pendingLabel="Saving…">
             Save notification settings

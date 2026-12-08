@@ -147,6 +147,7 @@ export async function saveNotificationPrefs(
       email_notify_bookings: fd.get("email_notify_bookings") === "on",
       email_notify_payments: fd.get("email_notify_payments") === "on",
       email_notify_reminders: fd.get("email_notify_reminders") === "on",
+      email_notify_activity: fd.get("email_notify_activity") === "on",
     })
     .eq("id", session.userId);
   if (error) return { ok: false, error: error.message };
