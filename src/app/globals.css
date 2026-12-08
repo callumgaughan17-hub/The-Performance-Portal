@@ -519,7 +519,9 @@ body {
 /* dark fill, line and border is a green-toned variant of it. Amber  */
 /* and gold show only as TEXT and BORDERS, never as a fill: a brown  */
 /* amber fill is what made "My pupils" look muddy. Keep --amber-bg   */
-/* and --gold-soft green-dominant.                                   */
+/* and --gold-soft green-dominant. Exception (Dec 2026): Book a      */
+/* lesson slots (.slot-free, below) are full gold buttons — the user  */
+/* asked for them to match the gold "Invite a pupil" button.          */
 /* which redefines the tokens to their dark values for that subtree  */
 /* (so token-based classes like .card, .input and .dash-* render     */
 /* dark inside it) and maps the small set of light Tailwind          */
@@ -552,23 +554,53 @@ body {
   color: var(--ink);
   color-scheme: dark;
 }
-  /* Gold frame (Dec 2025) — every outermost green box gets a
-     deliberate 2px edge in bright brand gold #d7b248 (the same
-     gold as the "Gone quiet" card's border and the logo), so the
-     boxes read as framed panels on the light page — a frame, not
-     a slab. A box nested inside another dark box keeps the subtle
-     green line, so there are no double gold lines. The hero card
-     gets the same frame. These rules are unlayered, like the rest
-     of .box-dark, so they win over the layered .card/.dash-card
-     borders. */
+  /* Gold frame (Dec 2025) — every green box gets a deliberate
+     2px edge in bright brand gold #d7b248 (the same gold as the
+     "Gone quiet" card's border and the logo), so the boxes read
+     as framed panels on the light page — a frame, not a slab.
+     Since Dec 2026 the gold frame applies to EVERY dark box,
+     including a box nested inside another dark box (e.g. the
+     "On-course averages" / "Rounds" cards inside the "Rounds"
+     collapsible on the Practice pages, which used to keep the
+     subtle green line) — the user asked for gold on all boxes.
+     The hero card gets the same frame. These rules are unlayered,
+     like the rest of .box-dark, so they win over the layered
+     .card/.dash-card borders. */
   .box-dark.card,
   .box-dark.dash-card,
+  .box-dark .box-dark.card,
+  .box-dark .box-dark.dash-card,
   .dash-hero {
     border: 2px solid #d7b248;
   }
-  .box-dark .box-dark.card,
-  .box-dark .box-dark.dash-card {
-    border: 1px solid var(--line);
+  /* Book a lesson — time slot buttons (BookLessonForm, shared by
+     /pupil/bookings and /coach/diary; the form renders bare inside
+     a SettingsSection, so .box-dark remapping applies to it).
+     Deliberate exception to the "gold as border only, never a
+     fill" palette rule above: available slots are full gold
+     buttons, matching the "Invite a pupil" btn-gold (same
+     gradient fill), with dark-green text. The text is green-ink
+     #0a2e1c, the darkest green token, so it stays readable across
+     the whole gradient (the gradient's dark end is ~3.1:1 against
+     #044d2a but ~4.7:1 against #0a2e1c). The selected slot keeps
+     the dark-green fill with gold text, so available and selected
+     never look alike. Unlayered like the .box-dark rules, so they
+     win over the Tailwind utilities and the .box-dark remaps.
+     The radio input is the span's immediately preceding sibling,
+     so :checked + span is the selected state. */
+  .slot-free {
+    background: linear-gradient(135deg, #f2c94c, #d97706);
+    color: #0a2e1c;
+    border-color: #d97706;
+    border-radius: 999px;
+  }
+  .slot-free:hover {
+    filter: brightness(0.95);
+  }
+  input:checked + .slot-free {
+    background: #044d2a;
+    color: #d7b248;
+    border-color: #d7b248;
   }
   .box-dark .bg-white { background-color: var(--surface); }
   .box-dark .bg-white\/95 { background-color: rgba(47, 93, 66, 0.95); }

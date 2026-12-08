@@ -9,6 +9,10 @@ import { SubmitButton } from "@/app/submit-button";
  * One bookable slot, precomputed server-side (label already says
  * "Booked" / "Blocked" / "Not offered" or the formatted time) so
  * this client component needs no booking helpers of its own.
+ * Slot button styling lives in globals.css (.slot-free): free
+ * slots are full gold buttons, selected is dark green with gold
+ * text — plain CSS classes, because .box-dark remapping would
+ * rewrite Tailwind colours here.
  */
 export type BookableSlot = {
   time: string;
@@ -78,13 +82,13 @@ export function BookLessonForm(props: {
                 value={s.time}
                 disabled={s.disabled}
                 required
-                className="peer sr-only"
+                className="sr-only"
               />
               <span
                 className={`flex items-center justify-center rounded-xl border px-3 py-3 text-sm font-semibold ${
                   s.disabled
                     ? "border-gold bg-slate-50 text-gold opacity-60"
-                    : "border-gold bg-white text-gold hover:bg-masters-50 peer-checked:border-gold peer-checked:bg-masters-600 peer-checked:text-gold"
+                    : "slot-free"
                 }`}
               >
                 {s.label}
