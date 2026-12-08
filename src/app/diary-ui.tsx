@@ -310,7 +310,7 @@ export default function DiaryView(props: {
                       key={t}
                       type="button"
                       onClick={() => setBookSlot({ iso: d.iso, time: t })}
-                      className="rounded-full border border-masters-300 bg-white px-3 py-1.5 text-xs font-semibold text-masters-700 hover:bg-masters-600 hover:text-white"
+                      className="slot-free border px-3 py-1.5 text-xs font-semibold"
                     >
                       {fmtTime(t)}
                     </button>
@@ -379,12 +379,12 @@ export default function DiaryView(props: {
                     <button
                       type="button"
                       onClick={() => setBookSlot({ iso: day.iso, time: row.time })}
-                      className="w-full rounded-2xl border border-dashed border-masters-300 bg-masters-50/50 px-4 py-3 text-left hover:bg-masters-50"
+                      className="slot-free w-full rounded-2xl border px-4 py-3 text-left"
                     >
-                      <span className="text-sm font-semibold text-masters-700">
+                      <span className="text-sm font-semibold">
                         Available · {fmtTime(row.time)} – {endTime(row.time)}
                       </span>
-                      <span className="block text-xs text-masters-700/70">Tap to book this slot</span>
+                      <span className="block text-xs opacity-70">Tap to book this slot</span>
                     </button>
                   )}
                 </div>

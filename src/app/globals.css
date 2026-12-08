@@ -574,8 +574,10 @@ body {
     border: 2px solid #d7b248;
   }
   /* Book a lesson — time slot buttons (BookLessonForm, shared by
-     /pupil/bookings and /coach/diary; the form renders bare inside
-     a SettingsSection, so .box-dark remapping applies to it).
+     /pupil/bookings and /coach/diary, plus the free-slot chips and
+     rows in the coach diary agenda + day views in diary-ui.tsx;
+     the form renders bare inside a SettingsSection, so .box-dark
+     remapping applies to it).
      Deliberate exception to the "gold as border only, never a
      fill" palette rule above: available slots are full gold
      buttons, matching the "Invite a pupil" btn-gold (same
