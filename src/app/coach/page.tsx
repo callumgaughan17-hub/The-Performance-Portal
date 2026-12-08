@@ -611,6 +611,13 @@ export default async function CoachDashboard() {
                 badge={pendingRewardsCount > 0 ? `${pendingRewardsCount} to approve` : undefined}
               />
               <DashListRow href="/coach/settings" label="Settings" />
+              {profile.is_founder ? (
+                <DashListRow
+                  href="/owner"
+                  label="Owner dashboard"
+                  badge="Founders only"
+                />
+              ) : null}
             </nav>
           </div>
 
