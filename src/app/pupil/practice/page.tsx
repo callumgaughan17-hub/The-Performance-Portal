@@ -270,6 +270,33 @@ export default async function PupilPracticePage() {
         )}
       </SettingsSection>
 
+      <SettingsSection title="Log a practice session">
+        <PracticeLogForm
+          pupilId={session.userId}
+          pupilLabel={pupilLabel}
+          drills={formDrills}
+          uncompletedDrillIds={uncompletedDrillIds}
+          bare
+        />
+      </SettingsSection>
+
+      {isPaid ? (
+        <SettingsSection title="Add a round" summary="Quick totals / Hole by hole">
+          <RoundForm pupilId={session.userId} pupilLabel={pupilLabel} handicap={handicap} viewerId={session.userId} bare />
+        </SettingsSection>
+      ) : (
+        <SettingsSection title="Add a round" summary="Quick totals / Hole by hole">
+          <p className="text-sm text-slate-600">
+            Adding rounds is a Paid feature — upgrade to log a round
+            and track score vs par, greens, fairways, putts and
+            Strokes Gained-style putting.
+          </p>
+          <Link href="/pupil/plan" className="btn-primary mt-3">
+            See your plan — upgrade to Paid (£14.99/month)
+          </Link>
+        </SettingsSection>
+      )}
+
       {earlierRows.length > 0 ? (
         <SettingsSection
           title="Still to do from earlier weeks"
@@ -321,16 +348,6 @@ export default async function PupilPracticePage() {
         </ul>
       </SettingsSection>
 
-      <SettingsSection title="Log a practice session">
-        <PracticeLogForm
-          pupilId={session.userId}
-          pupilLabel={pupilLabel}
-          drills={formDrills}
-          uncompletedDrillIds={uncompletedDrillIds}
-          bare
-        />
-      </SettingsSection>
-
       <SettingsSection
         title="Practice history"
         summary={historySummary}
@@ -350,50 +367,33 @@ export default async function PupilPracticePage() {
       </SettingsSection>
 
       {isPaid ? (
-        <>
-          <SettingsSection title="Rounds" summary={roundsSummary}>
-            <RoundsPanel
-              rounds={(rounds ?? []) as RoundRow[]}
-              canDelete
-              shotCounts={shotCountsByRound(shots)}
-              shotsBase="/pupil/practice/shots"
-              holesByRound={holesByRound(holes)}
-              shotsByRound={shotsByRound(shots)}
-              pupilId={session.userId}
-              handicap={handicap}
-              viewerId={session.userId}
-              drills={(drills ?? []) as DrillRow[]}
-              drillsHref="/pupil/practice#drill-library"
-              pupilLabel={pupilLabel}
-            />
-          </SettingsSection>
-          <SettingsSection title="Add a round" summary="Quick totals / Hole by hole">
-            <RoundForm pupilId={session.userId} pupilLabel={pupilLabel} handicap={handicap} viewerId={session.userId} bare />
-          </SettingsSection>
-        </>
+        <SettingsSection title="Rounds" summary={roundsSummary}>
+          <RoundsPanel
+            rounds={(rounds ?? []) as RoundRow[]}
+            canDelete
+            shotCounts={shotCountsByRound(shots)}
+            shotsBase="/pupil/practice/shots"
+            holesByRound={holesByRound(holes)}
+            shotsByRound={shotsByRound(shots)}
+            pupilId={session.userId}
+            handicap={handicap}
+            viewerId={session.userId}
+            drills={(drills ?? []) as DrillRow[]}
+            drillsHref="/pupil/practice#drill-library"
+            pupilLabel={pupilLabel}
+          />
+        </SettingsSection>
       ) : (
-        <>
-          <SettingsSection title="Rounds" summary={roundsSummary}>
-            <p className="text-sm text-slate-600">
-              Logging rounds — score vs par, greens, fairways, putts and
-              Strokes Gained-style putting — is a Paid feature. Your
-              Combine score above still updates on Free.
-            </p>
-            <Link href="/pupil/plan" className="btn-primary mt-3">
-              See your plan — upgrade to Paid (£14.99/month)
-            </Link>
-          </SettingsSection>
-          <SettingsSection title="Add a round" summary="Quick totals / Hole by hole">
-            <p className="text-sm text-slate-600">
-              Adding rounds is a Paid feature — upgrade to log a round
-              and track score vs par, greens, fairways, putts and
-              Strokes Gained-style putting.
-            </p>
-            <Link href="/pupil/plan" className="btn-primary mt-3">
-              See your plan — upgrade to Paid (£14.99/month)
-            </Link>
-          </SettingsSection>
-        </>
+        <SettingsSection title="Rounds" summary={roundsSummary}>
+          <p className="text-sm text-slate-600">
+            Logging rounds — score vs par, greens, fairways, putts and
+            Strokes Gained-style putting — is a Paid feature. Your
+            Combine score above still updates on Free.
+          </p>
+          <Link href="/pupil/plan" className="btn-primary mt-3">
+            See your plan — upgrade to Paid (£14.99/month)
+          </Link>
+        </SettingsSection>
       )}
 
       <SettingsSection
