@@ -3,7 +3,9 @@ import type { Metadata } from "next";
 // The data controller — keep this as a single constant so the line can be
 // updated in one place if the ownership structure changes (sole trader,
 // partnership, or limited company; Richard Law's role).
-const CONTROLLER = "The Performance Portal, run by Callum Gaughan";
+const CONTROLLER = "The Performance Portal Ltd (company number 17626565)";
+const REGISTERED_OFFICE =
+  "3 Gadwall Walk, Goldthorpe, Rotherham, South Yorkshire S63 9FQ";
 const PRIVACY_CONTACT = "info@theperformanceportal.co.uk";
 
 export const metadata: Metadata = {
@@ -38,9 +40,11 @@ export default function PrivacyPage() {
           Who we are
         </h2>
         <p className="text-sm leading-6 text-slate-600">
-          The data controller is {CONTROLLER}. We run The Performance Portal,
-          the Coach &amp; Client Hub for swing video, drills, Trackman Combine
-          and goals. For anything about privacy, contact us at{" "}
+          The data controller is {CONTROLLER}. The company is run by its
+          co-founders, Callum Gaughan and Richard Law. Our registered office
+          is {REGISTERED_OFFICE}. We run The Performance Portal, the Coach
+          &amp; Client Hub for swing video, drills, Trackman Combine and
+          goals. For anything about privacy, contact us at{" "}
           <a
             href={`mailto:${PRIVACY_CONTACT}`}
             className="font-semibold text-masters-700 underline"
@@ -168,7 +172,7 @@ export default function PrivacyPage() {
           .
         </p>
         <p className="text-sm text-slate-500">
-          Last updated: 30 November 2026
+          Last updated: 9 December 2026
         </p>
       </section>
     </div>
