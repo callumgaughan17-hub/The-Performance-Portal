@@ -6,17 +6,30 @@ import {
   isTrialActive,
   type PupilSubscriptionRow,
 } from "@/lib/tiers";
+import {
+  COMMISSION_PER_PAYING_PUPIL_PENCE,
+  getCommissionHistory,
+  isTestAccount,
+  monthLabel,
+} from "@/lib/commission-history";
+import { fmtDayYear } from "@/lib/booking";
 import { getSessionProfile } from "@/lib/stage2";
 import { createAdminClient } from "@/lib/supabase/server";
 import SettingsSection from "@/app/settings-section";
 import SectionHeading from "@/app/section-heading";
+import { CommissionPaymentActions } from "@/app/owner/commission-history-actions";
 
 /**
  * Owner dashboard — founders only (Callum + Richard).
  *
- * A live snapshot, not a ledger: every figure is read from
- * Supabase on each visit, nothing is stored here and nothing
- * moves money. Test accounts are excluded from every figure
+ * The top sections are a live snapshot, not a ledger: every
+ * figure is read from Supabase on each visit, nothing is stored
+ * here and nothing moves money. The "Commission history"
+ * section below IS a ledger: frozen monthly rows in
+ * commission_months (written by the daily trial sweep on the
+ * 1st of each month), with a Mark as paid action per
+ * coach-month so accounting can track what went out, to whom,
+ * and when. Test accounts are excluded from every figure
  * (same "-test@" email pattern as the analytics exclusion in
  * src/app/layout.tsx), so payouts are never worked out on test
  * pupils. Reads use the admin client because a founder needs
@@ -36,14 +49,6 @@ import SectionHeading from "@/app/section-heading";
  * still counts until the period runs out — they paid for this
  * month. Pupils past due or unpaid do not count.
  */
-
-const COMMISSION_PER_PAYING_PUPIL_PENCE = 200; // £2/month.
-
-/** Test accounts (callumgaughan17+*-test@gmail.com) — excluded
- * from every figure, so they never inflate sign-ups or payouts. */
-function isTestAccount(email: string | null | undefined): boolean {
-  return (email ?? "").includes("-test@");
-}
 
 function gbp(pence: number): string {
   return `£${(pence / 100).toFixed(2)}`;
@@ -97,12 +102,12 @@ export default async function OwnerPage() {
   const monthStart = new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
   );
-  const monthLabel = now.toLocaleDateString("en-GB", {
+  const currentMonthLabel = now.toLocaleDateString("en-GB", {
     month: "long",
     year: "numeric",
   });
 
-  const [{ data: coachRows }, { data: pupilRows }, { data: subRows }] =
+  const [{ data: coachRows }, { data: pupilRows }, { data: subRows }, history] =
     await Promise.all([
       admin
         .from("profiles")
@@ -121,6 +126,11 @@ export default async function OwnerPage() {
         .select(
           "pupil_id, coach_id, stripe_subscription_id, status, cancel_at_period_end, current_period_end",
         ),
+      // The ledger — error-tolerant: when the commission tables
+      // do not exist yet (migration not run), this comes back as
+      // { missing: true, rows: [] } and the history section shows
+      // its empty state instead of breaking the page.
+      getCommissionHistory(admin),
     ]);
 
   const coaches = ((coachRows ?? []) as CoachRow[]).filter(
@@ -189,6 +199,17 @@ export default async function OwnerPage() {
     0,
   );
   const totalPaying = coachStats.reduce((sum, r) => sum + r.paying, 0);
+
+  // Commission history (the ledger) — totals for accounting.
+  const historyRows = history.rows;
+  const historyOwedPence = historyRows.reduce(
+    (sum, r) => sum + r.commissionPence,
+    0,
+  );
+  const historyPaidPence = historyRows
+    .filter((r) => r.status === "paid")
+    .reduce((sum, r) => sum + r.commissionPence, 0);
+  const historyOutstandingPence = historyOwedPence - historyPaidPence;
 
   const standalone = pupils.filter((p) => p.coach_id === null);
   const standaloneStats = statsFor(standalone);
@@ -302,8 +323,126 @@ export default async function OwnerPage() {
           Commission is £2 a month for each pupil paying through
           Stripe, to the pupil&apos;s current coach. Pupils on the
           free trial, gifted Paid and cancelled subscriptions earn
-          nothing. This is a snapshot for {monthLabel} — it tracks
+          nothing. This is a snapshot for {currentMonthLabel} — it tracks
           what is owed, it does not pay anyone.
+        </p>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Commission history"
+        summary={
+          historyRows.length === 0
+            ? "No months yet"
+            : `${gbp(historyOutstandingPence)} outstanding`
+        }
+        defaultOpen
+        id="commission-history"
+      >
+        <div className="grid grid-cols-3 gap-3">
+          <Stat label="Total owed (all months)" value={gbp(historyOwedPence)} />
+          <Stat label="Total paid out" value={gbp(historyPaidPence)} />
+          <Stat label="Still outstanding" value={gbp(historyOutstandingPence)} />
+        </div>
+        {history.missing ? (
+          <p className="dash-muted text-sm">
+            Commission history isn&apos;t set up yet — the migration
+            needs running in Supabase first. Once it is, each
+            month is snapshotted on the 1st of the following month
+            and appears here.
+          </p>
+        ) : historyRows.length === 0 ? (
+          <p className="dash-muted text-sm">
+            No commission months recorded yet. The first snapshot
+            runs on 1 January 2027 for December 2026 — nothing is
+            owed yet, because no pupil pays through Stripe.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] border-collapse text-sm">
+              <thead>
+                <tr className="dash-muted text-left text-xs uppercase tracking-wide">
+                  <th scope="col" className="py-2 pr-2 font-semibold">
+                    Month
+                  </th>
+                  <th scope="col" className="px-2 py-2 font-semibold">
+                    Coach
+                  </th>
+                  <th scope="col" className="px-2 py-2 text-right font-semibold">
+                    Paying
+                  </th>
+                  <th scope="col" className="px-2 py-2 text-right font-semibold">
+                    Owed
+                  </th>
+                  <th scope="col" className="px-2 py-2 font-semibold">
+                    Status
+                  </th>
+                  <th scope="col" className="px-2 py-2 font-semibold">
+                    Paid
+                  </th>
+                  <th scope="col" className="py-2 pl-2 font-semibold">
+                    Payment
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {historyRows.map((r) => (
+                  <tr
+                    key={`${r.month}-${r.coachId}`}
+                    className="border-t border-[var(--line)] align-top"
+                  >
+                    <td className="py-2.5 pr-2 font-semibold">{monthLabel(r.month)}</td>
+                    <td className="px-2 py-2.5">
+                      <span className="font-semibold">{r.coachName}</span>
+                      {r.pupilNames.length > 0 ? (
+                        <details className="dash-muted text-xs">
+                          <summary className="cursor-pointer underline">
+                            {r.pupilNames.length} pupil{r.pupilNames.length === 1 ? "" : "s"} counted
+                          </summary>
+                          <span>{r.pupilNames.join(", ")}</span>
+                        </details>
+                      ) : null}
+                    </td>
+                    <td className="px-2 py-2.5 text-right">{r.payingPupilCount}</td>
+                    <td className="px-2 py-2.5 text-right font-semibold text-gold-bright">
+                      {gbp(r.commissionPence)}
+                    </td>
+                    <td className="px-2 py-2.5">
+                      {r.status === "paid" ? "Paid" : "Owed"}
+                    </td>
+                    <td className="px-2 py-2.5 text-xs">
+                      {r.status === "paid" && r.paidAt ? (
+                        <>
+                          {fmtDayYear(r.paidAt)}
+                          {r.paymentReference ? (
+                            <span className="dash-muted block">
+                              Ref: {r.paymentReference}
+                            </span>
+                          ) : null}
+                        </>
+                      ) : (
+                        <span className="dash-muted">—</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pl-2">
+                      <CommissionPaymentActions
+                        month={r.month}
+                        coachId={r.coachId}
+                        status={r.status}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="dash-muted text-sm">
+          Each month is frozen on the 1st of the following month —
+          later cancellations never rewrite it — and shows the
+          pupils who counted. Mark a month as paid once the coach
+          has been paid (by bank transfer, for example), with the
+          payment reference for the books. Marking paid moves no
+          money; it records what went out, to whom, and when.
         </p>
       </SettingsSection>
 

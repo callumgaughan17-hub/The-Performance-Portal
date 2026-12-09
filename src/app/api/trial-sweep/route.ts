@@ -26,6 +26,19 @@
  * Founders never have a coach_subscriptions row (the trial starter
  * refuses them), but a founder row is skipped defensively anyway.
  *
+ * Commission history (2026-12-09) — on the 1st of each month the
+ * same route also snapshots the previous month's commission into
+ * commission_months (one frozen row per coach with at least one
+ * paying pupil, plus the pupils who counted, in
+ * commission_month_pupils). The snapshot is idempotent — a
+ * (month, coach) already recorded is skipped — and frozen: later
+ * cancellations never rewrite it. ?dry_run=1 (same secret) only
+ * computes a month (?month=YYYY-MM, default the previous month)
+ * and reports what WOULD be recorded, writing nothing at all —
+ * the trial and coach sweeps are skipped too in dry-run mode.
+ * The snapshot reports `skipped: true` when the commission
+ * tables do not exist yet (migration not run) instead of failing.
+ *
  * Auth — the same two secrets as /api/reminders, so nothing new
  * needs setting in Vercel:
  *  - REMINDER_SECRET, carried as the `secret` query param or the
@@ -65,6 +78,10 @@ import {
   expireCoachTrial,
   type CoachSubscriptionRow,
 } from "@/lib/coach-billing";
+import {
+  previousMonthKey,
+  snapshotCommissionMonth,
+} from "@/lib/commission-history";
 
 export const dynamic = "force-dynamic";
 
@@ -98,6 +115,20 @@ export async function GET(req: Request) {
 
   const now = new Date();
   const admin = createAdminClient();
+
+  // Dry run (?dry_run=1, same secret): compute a commission
+  // month and report what WOULD be recorded — writing nothing
+  // at all, including no trial/coach sweep work. ?month=YYYY-MM
+  // picks the month (default: the previous month).
+  if (url.searchParams.get("dry_run") === "1") {
+    const monthParam = url.searchParams.get("month") ?? previousMonthKey(now);
+    if (!/^\d{4}-\d{2}$/.test(monthParam)) {
+      return NextResponse.json({ error: "month must be YYYY-MM." }, { status: 400 });
+    }
+    const dry = await snapshotCommissionMonth(admin, monthParam, { dryRun: true });
+    return NextResponse.json({ dryRun: true, commission: dry });
+  }
+
   const { data: trials, error } = await admin
     .from("pupil_subscriptions")
     .select("pupil_id, coach_id, status, current_period_end")
@@ -168,7 +199,19 @@ export async function GET(req: Request) {
   // frozen, with the coach nudges. A coach failure never hides
   // the pupil counts above (they are already tallied).
   const coachResult = await sweepCoachSubscriptions(admin, now);
-  return NextResponse.json({ expired, nudged, skipped, errors, coach: coachResult });
+  // Commission history — on the 1st of each month, snapshot the
+  // month just ended. Frozen and idempotent (see lib). A missing
+  // commission table reports skipped, never fails the sweep.
+  let commissionResult = null as
+    | Awaited<ReturnType<typeof snapshotCommissionMonth>>
+    | null;
+  if (now.getUTCDate() === 1) {
+    commissionResult = await snapshotCommissionMonth(
+      admin,
+      previousMonthKey(now),
+    );
+  }
+  return NextResponse.json({ expired, nudged, skipped, errors, coach: coachResult, commission: commissionResult });
 }
 
 async function sweepCoachSubscriptions(
