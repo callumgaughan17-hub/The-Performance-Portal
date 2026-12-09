@@ -9,6 +9,7 @@ import {
 } from "@/app/actions-coach-billing";
 import type { CoachAccess } from "@/lib/coach-billing";
 import { fmtDayYear } from "@/lib/booking";
+import { useIsNativeApp } from "@/lib/native-app";
 
 /**
  * Coach billing actions (client): Subscribe to the coach plan
@@ -21,11 +22,18 @@ import { fmtDayYear } from "@/lib/booking";
  * CoachBillingBanner is the dashboard banner: trial ending, grace,
  * or frozen — each with a subscribe button. Founders and paying
  * coaches never see it (the dashboard only renders it for the
- * trial / grace / frozen states).
+ * trial / grace / frozen states). Inside the native app the banner
+ * shows the account state only, with no subscribe button or
+ * subscribe wording: the coach plan is sold on the website only.
  */
 export function SubscribeButton({ label }: { label: string }) {
+  const { ready, native } = useIsNativeApp();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Not rendered until the native check has run, so the button never
+  // flashes on screen inside the app.
+  if (!ready || native) return null;
 
   async function onClick() {
     setError(null);
@@ -99,6 +107,12 @@ export function CancelButton({ cancelsOn }: { cancelsOn: string | null }) {
 }
 
 export function CoachBillingBanner({ access }: { access: CoachAccess }) {
+  const { ready, native } = useIsNativeApp();
+  // Inside the native app there is no way to subscribe (website-only
+  // selling), so the banner states the account position only — no
+  // subscribe wording, no subscribe button. Until the check has run,
+  // render the no-subscribe variant so nothing flashes in-app.
+  const showSubscribe = ready && !native;
   if (access.state === "trial") {
     return (
       <div className="rounded-2xl border-2 border-gold bg-amber-50 px-4 py-3">
@@ -109,13 +123,17 @@ export function CoachBillingBanner({ access }: { access: CoachAccess }) {
             ? "tomorrow"
             : `${access.daysLeft} days left`}
         </p>
-        <p className="mt-1 text-sm text-amber-800">
-          After that it&apos;s £39.99/month to keep coaching — subscribe
-          now and there&apos;s no gap.
-        </p>
-        <div className="mt-3">
-          <SubscribeButton label="Subscribe — £39.99/month" />
-        </div>
+        {showSubscribe ? (
+          <>
+            <p className="mt-1 text-sm text-amber-800">
+              After that it&apos;s £39.99/month to keep coaching — subscribe
+              now and there&apos;s no gap.
+            </p>
+            <div className="mt-3">
+              <SubscribeButton label="Subscribe — £39.99/month" />
+            </div>
+          </>
+        ) : null}
       </div>
     );
   }
@@ -130,11 +148,13 @@ export function CoachBillingBanner({ access }: { access: CoachAccess }) {
           You still have full access for now. When grace runs out your
           account turns read-only — you&apos;ll still see everything,
           but you won&apos;t be able to book lessons, set drills or
-          message pupils until you subscribe.
+          message pupils{showSubscribe ? " until you subscribe" : ""}.
         </p>
-        <div className="mt-3">
-          <SubscribeButton label="Subscribe — £39.99/month" />
-        </div>
+        {showSubscribe ? (
+          <div className="mt-3">
+            <SubscribeButton label="Subscribe — £39.99/month" />
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -148,12 +168,14 @@ export function CoachBillingBanner({ access }: { access: CoachAccess }) {
           Your trial and grace period have ended, so you can see your
           pupils, lessons and history but you can&apos;t book lessons,
           set drills, send feedback or messages, or take on new
-          pupils. Nothing has been deleted — subscribe and everything
-          comes straight back.
+          pupils. Nothing has been deleted
+          {showSubscribe ? " — subscribe and everything comes straight back" : ""}.
         </p>
-        <div className="mt-3">
-          <SubscribeButton label="Subscribe — £39.99/month" />
-        </div>
+        {showSubscribe ? (
+          <div className="mt-3">
+            <SubscribeButton label="Subscribe — £39.99/month" />
+          </div>
+        ) : null}
       </div>
     );
   }

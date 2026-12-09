@@ -7,6 +7,7 @@ import { getSessionProfile } from "@/lib/stage2";
 import ShotEntry from "@/app/shot-entry";
 import EmptyState from "@/app/empty-state";
 import { fetchRoundHoles, fetchRoundShots, type RoundRow, type RoundShotRow } from "@/lib/practice";
+import { WebOnly } from "@/app/web-only";
 
 /** Pupil shot entry — add shots to one of your own rounds, hole by hole.
  *  Totals-only rounds only: a round saved hole by hole redirects
@@ -78,9 +79,11 @@ export default async function PupilRoundShotsPage({
             strokes gained — is Paid (£14.99/month). Your Combine score still
             updates on Free.
           </p>
-          <Link href="/pupil/plan" className="btn-primary">
-            See your plan — upgrade to Paid (£14.99/month)
-          </Link>
+          <WebOnly>
+            <Link href="/pupil/plan" className="btn-primary">
+              See your plan — upgrade to Paid (£14.99/month)
+            </Link>
+          </WebOnly>
         </section>
       </div>
     );

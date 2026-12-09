@@ -10,6 +10,7 @@ import { visiblePackages } from "@/app/actions-stage3";
 import { fmtDayYear, fmtPence } from "@/lib/booking";
 import { CancelButton, UpgradeButton } from "@/app/pupil/plan/plan-actions";
 import SettingsSection from "@/app/settings-section";
+import { WebOnly } from "@/app/web-only";
 
 /**
  * Stage 9 — pupil plan page: tier, what it unlocks, subscription
@@ -187,21 +188,23 @@ export default async function PupilPlanPage({
       ) : null}
 
       {!isPaid || trial ? (
-        <div className="space-y-2">
-          <UpgradeButton
-            label={
-              trial
-                ? `Keep Paid after your trial — ${paidPrice}/month`
-                : `Upgrade to Paid — ${paidPrice}/month`
-            }
-          />
-          <p className="text-xs text-slate-500">
-            Stripe Checkout in test mode — pay with test card
-            4242 4242 4242 4242 (any future date, any CVC). No real
-            money moves. Cancel any time from this page; you stay
-            Paid until the end of the month you paid for.
-          </p>
-        </div>
+        <WebOnly>
+          <div className="space-y-2">
+            <UpgradeButton
+              label={
+                trial
+                  ? `Keep Paid after your trial — ${paidPrice}/month`
+                  : `Upgrade to Paid — ${paidPrice}/month`
+              }
+            />
+            <p className="text-xs text-slate-500">
+              Stripe Checkout in test mode — pay with test card
+              4242 4242 4242 4242 (any future date, any CVC). No real
+              money moves. Cancel any time from this page; you stay
+              Paid until the end of the month you paid for.
+            </p>
+          </div>
+        </WebOnly>
       ) : stripeSub && !plan.gifted ? (
         <div>
           <CancelButton cancelsOn={cancelsOn} />

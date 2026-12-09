@@ -1,5 +1,8 @@
 {
   "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/ios": "^9.1.1",
     "@ducanh2912/next-pwa": "^10.2.9",
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.55.0",
@@ -12,6 +15,8 @@
   },
   "description": "The Performance Portal (TPP) — hosted version, Stage 1 foundation. Coach/pupil hub with Supabase Auth, free to start.",
   "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.1.1",
     "@types/node": "^22.7.0",
     "@types/react": "^18.3.11",
     "@types/react-dom": "^18.3.0",

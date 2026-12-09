@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useFormState } from "react-dom";
 import { sendMessage, type SendMessageResult } from "@/app/actions-stage4";
 import { SubmitButton } from "@/app/submit-button";
+import { WebOnly } from "@/app/web-only";
 import type { MessageRow } from "@/lib/messages";
 import MarkThreadRead from "@/app/mark-thread-read";
 
@@ -124,7 +125,11 @@ export default function MessageThread({
         <p className="rounded-xl bg-azalea-100 px-3 py-2 text-sm text-azalea-800">
           You are on the Free plan, so you can read your coach&apos;s
           messages here but not send your own. Paid (£14.99/month) opens
-          messaging — see <Link href="/pupil/plan" className="font-semibold underline">your plan</Link>.
+          messaging
+          <WebOnly fallback=".">
+            {" — see "}
+            <Link href="/pupil/plan" className="font-semibold underline">your plan</Link>.
+          </WebOnly>
         </p>
       )}
     </div>

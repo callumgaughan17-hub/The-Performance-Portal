@@ -12,6 +12,7 @@ import { PupilProfileForm } from "@/app/pupil-profile-form";
 import PushSubscribeToggle from "@/app/push-subscribe-toggle";
 import { TargetsGoalsForm, type TargetsGoalsValues } from "@/app/targets-goals-form";
 import SettingsSection from "@/app/settings-section";
+import { WebOnly } from "@/app/web-only";
 
 /**
  * A Supabase query that never rejects — the safeQuery pattern from
@@ -174,9 +175,11 @@ export default async function PupilProfilePage() {
           </Link>
         ) : null}
         {isPaid ? null : (
-          <Link href="/pupil/plan" className="text-sm font-semibold text-masters-700 underline">
-            See your plan — upgrade to Paid →
-          </Link>
+          <WebOnly>
+            <Link href="/pupil/plan" className="text-sm font-semibold text-masters-700 underline">
+              See your plan — upgrade to Paid →
+            </Link>
+          </WebOnly>
         )}
       </SettingsSection>
 

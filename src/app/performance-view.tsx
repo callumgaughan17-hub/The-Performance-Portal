@@ -3,6 +3,7 @@
 import Link from "next/link";
 import EmptyState from "@/app/empty-state";
 import SettingsSection from "@/app/settings-section";
+import { WebOnly } from "@/app/web-only";
 import { handicapLabel, SgBenchmarkToggle, useSgBenchmark } from "@/app/sg-benchmark-toggle";
 import { fmtHcp } from "@/lib/combine";
 import { formatSg } from "@/lib/practice";
@@ -233,9 +234,11 @@ function PaidNotice({ planHref, what }: { planHref: string; what: string }) {
       <p className="text-sm text-azalea-800">
         {what} is a Paid feature (£14.99/month). Upgrade to see it here.
       </p>
-      <Link href={planHref} className="btn-gold w-full sm:w-auto">
-        See your plan — upgrade to Paid
-      </Link>
+      <WebOnly>
+        <Link href={planHref} className="btn-gold w-full sm:w-auto">
+          See your plan — upgrade to Paid
+        </Link>
+      </WebOnly>
     </div>
   );
 }

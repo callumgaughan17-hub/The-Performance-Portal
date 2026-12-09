@@ -14,6 +14,7 @@ import PracticeSessionsPanel from "@/app/practice-sessions-panel";
 import RoundForm from "@/app/round-form";
 import RoundsPanel from "@/app/rounds-panel";
 import SettingsSection from "@/app/settings-section";
+import { WebOnly } from "@/app/web-only";
 import type { RoundRow } from "@/lib/practice";
 import type { DrillRow } from "@/lib/round-drills";
 import { mondayOfIso, isoDay } from "@/lib/booking";
@@ -291,9 +292,11 @@ export default async function PupilPracticePage() {
             and track score vs par, greens, fairways, putts and
             Strokes Gained-style putting.
           </p>
-          <Link href="/pupil/plan" className="btn-primary mt-3">
-            See your plan — upgrade to Paid (£14.99/month)
-          </Link>
+          <WebOnly>
+            <Link href="/pupil/plan" className="btn-primary mt-3">
+              See your plan — upgrade to Paid (£14.99/month)
+            </Link>
+          </WebOnly>
         </SettingsSection>
       )}
 
@@ -390,9 +393,11 @@ export default async function PupilPracticePage() {
             Strokes Gained-style putting — is a Paid feature. Your
             Combine score above still updates on Free.
           </p>
-          <Link href="/pupil/plan" className="btn-primary mt-3">
-            See your plan — upgrade to Paid (£14.99/month)
-          </Link>
+          <WebOnly>
+            <Link href="/pupil/plan" className="btn-primary mt-3">
+              See your plan — upgrade to Paid (£14.99/month)
+            </Link>
+          </WebOnly>
         </SettingsSection>
       )}
 

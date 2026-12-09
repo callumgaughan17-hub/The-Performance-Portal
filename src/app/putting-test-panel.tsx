@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { WebOnly } from "@/app/web-only";
 import { handicapLabel, SgBenchmarkToggle, useSgBenchmark } from "@/app/sg-benchmark-toggle";
 import { parseMakes, type PuttingTestRow } from "@/lib/putting-test";
 import { puttingTestSG, type Benchmark } from "@/lib/strokes-gained";
@@ -90,12 +91,12 @@ export function PuttingTestPanel({
             the per-distance strokes gained and the putting history
             are Paid features (£14.99/month).
             {planHref ? (
-              <>
+              <WebOnly>
                 {" "}
                 <Link href={planHref} className="font-semibold underline">
                   See your plan
                 </Link>
-              </>
+              </WebOnly>
             ) : null}
           </p>
         ) : (

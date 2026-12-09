@@ -1,0 +1,16 @@
+{
+	"appId": "uk.co.theperformanceportal.app",
+	"appName": "The Performance Portal",
+	"webDir": "public",
+	"server": {
+		"url": "https://www.theperformanceportal.co.uk",
+		"cleartext": false,
+		"allowNavigation": [
+			"www.theperformanceportal.co.uk",
+			"theperformanceportal.co.uk"
+		]
+	},
+	"ios": {
+		"contentInset": "always"
+	}
+}

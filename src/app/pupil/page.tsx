@@ -15,6 +15,7 @@ import { fmtDay, fmtDayYear, isoDay, mondayOfIso } from "@/lib/booking";
 import SettingsSection from "@/app/settings-section";
 import PushEnablePrompt from "@/app/push-enable-prompt";
 import { BellIcon, DashChecklist, DashCount, DashListRow, DashPin, DashTrack } from "@/app/dash-ui";
+import { WebOnly } from "@/app/web-only";
 import {
   firstName,
   partOfDay,
@@ -306,9 +307,11 @@ export default async function PupilDashboard() {
             ? ` (in ${trialDays} day${trialDays === 1 ? "" : "s"}) — upgrade to keep it`
             : ` (${trialDays} days left)`}
           .{" "}
-          <Link href="/pupil/plan" className="font-semibold text-masters-700 underline">
-            View your plan →
-          </Link>
+          <WebOnly>
+            <Link href="/pupil/plan" className="font-semibold text-masters-700 underline">
+              View your plan →
+            </Link>
+          </WebOnly>
         </section>
       ) : null}
 
@@ -682,9 +685,17 @@ export default async function PupilDashboard() {
             </span>
           ) : null}
         </div>
-        <Link href="/pupil/plan" className="btn-gold w-full">
-          {isPaid ? "Manage your plan" : `See your plan — upgrade to Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month)`}
-        </Link>
+        <WebOnly
+          fallback={
+            <Link href="/pupil/plan" className="btn-gold w-full">
+              See your plan
+            </Link>
+          }
+        >
+          <Link href="/pupil/plan" className="btn-gold w-full">
+            {isPaid ? "Manage your plan" : `See your plan — upgrade to Paid (£${PRICING.pupil.paid.priceMonthlyPence / 100}/month)`}
+          </Link>
+        </WebOnly>
       </SettingsSection>
 
       <form action={signOut}>

@@ -7,16 +7,27 @@ import {
   cancelTierSubscription,
   type Stage9Result,
 } from "@/app/actions-stage9";
+import { useIsNativeApp } from "@/lib/native-app";
 
 /**
  * Stage 9 — plan actions (client): Upgrade to Paid (Stripe Checkout)
  * and Cancel at period end. buyTierSubscription returns the Checkout
  * URL instead of redirecting from the server, so this component sends
  * the pupil there; cancel shows the result inline.
+ *
+ * The upgrade button is hidden inside the native iOS/Android app:
+ * memberships are sold on the website only (Apple bans steering to
+ * external payment). Cancelling stays available everywhere — it takes
+ * no payment.
  */
 export function UpgradeButton({ label }: { label: string }) {
+  const { ready, native } = useIsNativeApp();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Not rendered until the native check has run, so the button never
+  // flashes on screen inside the app.
+  if (!ready || native) return null;
 
   async function onClick() {
     setError(null);
