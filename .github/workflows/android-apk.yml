@@ -19,6 +19,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # node_modules is gitignored, so the runner has no
+      # @capacitor/android — Gradle needs it (settings.gradle
+      # includes ':capacitor-android' from node_modules).
+      # Install dependencies first or the build fails at
+      # configuration with "project ':capacitor-android' ...
+      # does not exist".
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
