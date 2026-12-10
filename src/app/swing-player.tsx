@@ -36,6 +36,14 @@ export type CompareSwingOption = {
 
 const SPEEDS = [1, 0.5, 0.25] as const;
 
+/** Touch drawing offset: a finger hides the exact point it
+ * touches, so a touch stroke is drawn this far above the
+ * fingertip so the coach can see the line as it is made. Mouse
+ * and pen pointers are exact already and are not offset. The
+ * same offset applies to pointer down and pointer move, so a
+ * stroke never jumps. */
+const TOUCH_DRAW_OFFSET_PX = 30;
+
 /**
  * Swing video player (Stage 5) — ported from the Muse prototype's
  * video tools, for the hosted app.
@@ -55,6 +63,9 @@ const SPEEDS = [1, 0.5, 0.25] as const;
  * overlay, so the drawing layer stays on top — the phone's native
  * video player would hide it) and the coach can draw on the big
  * picture from there, which is what makes it usable on a phone.
+ * Tapping Annotate opens it full screen with drawing already
+ * switched on; touch strokes are drawn just above the fingertip
+ * so the finger never hides the line being drawn.
  *
  * And a synced voice-over: the coach records their voice while the
  * swing plays (pausing to talk over a frozen frame, or talking past
@@ -159,6 +170,11 @@ export function SwingPlayer({
   // — the native player hides the canvas, so drawing in it would
   // be impossible). Works in the installed PWA on iPhone.
   const [fullscreen, setFullscreen] = useState(false);
+  // Rotate hint state: true while the fullscreen overlay is open
+  // on a portrait phone (coarse pointer). Reset each time
+  // fullscreen opens; the coach can dismiss it.
+  const [isPortraitPhone, setIsPortraitPhone] = useState(false);
+  const [rotateDismissed, setRotateDismissed] = useState(false);
   const [color, setColor] = useState(ANNOTATION_COLORS[0].value);
   const [strokes, setStrokes] = useState<Stroke[]>(() => parseAnnotation(annotationJson).strokes);
   const [savedTime, setSavedTime] = useState<number | null>(() => parseAnnotation(annotationJson).time);
@@ -318,6 +334,40 @@ export function SwingPlayer({
     };
   }, [fullscreen]);
 
+  // Rotate hint: while fullscreen is open on a portrait phone,
+  // track whether the phone is held upright. The hint shows until
+  // the phone turns landscape (the resize below clears it) or the
+  // coach dismisses it. It sits above the video with pointer
+  // events only on its dismiss button, so it never blocks drawing.
+  useEffect(() => {
+    if (!fullscreen) return;
+    setRotateDismissed(false);
+    const update = () => {
+      setIsPortraitPhone(
+        window.innerHeight > window.innerWidth &&
+          window.matchMedia("(pointer: coarse)").matches,
+      );
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("orientationchange", update);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", update);
+    };
+  }, [fullscreen]);
+
+  // One-tap annotate (coach): open the fullscreen overlay, freeze
+  // the video on the current frame and switch drawing on, so the
+  // coach is drawing on the big picture straight away.
+  function openAnnotate() {
+    if (!videoUrl || videoToolsLocked) return;
+    if (voPlaying) pauseVoiceover();
+    videoRef.current?.pause();
+    setDrawMode(true);
+    setFullscreen(true);
+  }
+
   // Keep both videos at the chosen speed.
   useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = rate;
@@ -326,9 +376,16 @@ export function SwingPlayer({
 
   function pointerPoint(e: React.PointerEvent<HTMLCanvasElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
+    // Touch pointers draw above the fingertip (see
+    // TOUCH_DRAW_OFFSET_PX) — the finger would otherwise hide the
+    // line being drawn. The offset is applied here, the one place
+    // both pointer down and pointer move read through, so a stroke
+    // never jumps between the two.
+    const clientY =
+      e.pointerType === "touch" ? e.clientY - TOUCH_DRAW_OFFSET_PX : e.clientY;
     return {
       x: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
-      y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)),
+      y: Math.min(1, Math.max(0, (clientY - rect.top) / rect.height)),
     };
   }
 
@@ -443,13 +500,18 @@ export function SwingPlayer({
     const idleBtn = dark
       ? "border border-white/40 text-white"
       : "border border-slate-300 text-slate-800";
+    // In the fullscreen toolbar the controls are thumb-sized
+    // (44px tall, larger swatches) — the inline Video tools keep
+    // the compact size.
+    const btnSize = dark ? "min-h-11 px-4 py-2.5" : "px-3 py-1";
+    const swatchSize = dark ? "h-11 w-11" : "h-8 w-8";
     return (
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           aria-pressed={drawMode}
           onClick={() => setDrawMode((v) => !v)}
-          className={`rounded-full px-3 py-1 text-sm font-bold ${
+          className={`rounded-full ${btnSize} text-sm font-bold ${
             drawMode ? "bg-amber-400 text-stone-900" : idleBtn
           }`}
         >
@@ -462,7 +524,7 @@ export function SwingPlayer({
             aria-label={`Draw with the ${t.label.toLowerCase()} tool`}
             aria-pressed={tool === t.value}
             onClick={() => setTool(t.value)}
-            className={`rounded-full px-3 py-1 text-sm font-bold ${
+            className={`rounded-full ${btnSize} text-sm font-bold ${
               tool === t.value ? "bg-amber-400 text-stone-900" : idleBtn
             }`}
           >
@@ -476,8 +538,14 @@ export function SwingPlayer({
             aria-label={`Draw in ${c.label.toLowerCase()}`}
             aria-pressed={color === c.value}
             onClick={() => setColor(c.value)}
-            className={`h-8 w-8 rounded-full ring-2 ${
-              color === c.value ? "ring-slate-900" : "ring-black/10"
+            className={`${swatchSize} rounded-full ring-2 ${
+              color === c.value
+                ? dark
+                  ? "ring-white"
+                  : "ring-slate-900"
+                : dark
+                  ? "ring-white/30"
+                  : "ring-black/10"
             }`}
             style={{ backgroundColor: c.value }}
           />
@@ -486,7 +554,7 @@ export function SwingPlayer({
           type="button"
           disabled={strokes.length === 0}
           onClick={() => setStrokes((prev) => prev.slice(0, -1))}
-          className={`rounded-full px-3 py-1 text-sm font-medium disabled:opacity-50 ${idleBtn}`}
+          className={`rounded-full ${btnSize} text-sm font-medium disabled:opacity-50 ${idleBtn}`}
         >
           Undo
         </button>
@@ -494,7 +562,7 @@ export function SwingPlayer({
           type="button"
           disabled={strokes.length === 0}
           onClick={() => setStrokes([])}
-          className={`rounded-full px-3 py-1 text-sm font-medium disabled:opacity-50 ${idleBtn}`}
+          className={`rounded-full ${btnSize} text-sm font-medium disabled:opacity-50 ${idleBtn}`}
         >
           Clear
         </button>
@@ -502,7 +570,11 @@ export function SwingPlayer({
           type="button"
           disabled={saving}
           onClick={onSaveDrawing}
-          className="rounded-full bg-masters-700 px-3 py-1 text-sm font-semibold text-white disabled:opacity-50"
+          className={`rounded-full ${btnSize} text-sm font-semibold disabled:opacity-50 ${
+            // In fullscreen Save is the prominent gold action, so
+            // the coach can finish without hunting for it.
+            dark ? "bg-amber-400 text-stone-900" : "bg-masters-700 text-white"
+          }`}
         >
           {saving ? "Saving…" : "Save drawing"}
         </button>
@@ -938,9 +1010,12 @@ export function SwingPlayer({
             player: the native player hides the canvas, so drawing
             in it would be impossible. The overlay is a fixed flex
             box; the video box inside keeps its 16:9 aspect and is
-            capped at 177.78vh wide so it never overflows a
-            landscape phone screen. The canvas lives inside the
-            video box, so the drawing always lines up with the
+            capped at 177.78dvh wide so it never overflows a
+            landscape phone screen. dvh, not vh: Safari's toolbar
+            showing and hiding changes what vh means, which can
+            make the canvas jump mid-draw — dvh tracks the height
+            actually visible. The canvas lives inside the video
+            box, so the drawing always lines up with the
             picture — normal size or full screen. */}
         <div
           className={
@@ -952,7 +1027,7 @@ export function SwingPlayer({
           <div
             ref={wrapRef}
             className={`relative aspect-video w-full ${
-              fullscreen ? "max-w-[177.78vh]" : ""
+              fullscreen ? "max-w-[177.78dvh]" : ""
             }`}
           >
             {videoUrl ? (
@@ -1002,14 +1077,28 @@ export function SwingPlayer({
               </span>
             ) : null}
             {videoUrl && !fullscreen ? (
-              <button
-                type="button"
-                aria-label="Watch full screen"
-                onClick={() => setFullscreen(true)}
-                className="absolute right-2 top-2 z-10 rounded-full bg-black/60 px-2.5 py-1 text-xs font-bold text-white"
-              >
-                ⛶ Full screen
-              </button>
+              isCoach && !videoToolsLocked ? (
+                // One-tap annotate: opens the overlay, pauses on
+                // the frame and switches drawing on. Pupils keep
+                // the plain Full screen button below.
+                <button
+                  type="button"
+                  aria-label="Annotate full screen"
+                  onClick={openAnnotate}
+                  className="absolute right-2 top-2 z-10 min-h-11 rounded-full bg-amber-400 px-4 py-2.5 text-sm font-bold text-stone-900 shadow-lg"
+                >
+                  ✎ Annotate
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  aria-label="Watch full screen"
+                  onClick={() => setFullscreen(true)}
+                  className="absolute right-2 top-2 z-10 rounded-full bg-black/60 px-2.5 py-1 text-xs font-bold text-white"
+                >
+                  ⛶ Full screen
+                </button>
+              )
             ) : null}
             {/* Hidden audio element for the voice-over. The source is
                 set from displayVoUrl (take blob URL, else the saved
@@ -1023,19 +1112,53 @@ export function SwingPlayer({
               className="hidden"
             />
           </div>
+          {fullscreen && isPortraitPhone && !rotateDismissed ? (
+            <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
+              <p className="pointer-events-auto flex min-h-11 items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-sm font-semibold text-white">
+                Rotate your phone for a bigger picture
+                <button
+                  type="button"
+                  aria-label="Dismiss the rotate hint"
+                  onClick={() => setRotateDismissed(true)}
+                  className="rounded-full border border-white/40 px-2.5 py-1 text-xs font-bold text-white"
+                >
+                  ✕
+                </button>
+              </p>
+            </div>
+          ) : null}
           {fullscreen ? (
-            <div className="absolute inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-2 bg-black/70 px-3 py-2">
-              {isCoach ? drawControls(true) : null}
-              <button
-                type="button"
-                onClick={() => setFullscreen(false)}
-                className="rounded-full border border-white/40 px-3 py-1 text-sm font-semibold text-white"
-              >
-                ✕ Exit full screen
-              </button>
-              {saveMsg ? (
-                <span className="text-xs font-medium text-emerald-300">{saveMsg}</span>
+            <div className="absolute inset-x-0 bottom-0 z-10 bg-black/70 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
+              {videoUrl && duration > 0 && !videoToolsLocked ? (
+                <input
+                  type="range"
+                  aria-label="Scrub through the swing video"
+                  min={0}
+                  max={duration}
+                  step={0.01}
+                  value={Math.min(scrub, duration)}
+                  disabled={voPlaying}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setScrub(v);
+                    if (videoRef.current) videoRef.current.currentTime = v;
+                  }}
+                  className="h-11 w-full accent-amber-400"
+                />
               ) : null}
+              <div className="flex flex-wrap items-center gap-2">
+                {isCoach ? drawControls(true) : null}
+                <button
+                  type="button"
+                  onClick={() => setFullscreen(false)}
+                  className="min-h-11 rounded-full border border-white/40 px-4 py-2.5 text-sm font-semibold text-white"
+                >
+                  ✕ Exit full screen
+                </button>
+                {saveMsg ? (
+                  <span className="text-xs font-medium text-emerald-300">{saveMsg}</span>
+                ) : null}
+              </div>
             </div>
           ) : null}
         </div>
@@ -1192,10 +1315,11 @@ export function SwingPlayer({
                   <p className="mt-1 text-xs leading-5 text-slate-500">
                     Pick a tool — freehand, line, circle, rectangle or
                     arrow — then drag on the video to draw it. Pause
-                    the video where you want it first. Tap Full screen
-                    on the video to draw on the big picture on your
-                    phone. The pupil sees exactly what you saved, and
-                    a saved drawing keeps this video safe from the
+                    the video where you want it first. Tap Annotate
+                    on the video to open it full screen and start
+                    drawing on the big picture on your phone. The
+                    pupil sees exactly what you saved, and a saved
+                    drawing keeps this video safe from the
                     6-month tidy-up.
                   </p>
                 </>
