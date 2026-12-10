@@ -36,6 +36,9 @@ export type CompareSwingOption = {
 
 const SPEEDS = [1, 0.5, 0.25] as const;
 
+/** Frame step: phone swings are 30fps, so one frame is 1/30s. */
+const FRAME_SECONDS = 1 / 30;
+
 /** Touch drawing offset: a finger hides the exact point it
  * touches, so a touch stroke is drawn this far above the
  * fingertip so the coach can see the line as it is made. Mouse
@@ -228,6 +231,24 @@ export function SwingPlayer({
   const [rate, setRate] = useState<number>(1);
   const [duration, setDuration] = useState(0);
   const [scrub, setScrub] = useState(0);
+  // Smooth scrubbing. The video's timeupdate fires only ~4×/s, so
+  // a slider driven by it steps visibly, and a drag fights the
+  // finger because each seek updates `scrub` a beat behind. So:
+  // while the user drags, the slider shows the finger's position
+  // (dragScrub) and seeks are coalesced to one per animation
+  // frame; while the video plays, a rAF loop reads currentTime
+  // directly so the thumb glides instead of stepping.
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [scrubbing, setScrubbing] = useState(false);
+  const [dragScrub, setDragScrub] = useState(0);
+  const scrubbingRef = useRef(false);
+  const dragScrubRef = useRef(0);
+  const pendingSeekRef = useRef<number | null>(null);
+  const seekRafRef = useRef<number | null>(null);
+  const lastRafScrubRef = useRef(0);
+  // What the sliders (and the time label) show: the finger's
+  // position while dragging, the video's position otherwise.
+  const displayScrub = scrubbing ? dragScrub : scrub;
   const [compareKey, setCompareKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState("");
@@ -244,6 +265,10 @@ export function SwingPlayer({
   useEffect(() => {
     setDuration(0);
     setScrub(0);
+    setIsPlaying(false);
+    setScrubbing(false);
+    scrubbingRef.current = false;
+    setDragScrub(0);
     setVideoAspect(null);
     resetZoom();
     durationFixedRef.current = false;
@@ -521,6 +546,35 @@ export function SwingPlayer({
     if (compareRef.current) compareRef.current.playbackRate = rate;
   }, [rate, videoUrl, compareKey]);
 
+  // Smooth slider thumb while playing: timeupdate fires only
+  // ~4×/s, so the thumb visibly steps. While the video plays (and
+  // nobody is dragging), read currentTime every animation frame
+  // instead. timeupdate stays as the fallback below.
+  useEffect(() => {
+    if (!isPlaying || scrubbing || !videoUrl) return;
+    let raf = 0;
+    const tick = () => {
+      const v = videoRef.current;
+      if (v && !v.paused) {
+        const t = v.currentTime;
+        if (Math.abs(t - lastRafScrubRef.current) > 0.004) {
+          lastRafScrubRef.current = t;
+          setScrub(t);
+        }
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [isPlaying, scrubbing, videoUrl]);
+
+  // Cancel any pending coalesced seek on unmount.
+  useEffect(() => {
+    return () => {
+      if (seekRafRef.current != null) cancelAnimationFrame(seekRafRef.current);
+    };
+  }, []);
+
   function pointerPoint(e: React.PointerEvent<HTMLCanvasElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
     // Touch pointers draw above the fingertip (see
@@ -754,6 +808,105 @@ export function SwingPlayer({
     videoRef.current.currentTime = savedTime;
     videoRef.current.pause();
     setScrub(savedTime);
+  }
+
+  // --- Smooth scrubbing -------------------------------------------------
+  // One animation frame's worth of seeking, at most: while the
+  // user drags, input events arrive far faster than the video can
+  // seek (phone MP4s have long keyframe intervals, so each seek
+  // jumps). The latest requested time wins; the rAF applies it.
+  function requestSeek(t: number) {
+    const v = videoRef.current;
+    if (!v) return;
+    const clamped = Math.min(Math.max(0, t), duration > 0 ? duration : t);
+    pendingSeekRef.current = clamped;
+    if (seekRafRef.current != null) return;
+    seekRafRef.current = requestAnimationFrame(() => {
+      seekRafRef.current = null;
+      const target = pendingSeekRef.current;
+      pendingSeekRef.current = null;
+      if (target == null) return;
+      const vid = videoRef.current;
+      if (vid) vid.currentTime = target;
+    });
+  }
+
+  // Apply any pending seek right now (on release), instead of
+  // waiting for the next frame.
+  function flushSeek() {
+    if (seekRafRef.current != null) {
+      cancelAnimationFrame(seekRafRef.current);
+      seekRafRef.current = null;
+    }
+    const target = pendingSeekRef.current;
+    pendingSeekRef.current = null;
+    if (target == null) return;
+    const v = videoRef.current;
+    if (v) v.currentTime = target;
+  }
+
+  // A scrub drag starts: freeze the video on the frame under the
+  // finger and show the finger's position, not the ~4Hz
+  // timeupdate state. Only refs and setState are touched here, so
+  // the window backstop below can safely call endScrub even from
+  // a stale closure.
+  function beginScrub() {
+    const v = videoRef.current;
+    if (!v || !videoUrl) return;
+    // The seek recorder (while recording a voice-over) needs the
+    // position BEFORE the seek — snapshot it now, since timeupdate
+    // is too slow to have it.
+    lastVideoTimeRef.current = v.currentTime;
+    v.pause();
+    dragScrubRef.current = v.currentTime;
+    setDragScrub(v.currentTime);
+    scrubbingRef.current = true;
+    setScrubbing(true);
+    // Backstop: if pointerup fires off the slider (or the browser
+    // never sends it to the input), the flag still clears.
+    window.addEventListener("pointerup", endScrub, { once: true });
+    window.addEventListener("pointercancel", endScrub, { once: true });
+  }
+
+  // A scrub drag ends: land on the finger's position and hand the
+  // slider back to the video's position.
+  function endScrub() {
+    if (!scrubbingRef.current) return;
+    scrubbingRef.current = false;
+    setScrubbing(false);
+    flushSeek();
+    setScrub(dragScrubRef.current);
+  }
+
+  // The sliders' onChange. While dragging, the thumb follows the
+  // finger (dragScrub) and the seek is coalesced; otherwise
+  // (keyboard arrows, a track tap without a pointer drag) it is a
+  // plain seek.
+  function onScrubInput(value: number) {
+    if (scrubbingRef.current) {
+      dragScrubRef.current = value;
+      setDragScrub(value);
+      requestSeek(value);
+      return;
+    }
+    setScrub(value);
+    requestSeek(value);
+  }
+
+  // One frame, either way. Pauses first (the frame you land on is
+  // the one you want to look at), then seeks directly — a single
+  // precise seek, not the coalesced drag path.
+  function stepFrame(dir: 1 | -1) {
+    const v = videoRef.current;
+    if (!v || !videoUrl || duration <= 0) return;
+    lastVideoTimeRef.current = v.currentTime;
+    v.pause();
+    const next = Math.min(
+      Math.max(0, v.currentTime + dir * FRAME_SECONDS),
+      duration,
+    );
+    v.currentTime = next;
+    setScrub(next);
   }
 
   // The coach's drawing controls — draw toggle, tool picker,
@@ -1337,7 +1490,7 @@ export function SwingPlayer({
                 src={videoUrl}
                 controls={!drawMode && !voPlaying}
                 playsInline
-                preload="metadata"
+                preload="auto"
                 aria-label={`Swing video: ${title}`}
                 onLoadedMetadata={onVideoMetadata}
                 onDurationChange={onDurationChange}
@@ -1345,10 +1498,19 @@ export function SwingPlayer({
                   setScrub(e.currentTarget.currentTime);
                   lastVideoTimeRef.current = e.currentTarget.currentTime;
                 }}
-                onPlay={() => recVideoEvent(true)}
-                onPause={() => recVideoEvent(false)}
+                onPlay={() => {
+                  setIsPlaying(true);
+                  recVideoEvent(true);
+                }}
+                onPause={() => {
+                  setIsPlaying(false);
+                  recVideoEvent(false);
+                }}
                 onSeeked={recVideoSeek}
-                onEnded={() => recVideoEvent(false)}
+                onEnded={() => {
+                  setIsPlaying(false);
+                  recVideoEvent(false);
+                }}
                 className="h-full w-full bg-black object-contain"
               />
             ) : (
@@ -1432,21 +1594,41 @@ export function SwingPlayer({
           {fullscreen ? (
             <div className="shrink-0 bg-black/70 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
               {videoUrl && duration > 0 && !videoToolsLocked ? (
-                <input
-                  type="range"
-                  aria-label="Scrub through the swing video"
-                  min={0}
-                  max={duration}
-                  step={0.01}
-                  value={Math.min(scrub, duration)}
-                  disabled={voPlaying}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    setScrub(v);
-                    if (videoRef.current) videoRef.current.currentTime = v;
-                  }}
-                  className="h-11 w-full accent-amber-400"
-                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Previous frame"
+                    disabled={voPlaying || recState === "recording"}
+                    onClick={() => stepFrame(-1)}
+                    className="min-h-11 min-w-11 shrink-0 rounded-full border border-white/40 px-3 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                  >
+                    ‹
+                  </button>
+                  <input
+                    type="range"
+                    aria-label="Scrub through the swing video"
+                    min={0}
+                    max={duration}
+                    step={0.01}
+                    value={Math.min(displayScrub, duration)}
+                    disabled={voPlaying}
+                    onChange={(e) => onScrubInput(Number(e.target.value))}
+                    onPointerDown={beginScrub}
+                    onPointerUp={endScrub}
+                    onPointerCancel={endScrub}
+                    onBlur={endScrub}
+                    className="h-11 min-w-0 flex-1 accent-amber-400"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Next frame"
+                    disabled={voPlaying || recState === "recording"}
+                    onClick={() => stepFrame(1)}
+                    className="min-h-11 min-w-11 shrink-0 rounded-full border border-white/40 px-3 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                  >
+                    ›
+                  </button>
+                </div>
               ) : null}
               <div className="flex flex-wrap items-center gap-2">
                 {isCoach ? drawControls(true) : null}
@@ -1616,25 +1798,45 @@ export function SwingPlayer({
                     ))}
                     <span className="self-center text-xs text-slate-500">
                       {duration > 0
-                        ? `${scrub.toFixed(1)}s / ${duration.toFixed(1)}s — drag to scrub frame by frame`
+                        ? `${displayScrub.toFixed(1)}s / ${duration.toFixed(1)}s — drag to scrub frame by frame`
                         : "Loading video length…"}
                     </span>
                   </div>
-                  <input
-                    type="range"
-                    aria-label="Scrub through the swing video"
-                    min={0}
-                    max={duration || 0}
-                    step={0.01}
-                    value={Math.min(scrub, duration || 0)}
-                    disabled={duration <= 0 || voPlaying}
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
-                      setScrub(v);
-                      if (videoRef.current) videoRef.current.currentTime = v;
-                    }}
-                    className="mt-2 w-full accent-sky-600"
-                  />
+                  <div className="mt-2 flex items-center gap-2">
+                    <button
+                      type="button"
+                      aria-label="Previous frame"
+                      disabled={duration <= 0 || voPlaying || recState === "recording"}
+                      onClick={() => stepFrame(-1)}
+                      className="min-h-11 min-w-11 shrink-0 rounded-full border border-slate-300 px-3 py-2.5 text-sm font-bold text-slate-800 disabled:opacity-50"
+                    >
+                      ‹
+                    </button>
+                    <input
+                      type="range"
+                      aria-label="Scrub through the swing video"
+                      min={0}
+                      max={duration || 0}
+                      step={0.01}
+                      value={Math.min(displayScrub, duration || 0)}
+                      disabled={duration <= 0 || voPlaying}
+                      onChange={(e) => onScrubInput(Number(e.target.value))}
+                      onPointerDown={beginScrub}
+                      onPointerUp={endScrub}
+                      onPointerCancel={endScrub}
+                      onBlur={endScrub}
+                      className="min-w-0 flex-1 accent-sky-600"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Next frame"
+                      disabled={duration <= 0 || voPlaying || recState === "recording"}
+                      onClick={() => stepFrame(1)}
+                      className="min-h-11 min-w-11 shrink-0 rounded-full border border-slate-300 px-3 py-2.5 text-sm font-bold text-slate-800 disabled:opacity-50"
+                    >
+                      ›
+                    </button>
+                  </div>
                 </>
               ) : (
                 <p className="mt-1 text-sm text-slate-500">
