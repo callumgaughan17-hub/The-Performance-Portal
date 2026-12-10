@@ -686,6 +686,8 @@ export async function addCombine(fd: FormData) {
   if (error) throw new Error(error.message);
   revalidatePath("/coach/test-area");
   revalidatePath("/pupil/test-area");
+  revalidatePath("/coach/performance");
+  revalidatePath("/pupil/performance");
 }
 
 /* ------------------------------------------------------------------ */
@@ -731,6 +733,8 @@ export async function addPuttingTest(fd: FormData) {
   if (error) throw new Error(error.message);
   revalidatePath("/coach/test-area");
   revalidatePath("/pupil/test-area");
+  revalidatePath("/coach/performance");
+  revalidatePath("/pupil/performance");
 }
 
 export type PuttingTestSave = {
@@ -789,6 +793,8 @@ export async function savePuttingTestAsPupil(
   }
   revalidatePath("/coach/test-area");
   revalidatePath("/pupil/test-area");
+  revalidatePath("/coach/performance");
+  revalidatePath("/pupil/performance");
   return { ok: true, savedDate: testDate };
 }
 
@@ -929,6 +935,8 @@ export async function saveImportedCombine(
   }
   revalidatePath("/coach/test-area");
   revalidatePath("/pupil/test-area");
+  revalidatePath("/coach/performance");
+  revalidatePath("/pupil/performance");
   return { ok: true, savedDate: parsed.testDate };
 }
 
@@ -1097,6 +1105,8 @@ export async function saveCsvCombine(
   }
   revalidatePath("/coach/test-area");
   revalidatePath("/pupil/test-area");
+  revalidatePath("/coach/performance");
+  revalidatePath("/pupil/performance");
   return { ok: true, savedDate: testDate };
 }
 
@@ -1185,8 +1195,8 @@ export async function saveTargetsGoals(
   } catch (e) {
     console.error("goal reward check failed:", e instanceof Error ? e.message : e);
   }
-  revalidatePath("/coach/test-area");
-  revalidatePath("/pupil/test-area");
+  revalidatePath("/coach/performance");
+  revalidatePath("/pupil/performance");
   return { ok: true };
 }
 
@@ -1321,5 +1331,7 @@ export async function saveManualCombineAsPupil(
   }
   revalidatePath("/coach/test-area");
   revalidatePath("/pupil/test-area");
+  revalidatePath("/coach/performance");
+  revalidatePath("/pupil/performance");
   return { ok: true, savedDate: testDate };
 }

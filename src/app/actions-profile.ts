@@ -18,7 +18,7 @@ import { isLaunchMonitor } from "@/lib/launch-monitor";
  * Handicap is deliberately NOT here: current handicap lives in
  * targets_goals.current_handicap (see saveTargetsGoals in
  * actions-stage2.ts) and the profile page shows it read-only with
- * a link to /pupil/test-area to change it.
+ * a link to /pupil/performance to change it.
  *
  * Tracking system IS here (schema-launch-monitor.sql): the pupil
  * picks their own system, or "Same as my coach" — which resolves
@@ -138,5 +138,6 @@ export async function savePupilProfile(
   revalidatePath("/pupil/profile");
   revalidatePath("/pupil");
   revalidatePath("/pupil/test-area");
+  revalidatePath("/pupil/performance");
   return { ok: true };
 }

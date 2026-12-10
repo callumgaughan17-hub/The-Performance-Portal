@@ -117,7 +117,7 @@ export default async function PupilProfilePage() {
           showPotentialNote={false}
           bare
         />
-        <Link href="/pupil/test-area" className="text-sm font-semibold text-masters-700 underline">
+        <Link href="/pupil/performance#targets-goals" className="text-sm font-semibold text-masters-700 underline">
           Change it in Targets &amp; Goals →
         </Link>
       </SettingsSection>

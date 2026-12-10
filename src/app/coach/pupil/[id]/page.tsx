@@ -223,14 +223,14 @@ export default async function CoachPupilProfilePage(props: {
             ) : (
               <p className="text-slate-500">No focus set yet.</p>
             )}
-            <Link href={`/coach/test-area?pupil=${pupil.id}`} className="inline-block text-sm font-semibold text-masters-700 underline">
+            <Link href={`/coach/performance?pupil=${pupil.id}#targets-goals`} className="inline-block text-sm font-semibold text-masters-700 underline">
               Change it in Targets &amp; Goals →
             </Link>
           </div>
         ) : (
           <div className="space-y-2">
             <p className="text-sm text-slate-600">No Targets &amp; Goals set yet.</p>
-            <Link href={`/coach/test-area?pupil=${pupil.id}`} className="inline-block text-sm font-semibold text-masters-700 underline">
+            <Link href={`/coach/performance?pupil=${pupil.id}#targets-goals`} className="inline-block text-sm font-semibold text-masters-700 underline">
               Set them in Targets &amp; Goals →
             </Link>
           </div>
@@ -250,7 +250,7 @@ export default async function CoachPupilProfilePage(props: {
               {" — "}tested {fmtDate(latestCombine.test_date)}
               {" · "}{testSource(latestCombine.source).label}
             </p>
-            <Link href={`/coach/test-area?pupil=${pupil.id}`} className="inline-block text-sm font-semibold text-masters-700 underline">
+            <Link href={`/coach/test-area?pupil=${pupil.id}#combine-tests`} className="inline-block text-sm font-semibold text-masters-700 underline">
               See the full test history →
             </Link>
           </div>

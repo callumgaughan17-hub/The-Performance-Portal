@@ -233,10 +233,10 @@ export default async function CoachPracticePage({
             <>
               <p>
                 <Link
-                  href={`/coach/test-area?pupil=${pupil.id}#where-you-lose-shots`}
+                  href={`/coach/performance?pupil=${pupil.id}#where-you-lose-shots`}
                   className="text-sm font-semibold text-masters-700 underline"
                 >
-                  See the Test Area &amp; Performance page — strokes gained, rounds and practice in one place →
+                  See Performance &amp; stats — strokes gained in one place →
                 </Link>
               </p>
 

@@ -28,8 +28,8 @@ import type { PerformanceData, PerformanceTest } from "@/app/performance-view";
 import type { DrillRow } from "@/lib/round-drills";
 
 /**
- * Build the Test Area & Performance data for one pupil, from the rows the
- * server pages fetch. All three benchmarks are pre-computed here
+ * Build the Performance & stats data for one pupil, from the rows
+ * the server pages fetch. All three benchmarks are pre-computed here
  * so the client-side benchmark toggle is instant. No new queries,
  * no schema changes. The handicap benchmark is modelled (see
  * strokes-gained.ts) and needs the pupil's stored handicap — when
@@ -49,7 +49,7 @@ export function buildPerformanceData(args: {
   goalHandicap: number | null;
   limited: boolean;
   tests: CombineRow[];
-  /** ?test=<id> from the Test Area page — which old test the
+  /** ?test=<id> from the Test centre page — which old test the
    *  "Combine — strokes gained" box shows. Ignored for Free
    *  pupils (latest only, like the Combine panel) and for
    *  unknown ids (falls back to the latest). */
@@ -125,6 +125,13 @@ export function buildPerformanceData(args: {
     args.limited || args.selectedTestId == null
       ? latestTest
       : (tests.find((t) => t.id === args.selectedTestId) ?? latestTest);
+  // The raw Combine row behind shownCombineTest — same selection
+  // rule — feeds the "Where the strokes go" per-area bars.
+  const latestRow = args.tests[args.tests.length - 1] ?? null;
+  const shownCombineRow =
+    args.limited || args.selectedTestId == null
+      ? latestRow
+      : (args.tests.find((t) => t.id === args.selectedTestId) ?? latestRow);
   const viewingOlderCombine =
     shownCombineTest != null &&
     latestTest != null &&
@@ -236,6 +243,8 @@ export function buildPerformanceData(args: {
     /** The Combine test the "Combine — strokes gained" box
      *  shows (the ?test= selection, or the latest). */
     shownCombineTest,
+    /** The raw Combine row behind shownCombineTest. */
+    shownCombineRow,
     /** True when shownCombineTest is an older test, not the latest. */
     viewingOlderCombine,
     rounds: sortedRounds.map((r) => {

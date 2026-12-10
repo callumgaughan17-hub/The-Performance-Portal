@@ -294,7 +294,7 @@ export default function RoundScorecard({
         {shots.length > 0 ? (
           <>
             Hole SG is against {benchmarkName} — the same benchmark as the
-            Test Area & Performance page. Tap “Shots” on a hole to see or add its shots.
+            Performance &amp; stats page. Tap “Shots” on a hole to see or add its shots.
           </>
         ) : (
           <>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { YARDAGES, combineSource, parseScores, sgAreas, weakestAreaDetail, type CombineRow } from "@/lib/combine";
 import { handicapLabel, SgBenchmarkToggle, useSgBenchmark } from "@/app/sg-benchmark-toggle";
 import { formatSg } from "@/lib/practice";
@@ -92,6 +93,55 @@ function SgBars({
 }
 
 /**
+ * "Where the strokes go" — per-area SG bars for one Combine test,
+ * weakest first. Shared by the Test centre (inside CombinePanel,
+ * with its own benchmark toggle) and Performance & stats (inside
+ * the "Combine — strokes gained" box, following that page's
+ * benchmark toggle). `puttingTestNote` points at the putting
+ * test — on the Test centre it sits below the panel; on
+ * Performance it lives on the Test centre page.
+ */
+export function WhereStrokesGo({
+  combine,
+  benchmark,
+  handicap,
+  puttingTestNote,
+  benchmarkToggle,
+}: {
+  combine: CombineRow;
+  benchmark: "scratch" | "tour" | "handicap";
+  handicap: number | null;
+  puttingTestNote: ReactNode;
+  benchmarkToggle?: ReactNode;
+}) {
+  const against =
+    benchmark === "scratch"
+      ? "scratch"
+      : benchmark === "tour"
+        ? "a PGA Tour player"
+        : `${handicapLabel(handicap ?? null)} (modelled)`;
+  return (
+    <section className="card box-dark">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h3 className="font-display text-xl text-masters-800">Where the strokes go</h3>
+        {benchmarkToggle}
+      </div>
+      <p className="mb-4 mt-1 text-sm text-slate-500">
+        From the {combine.test_date} test ({combineSource(combine).label}). Weakest area first.
+        Driving and Approach are worked out from this test&apos;s
+        yardage numbers, against {against} (estimated). Each
+        figure is the average per shot across its yardages, so
+        one yardage can be negative while the area average is
+        positive. Short game and putting are entered by hand —
+        the Combine does not test putting, so {puttingTestNote}{" "}
+        for a measured putting figure instead.
+      </p>
+      <SgBars combine={combine} benchmark={benchmark} handicap={handicap ?? null} />
+    </section>
+  );
+}
+
+/**
  * Test display, same design as the Muse prototype: latest score,
  * previous-test change, distance from pin by yardage, SG-style
  * breakdown, test history. `limited` = Free-tier pupil: latest score
@@ -124,12 +174,6 @@ export function CombinePanel({
   viewerId?: string | null;
 }) {
   const { benchmark, setBenchmark } = useSgBenchmark(handicap ?? null, viewerId ?? null);
-  const against =
-    benchmark === "scratch"
-      ? "scratch"
-      : benchmark === "tour"
-        ? "a PGA Tour player"
-        : `${handicapLabel(handicap ?? null)} (modelled)`;
   const sorted = [...tests].sort(
     (a, b) => a.test_date.localeCompare(b.test_date) || a.id - b.id,
   );
@@ -268,27 +312,19 @@ export function CombinePanel({
             </dl>
           </section>
 
-          <section className="card box-dark">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <h3 className="font-display text-xl text-masters-800">Where the strokes go</h3>
+          <WhereStrokesGo
+            combine={shown}
+            benchmark={benchmark}
+            handicap={handicap ?? null}
+            puttingTestNote={<>take the putting test below</>}
+            benchmarkToggle={
               <SgBenchmarkToggle
                 handicap={handicap ?? null}
                 benchmark={benchmark}
                 onChange={setBenchmark}
               />
-            </div>
-            <p className="mb-4 mt-1 text-sm text-slate-500">
-              From the {shown.test_date} test ({combineSource(shown).label}). Weakest area first.
-              Driving and Approach are worked out from this test&apos;s
-              yardage numbers, against {against} (estimated). Each
-              figure is the average per shot across its yardages, so
-              one yardage can be negative while the area average is
-              positive. Short game and putting are entered by hand —
-              the Combine does not test putting, so take the putting
-              test below for a measured putting figure instead.
-            </p>
-            <SgBars combine={shown} benchmark={benchmark} handicap={handicap ?? null} />
-          </section>
+            }
+          />
 
           {sorted.length > 1 ? (
             <section className="card box-dark">

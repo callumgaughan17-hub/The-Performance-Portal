@@ -82,6 +82,8 @@ function revalidateShotPaths() {
   revalidatePath("/coach/practice");
   revalidatePath("/pupil/test-area");
   revalidatePath("/coach/test-area");
+  revalidatePath("/pupil/performance");
+  revalidatePath("/coach/performance");
   revalidatePath("/pupil/practice/shots");
   revalidatePath("/coach/practice/shots");
 }

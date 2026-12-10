@@ -5,7 +5,8 @@ import EmptyState from "@/app/empty-state";
 import SettingsSection from "@/app/settings-section";
 import { WebOnly } from "@/app/web-only";
 import { handicapLabel, SgBenchmarkToggle, useSgBenchmark } from "@/app/sg-benchmark-toggle";
-import { fmtHcp } from "@/lib/combine";
+import { WhereStrokesGo } from "@/app/combine-panel";
+import { fmtHcp, type CombineRow } from "@/lib/combine";
 import { formatSg } from "@/lib/practice";
 import {
   handicapLosses,
@@ -113,6 +114,9 @@ export type PerformanceData = {
    *  the ?test= selection, or the latest (Free pupils always
    *  see the latest). */
   shownCombineTest: PerformanceTest | null;
+  /** The raw Combine row behind shownCombineTest — feeds the
+   *  "Where the strokes go" per-area bars. Null when no test. */
+  shownCombineRow: CombineRow | null;
   /** True when shownCombineTest is an older test, not the latest. */
   viewingOlderCombine: boolean;
   /** Newest first. */
@@ -330,39 +334,21 @@ function PaidNotice({ planHref, what }: { planHref: string; what: string }) {
 }
 
 /**
- * Performance — one tidy home for strokes gained: where the shots
- * are lost, Combine SG by yardage, rounds and practice. Shared by
- * the coach and pupil pages; the server pages fetch the data and
- * pass it in. The benchmark toggle is client-side state, persisted
- * in localStorage and shared with the shot-entry page and the
+ * Performance & stats — one tidy home for strokes gained: where
+ * the shots are lost, Combine SG by yardage and the per-area
+ * "Where the strokes go" bars. Shared by the coach and pupil
+ * Performance pages; the server pages fetch the data and pass it
+ * in. The benchmark toggle is client-side state, persisted in
+ * localStorage and shared with the shot-entry page and the
  * Combine panel — all three benchmarks are pre-computed
- * server-side, so switching is instant.
- * `bare` embeds the sections in the merged Testing & Performance
- * page (the Test Area page): no page header of its own — the page
- * supplies the title and dashboard link — just the benchmark
- * toggle row, the plain-English read and the section boxes. The
- * toggle stays visible: it changes every SG figure on the page.
+ * server-side, so switching is instant. The page supplies its
+ * own title and dashboard link — this is just the handicap line,
+ * the benchmark toggle, the plain-English read and the section
+ * boxes. The toggle stays visible: it changes every SG figure
+ * on the page. Rounds and practice live on the Drills &
+ * practice page, not here.
  */
-/** vsExpected is gross minus expected score: negative means the
- * round beat the handicap expectation, positive means it fell
- * short. Say so in words — a bare signed number reads backwards
- * (a golfer reads "+2" as two better, not two worse). */
-function vsExpectedLabel(v: number): string {
-  const abs = Math.abs(v).toFixed(1);
-  if (v < 0) return `${abs} better than handicap expectation`;
-  if (v > 0) return `${abs} worse than handicap expectation`;
-  return "level with handicap expectation";
-}
-
-export default function PerformanceView({
-  data,
-  bare = false,
-}: {
-  data: PerformanceData;
-  /** Embedded in the merged Testing & Performance page — see the
-   *  comment above. */
-  bare?: boolean;
-}) {
+export default function PerformanceView({ data }: { data: PerformanceData }) {
   const { benchmark, setBenchmark } = useSgBenchmark(data.handicap, data.viewerId);
   const roundSg = data.roundSg[benchmark];
   // Approach comes from shot-by-shot rounds when they exist, and
@@ -469,14 +455,6 @@ export default function PerformanceView({
     }
   }
 
-  const avgVsExpected =
-    data.rounds.filter((r) => r.vsExpected != null).length > 0
-      ? data.rounds
-          .filter((r): r is PerformanceRound & { vsExpected: number } => r.vsExpected != null)
-          .reduce((s, r) => s + r.vsExpected, 0) /
-        data.rounds.filter((r) => r.vsExpected != null).length
-      : null;
-
   // Focus First (C) — the hero's "Watch for" line uses the goal
   // targets from the Broadie modelling (see goalTargetsFor):
   // the SG per 18 needed in each category to play to the goal
@@ -563,9 +541,8 @@ export default function PerformanceView({
     .reverse()
     .filter((r) => r.shotSg[benchmark] != null);
 
-  // Shared by the standalone header and the bare (embedded)
-  // header: the handicap line and the plain-English read stay
-  // outside the boxes in both renderings.
+  // The handicap line and the plain-English read stay outside
+  // the boxes.
   const handicapLine = (
     <p className="mt-1 text-sm text-slate-600">
       Current handicap: <span className="font-semibold">{fmtHcp(data.handicap)}</span>
@@ -593,45 +570,17 @@ export default function PerformanceView({
 
   return (
     <div className="space-y-5">
-      {bare ? (
-        <>
-          {/* Embedded in the merged Testing & Performance page:
-            the page supplies the title and dashboard link, so this
-            is just the handicap line and the benchmark toggle. */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {handicapLine}
-            <SgBenchmarkToggle
-              handicap={data.handicap}
-              benchmark={benchmark}
-              onChange={setBenchmark}
-            />
-          </div>
-          {plainEnglish}
-        </>
-      ) : (
-        <>
-          <section className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h1 className="font-display text-2xl font-bold text-masters-800">Performance</h1>
-              <p className="text-sm text-slate-500">
-                Strokes gained, Combine and rounds — for {data.pupilName}.
-              </p>
-              {handicapLine}
-            </div>
-            <div className="flex items-center gap-2">
-              <SgBenchmarkToggle
-                handicap={data.handicap}
-                benchmark={benchmark}
-                onChange={setBenchmark}
-              />
-              <Link href={data.dashboardHref} className="text-sm font-semibold text-masters-700 underline">
-                ← Dashboard
-              </Link>
-            </div>
-          </section>
-          {plainEnglish}
-        </>
-      )}
+      {/* The page supplies the title and dashboard link, so this
+        is just the handicap line and the benchmark toggle. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {handicapLine}
+        <SgBenchmarkToggle
+          handicap={data.handicap}
+          benchmark={benchmark}
+          onChange={setBenchmark}
+        />
+      </div>
+      {plainEnglish}
 
       {/* Focus First (C) — the single biggest leak, in plain
         words, with the cause, the drill to fix it and what to
@@ -871,7 +820,7 @@ export default function PerformanceView({
         ) : data.tests.length === 0 ? (
           <EmptyState
             title="No Combine test yet"
-            ctaHref={bare ? "#add-a-test" : data.combineHref}
+            ctaHref={`${data.combineHref}#add-a-test`}
             ctaLabel="Add a Combine test"
           >
             Once the first test is in, this page shows strokes gained for
@@ -935,6 +884,25 @@ export default function PerformanceView({
               average.
             </p>
 
+            {/* "Where the strokes go" — per-area SG for the shown
+              test, weakest first. The full test detail lives on
+              the Test centre page. */}
+            {shown && data.shownCombineRow ? (
+              <WhereStrokesGo
+                combine={data.shownCombineRow}
+                benchmark={benchmark}
+                handicap={data.handicap}
+                puttingTestNote={
+                  <Link
+                    href={`${data.combineHref}#putting-test`}
+                    className="font-semibold text-masters-700 underline"
+                  >
+                    take the putting test in the Test centre
+                  </Link>
+                }
+              />
+            ) : null}
+
             {data.tests.length > 1 ? (
               <>
                 <h3 className="font-display text-lg text-masters-800">SG trend by test</h3>
@@ -979,11 +947,11 @@ export default function PerformanceView({
               </>
             ) : null}
             <p>
-              {/* Merged page: the full Combine tests live in the
-                box below on this same page — jump to it (the
-                anchor opens the box) instead of leaving. */}
+              {/* The full Combine tests live on the Test centre
+                page — jump to them there (the anchor opens the
+                box) instead of staying here. */}
               <Link
-                href={bare ? "#combine-tests" : data.combineHref}
+                href={`${data.combineHref}#combine-tests`}
                 className="text-sm font-semibold text-masters-700 underline"
               >
                 See the full Combine tests →
@@ -991,131 +959,6 @@ export default function PerformanceView({
             </p>
           </>
         )}
-      </SettingsSection>
-
-      {/* Rounds */}
-      <SettingsSection
-        title="Rounds"
-        summary={
-          data.rounds.length > 0
-            ? `${data.rounds.length} round${data.rounds.length === 1 ? "" : "s"} · SG putting ${formatSg(data.puttingSgPer18[benchmark])}/18${benchmark === "handicap" ? " (handicap-adjusted)" : ""}`
-            : "No rounds yet"
-        }
-        contentClassName="space-y-3 pt-3"
-      >
-        {data.limited ? (
-          <PaidNotice planHref={data.planHref} what="Logging rounds and SG putting trends" />
-        ) : data.rounds.length === 0 ? (
-          <EmptyState
-            title="No rounds logged yet"
-            ctaHref={data.practiceHref}
-            ctaLabel="Log your first round"
-          >
-            Log a round and this page tracks score against your handicap
-            expectation, plus the strokes-gained putting trend.
-          </EmptyState>
-        ) : (
-          <>
-            <p className="text-sm text-slate-600">
-              SG putting (rolling, per 18 holes):{" "}
-              <span className="font-semibold">
-                {formatSg(data.puttingSgPer18[benchmark])}
-              </span>
-              {benchmark === "handicap"
-                ? " (includes the modelled handicap adjustment)"
-                : null}
-              {avgVsExpected != null && data.handicap != null ? (
-                <>
-                  {" · "}Average vs handicap expectation:{" "}
-                  <span className="font-semibold">
-                    {vsExpectedLabel(avgVsExpected)}
-                  </span>
-                </>
-              ) : null}
-            </p>
-            <ul className="divide-y divide-slate-100">
-              {recentRounds.map((r) => (
-                <li key={r.id} className="py-2.5">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="font-semibold text-slate-900">
-                      {r.grossScore}{" "}
-                      <span className="font-normal text-slate-500">
-                        ({r.grossScore - r.par > 0 ? "+" : ""}
-                        {r.grossScore - r.par} vs par {r.par}
-                        {r.holes === 9 ? " · 9 holes" : ""})
-                      </span>
-                    </p>
-                    <p className="shrink-0 text-sm text-slate-500">{r.roundDate}</p>
-                  </div>
-                  <p className="text-sm text-slate-500">
-                    {r.course || "Course not noted"} · GIR {r.gir}/{r.holes} ·{" "}
-                    {r.putts} putts
-                    {r.sgPuttingPer18[benchmark] != null ? ` · SG putting${benchmark === "handicap" ? " (handicap-adjusted)" : ""} ${formatSg(r.sgPuttingPer18[benchmark])} / 18` : ""}
-                    {r.vsExpected != null
-                      ? ` · ${vsExpectedLabel(r.vsExpected)}`
-                      : ""}
-                  </p>
-                  {r.shotSg[benchmark] != null && r.shotSgByCategory[benchmark] ? (
-                    <p className="text-sm text-slate-600">
-                      Shot-by-shot SG{" "}
-                      <span className="font-semibold">
-                        {formatSg(r.shotSg[benchmark])}
-                      </span>
-                      {" · "}Tee {formatSg(r.shotSgByCategory[benchmark]!.tee)}
-                      {" · "}Approach {formatSg(r.shotSgByCategory[benchmark]!.approach)}
-                      {" · "}Around {formatSg(r.shotSgByCategory[benchmark]!.around)}
-                      {" · "}Putting {formatSg(r.shotSgByCategory[benchmark]!.putting)}
-                      {` (${r.shots} shots, ${r.holesWithShots} holes)`}
-                    </p>
-                  ) : null}
-                  <p className="mt-0.5">
-                    <Link
-                      href={`${data.shotsBase}?round=${r.id}`}
-                      className="text-sm font-semibold text-masters-700 underline"
-                    >
-                      {r.shots > 0
-                        ? `Shots (${r.shots}) — add or edit`
-                        : "Add shots — strokes gained"}
-                    </Link>
-                  </p>
-                </li>
-              ))}
-            </ul>
-            <p>
-              <Link href={data.practiceHref} className="text-sm font-semibold text-masters-700 underline">
-                See practice &amp; rounds →
-              </Link>
-            </p>
-          </>
-        )}
-      </SettingsSection>
-
-      {/* Practice */}
-      <SettingsSection
-        title="Practice"
-        summary={`Streak ${data.practice.streak}d · ${data.practice.sessionsThisWeek} this week`}
-        contentClassName="space-y-3 pt-3"
-      >
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-xl bg-slate-100 px-2 py-3">
-            <p className="text-[11px] font-bold tracking-wide text-slate-500">THIS WEEK</p>
-            <p className="font-display text-2xl text-slate-900">{data.practice.sessionsThisWeek}</p>
-          </div>
-          <div className="rounded-xl bg-slate-100 px-2 py-3">
-            <p className="text-[11px] font-bold tracking-wide text-slate-500">STREAK</p>
-            <p className="font-display text-2xl text-slate-900">{data.practice.streak}d</p>
-          </div>
-          <div className="rounded-xl bg-slate-100 px-2 py-3">
-            <p className="text-[11px] font-bold tracking-wide text-slate-500">SESSIONS</p>
-            <p className="font-display text-2xl text-slate-900">{data.practice.totalSessions}</p>
-          </div>
-        </div>
-        <p className="text-sm text-slate-500">{data.practice.lastPractised}</p>
-        <p>
-          <Link href={data.practiceHref} className="text-sm font-semibold text-masters-700 underline">
-            See practice &amp; rounds →
-          </Link>
-        </p>
       </SettingsSection>
 
       <SettingsSection title="How these numbers are worked out" contentClassName="pt-3">

@@ -806,7 +806,7 @@ export function scaleRoundSGPer18(sg: RoundSG, holes: number): Record<SgCategory
 
 /**
  * Rolling per-18 SG by category across rounds with shots (newest
- * first, up to `take` rounds — the Test Area & Performance page
+ * first, up to `take` rounds — the Performance & stats page
  * uses the last 5). Null when no round has shots.
  */
 export function averageRoundSGPer18(
@@ -844,7 +844,7 @@ export function averageRoundSGPer18(
 }
 
 /**
- * Where the Approach number on the Test Area & Performance page comes from:
+ * Where the Approach number on the Performance & stats page comes from:
  * shot-by-shot rounds when they exist, otherwise the Combine
  * estimate (labelled "estimated from Combine" in the UI).
  */

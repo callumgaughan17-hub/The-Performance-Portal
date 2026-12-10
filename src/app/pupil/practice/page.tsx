@@ -231,8 +231,8 @@ export default async function PupilPracticePage() {
       </section>
 
       <p>
-        <Link href="/pupil/test-area#where-you-lose-shots" className="text-sm font-semibold text-masters-700 underline">
-          See the Test Area &amp; Performance page — strokes gained, rounds and practice in one place →
+        <Link href="/pupil/performance#where-you-lose-shots" className="text-sm font-semibold text-masters-700 underline">
+          See Performance &amp; stats — strokes gained in one place →
         </Link>
       </p>
 

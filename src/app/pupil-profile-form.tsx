@@ -17,7 +17,7 @@ import { SubmitButton } from "@/app/submit-button";
  *
  * Handicap is NOT edited here: current handicap lives in
  * Targets & Goals and is shown read-only on the profile page with
- * a link to /pupil/test-area to change it.
+ * a link to /pupil/performance to change it.
  *
  * Tracking system IS edited here: the pupil's own system, or
  * "Same as my coach" which resolves to the coach's system at save

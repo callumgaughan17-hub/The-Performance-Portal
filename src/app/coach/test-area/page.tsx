@@ -5,11 +5,6 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { YARDAGES, type CombineRow } from "@/lib/combine";
-import type { PracticeLogRow, RoundRow } from "@/lib/practice";
-import { fetchRoundShots } from "@/lib/practice";
-import type { DrillRow } from "@/lib/round-drills";
-import PerformanceView from "@/app/performance-view";
-import { buildPerformanceData } from "@/app/performance-data";
 import {
   TEST_SOURCES,
   defaultTestSource,
@@ -24,16 +19,13 @@ import { PuttingTestPanel } from "@/app/putting-test-panel";
 import PuttingTestForm from "@/app/putting-test-form";
 import { fetchPuttingTests, type PuttingTestRow } from "@/lib/putting-test";
 import { addCombine } from "@/app/actions-stage2";
-import { TargetsGoalsForm } from "@/app/targets-goals-form";
 import { SubmitButton } from "@/app/submit-button";
 import EmptyState from "@/app/empty-state";
 import SettingsSection from "@/app/settings-section";
-import { fmtHcp } from "@/lib/combine";
 
-/** Coach Testing & Performance — pick a pupil, see their tests
-    and strokes gained, add a test, edit goals. The old Performance
-    page is merged in here (its sections render first, via
-    PerformanceView `bare`); /coach/performance now redirects here. */
+/** Coach Test centre — pick a pupil, see their tests, add a
+    test. Strokes gained and Targets & Goals live on the
+    Performance & stats page (/coach/performance). */
 export default async function CoachCombinePage({
   searchParams,
 }: {
@@ -92,71 +84,12 @@ export default async function CoachCombinePage({
   // Latest Combine test — tests arrive oldest first.
   const latestTest = (tests ?? [])[(tests ?? []).length - 1] ?? null;
 
-  // Performance sections (merged in from the old Performance
-  // page): rounds, shots, practice logs and the drill library.
-  const { data: rounds } = pupil
-    ? await supabase
-        .from("rounds")
-        .select("*")
-        .eq("pupil_id", pupil.id)
-        .order("round_date", { ascending: false })
-        .order("id", { ascending: false })
-    : { data: [] as RoundRow[] };
-  // Round shots: [] when the round_shots table does not exist yet
-  // (schema-round-shots.sql not run) — the page still renders.
-  const shots = pupil
-    ? await fetchRoundShots(
-        supabase,
-        (rounds ?? []).map((r) => (r as RoundRow).id),
-      )
-    : [];
-  const { data: logs } = pupil
-    ? await supabase
-        .from("practice_logs")
-        .select("id, log_date")
-        .eq("pupil_id", pupil.id)
-    : { data: [] as PracticeLogRow[] };
-  // Drill library for the suggested-drills lines (display-only).
-  const { data: drills } = pupil
-    ? await supabase
-        .from("drills")
-        .select("id, title, category, focus_area, is_basic")
-        .order("id", { ascending: true })
-    : { data: [] as DrillRow[] };
-  // combineHref points at this page, so the SG-trend rows open
-  // the old test here (?test=<id>) and ?pupil= is preserved.
-  const performanceData = pupil
-    ? buildPerformanceData({
-        pupilName: pupil.full_name ?? pupil.email,
-        dashboardHref: "/coach",
-        combineHref: `/coach/test-area?pupil=${pupil.id}`,
-        practiceHref: `/coach/practice?pupil=${pupil.id}`,
-        shotsBase: "/coach/practice/shots",
-        planHref: "/coach/settings",
-        viewerId: session.userId,
-        handicap: goals?.current_handicap ?? null,
-        goalHandicap: goals?.goal_handicap ?? null,
-        limited: false,
-        tests: (tests ?? []) as CombineRow[],
-        selectedTestId: Number.isFinite(selectedTestId) ? selectedTestId : null,
-        rounds: (rounds ?? []) as RoundRow[],
-        shots,
-        logs: (logs ?? []) as PracticeLogRow[],
-        // Putting tests: [] when the putting_tests table does not
-        // exist yet — the putting fallback then stays the 32-putt
-        // comparison.
-        puttingTests,
-        drills: (drills ?? []) as DrillRow[],
-        drillsHref: `/coach/practice?pupil=${pupil.id}#drill-library`,
-      })
-    : null;
-
   return (
     <div className="space-y-5">
       <section className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold text-masters-800">Testing &amp; Performance</h1>
-          <p className="text-sm text-slate-500">Skills tests, Targets &amp; Goals and strokes gained, per pupil.</p>
+          <h1 className="font-display text-2xl font-bold text-masters-800">Test centre</h1>
+          <p className="text-sm text-slate-500">Skills tests — Combine, putting and imports, per pupil.</p>
         </div>
         <Link href="/coach" className="text-sm font-semibold text-masters-700 underline">
           ← Dashboard
@@ -190,26 +123,6 @@ export default async function CoachCombinePage({
 
           {pupil ? (
             <>
-              {/* Performance is merged into this page now — the
-                synthesis section below is the same content the old
-                Performance page showed. */}
-              <p>
-                <Link
-                  href="#where-you-lose-shots"
-                  className="text-sm font-semibold text-masters-700 underline"
-                >
-                  See where you lose shots — strokes gained by yardage →
-                </Link>
-              </p>
-
-              {/* "Where you lose shots" is the merged page's
-                headline and the only box that starts open — the
-                Combine tests box below starts collapsed (its
-                header keeps "Latest: {score}"). */}
-              {performanceData ? (
-                <PerformanceView data={performanceData} bare />
-              ) : null}
-
               <SettingsSection
                 title="Combine tests"
                 id="combine-tests"
@@ -242,7 +155,14 @@ export default async function CoachCombinePage({
                 <p className="text-sm text-slate-500">
                   Foot by foot, 3 to 20 feet — the Combine does not
                   test putting, so this is the measured putting
-                  figure the Where you lose shots section above falls
+                  figure the{" "}
+                  <Link
+                    href={`/coach/performance?pupil=${pupil.id}#where-you-lose-shots`}
+                    className="font-semibold text-masters-700 underline"
+                  >
+                    Where you lose shots
+                  </Link>{" "}
+                  section on the Performance &amp; stats page falls
                   back to.
                 </p>
                 <PuttingTestPanel
@@ -372,23 +292,6 @@ export default async function CoachCombinePage({
                   Save test
                 </SubmitButton>
                 </form>
-              </SettingsSection>
-
-              <SettingsSection
-                title="Targets &amp; Goals"
-                id="targets-goals"
-                summary={
-                  goals
-                    ? `Current ${fmtHcp(goals.current_handicap)} → Goal ${fmtHcp(goals.goal_handicap)}`
-                    : "Not set yet"
-                }
-              >
-                <TargetsGoalsForm
-                  pupilId={pupil.id}
-                  pupilLabel={pupil.full_name ?? pupil.email}
-                  goals={goals}
-                  bare
-                />
               </SettingsSection>
             </>
           ) : null}

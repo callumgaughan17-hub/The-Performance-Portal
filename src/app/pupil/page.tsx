@@ -355,7 +355,7 @@ export default async function PupilDashboard() {
             <DashChecklist
               title="Getting started"
             steps={[
-              { label: "Set your handicap goal", href: "/pupil/test-area", done: hasGoal },
+              { label: "Set your handicap goal", href: "/pupil/performance", done: hasGoal },
               {
                 label: "Upload your first swing",
                 href: "/pupil/swings",
@@ -533,7 +533,7 @@ export default async function PupilDashboard() {
                 Set your current handicap and a goal in Targets &amp; Goals to track your progress here.
               </p>
             )}
-            <Link href="/pupil/test-area" className="dash-btn dash-btn-primary mt-3">
+            <Link href="/pupil/performance" className="dash-btn dash-btn-primary mt-3">
               {hasGoal ? "See Targets & Goals" : "Set your goal"}
             </Link>
           </section>
