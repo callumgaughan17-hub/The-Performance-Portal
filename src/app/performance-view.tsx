@@ -260,27 +260,6 @@ function goalTargetsFor(
   };
 }
 
-/** Traffic-light colour from the gap between the current SG per
- *  18 and the goal target: green at or above the target, amber
- *  within 1 shot, red more than 1 short. Null when either side
- *  is missing, so no dot is shown rather than a guessed one. */
-function ragFor(
-  current: number | null,
-  target: number | null,
-): "green" | "amber" | "red" | null {
-  if (current == null || target == null) return null;
-  if (current >= target) return "green";
-  if (current >= target - 1) return "amber";
-  return "red";
-}
-
-function TrafficDot({ rag }: { rag: "green" | "amber" | "red" | null }) {
-  if (rag == null) return null;
-  const colour =
-    rag === "green" ? "bg-masters-600" : rag === "amber" ? "bg-amber-400" : "bg-red-400";
-  return <span aria-label={rag} className={`h-3.5 w-3.5 shrink-0 rounded-full ${colour}`} />;
-}
-
 /** Greens in regulation across the given rounds, as a whole
  *  percent — null when there are no rounds. */
 function girPct(rounds: PerformanceRound[]): number | null {
@@ -498,10 +477,10 @@ export default function PerformanceView({
         data.rounds.filter((r) => r.vsExpected != null).length
       : null;
 
-  // Focus First (C) + Traffic Lights (B) — the B+C+D stack.
-  // Goal targets come from the Broadie modelling (see
-  // goalTargetsFor): the SG per 18 needed in each category to
-  // play to the goal handicap, under the selected benchmark.
+  // Focus First (C) — the hero's "Watch for" line uses the goal
+  // targets from the Broadie modelling (see goalTargetsFor):
+  // the SG per 18 needed in each category to play to the goal
+  // handicap, under the selected benchmark.
   const targets = goalTargetsFor(benchmark, data.handicap, data.goalHandicap);
   const categoryLabels: Record<SgCategory, string> = {
     tee: "Off the tee",
@@ -577,22 +556,6 @@ export default function PerformanceView({
     heroWorst != null && targets != null && data.goalHandicap != null
       ? `Watch for: ${categoryLabels[heroWorst.category]} ${formatSg(heroWorst.value)} now, ${formatSg(targets[heroWorst.category])} plays to your goal of ${fmtHcp(data.goalHandicap)}`
       : null;
-  const trafficRows = (["tee", "approach", "around", "putting"] as const).map((c) => {
-    const value = per18[c];
-    const target = targets?.[c] ?? null;
-    return {
-      category: c,
-      value,
-      target,
-      rag: ragFor(value, target),
-      stat:
-        c === "approach" && gir != null
-          ? `GIR ${gir}% · ${roundsWord}`
-          : c === "putting" && putts18 != null
-            ? `${putts18.toFixed(1)} putts per 18 · ${roundsWord}`
-            : null,
-    };
-  });
   // SG trend for D: per-18 totals for the recent rounds with
   // shots, oldest first. Needs at least two such rounds, else
   // the trend is a single dot and is omitted rather than drawn.
@@ -700,62 +663,6 @@ export default function PerformanceView({
               : ""}
           </p>
         </div>
-      ) : null}
-
-      {/* Traffic Lights (B) — each area green, amber or red
-        against the level needed to play to the goal handicap.
-        Paid SG detail, so Free pupils never see it. Without a
-        goal handicap there is no target to measure against, so
-        the figures are coloured by whether they gain or lose. */}
-      {!data.limited ? (
-        <SettingsSection
-          title={
-            data.goalHandicap != null
-              ? "Traffic lights — vs your goal"
-              : "Traffic lights — strokes gained"
-          }
-          id="traffic-lights"
-          defaultOpen
-          contentClassName="space-y-3 pt-3"
-        >
-          <ul className="space-y-2.5">
-            {trafficRows.map((row) => (
-              <li key={row.category} className="space-y-1 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                  <TrafficDot rag={row.rag} />
-                  <span className="w-36 shrink-0 font-medium text-slate-700">
-                    {categoryLabels[row.category]}
-                  </span>
-                  {row.value != null ? (
-                    <>
-                      <span
-                        className={`font-semibold ${
-                          row.value >= 0 ? "text-masters-700" : "text-red-600"
-                        }`}
-                      >
-                        {formatSg(row.value)} / 18
-                      </span>
-                      {row.target != null ? (
-                        <span className="text-slate-500">Target {formatSg(row.target)}</span>
-                      ) : null}
-                    </>
-                  ) : (
-                    <span className="text-sm text-slate-400">Needs shot-by-shot rounds</span>
-                  )}
-                </div>
-                {row.stat ? <p className="pl-6 text-xs text-slate-500">{row.stat}</p> : null}
-              </li>
-            ))}
-          </ul>
-          <p className="text-xs leading-5 text-slate-500">
-            {data.goalHandicap != null
-              ? `Dots compare each area's strokes gained per 18 (against ${against}) with the level needed to play to your goal of ${fmtHcp(data.goalHandicap)} — green is at or above the target, amber within 1 shot, red more than 1 short. Targets are modelled from the same Broadie tables as “My handicap” (long game split 14 drives / 24 approaches).`
-              : "Set a goal handicap in Targets & Goals and these rows gain green / amber / red targets for it — until then the figures are coloured by whether they gain or lose."}
-            {roundSg == null
-              ? " Log a shot-by-shot round for the traffic-light read."
-              : ""}
-          </p>
-        </SettingsSection>
       ) : null}
 
       {/* Where you lose shots — or gain the least, when every
