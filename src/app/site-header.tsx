@@ -39,6 +39,7 @@ const COACH_LINKS: MenuLink[] = [
 const PUPIL_LINKS: MenuLink[] = [
   { href: "/pupil", label: "Dashboard" },
   { href: "/pupil/swings", label: "My swings" },
+  { href: "/pupil/practice", label: "Practice & drills" },
   { href: "/pupil/test-area", label: "Test centre" },
   { href: "/pupil/performance", label: "Performance & stats" },
   { href: "/pupil/practice", label: "Log practice" },
