@@ -3,12 +3,13 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getSessionProfile } from "@/lib/stage2";
+import { getSessionProfile, getPupilPhotoUrl } from "@/lib/stage2";
 import { getPlanView } from "@/app/actions-stage9";
 import { profileDetails } from "@/lib/profile";
 import { fmtDay, fmtDayYear } from "@/lib/booking";
 import { fmtHcp } from "@/lib/combine";
 import { PupilProfileForm } from "@/app/pupil-profile-form";
+import PupilPhotoUploadForm from "@/app/pupil/photo-upload-form";
 import PushSubscribeToggle from "@/app/push-subscribe-toggle";
 import { TargetsGoalsForm, type TargetsGoalsValues } from "@/app/targets-goals-form";
 import SettingsSection from "@/app/settings-section";
@@ -78,6 +79,10 @@ export default async function PupilProfilePage() {
     plan?.subscription?.cancel_at_period_end
       ? (plan.subscription.current_period_end ?? null)
       : null;
+  // The pupil's own photo: profiles.photo_url holds a private
+  // storage path for pupils, so mint a 1-hour signed URL here
+  // (null when no photo — the form falls back to initials).
+  const pupilPhotoUrl = await getPupilPhotoUrl(pupil.photo_url ?? null);
 
   return (
     <div className="space-y-5">
@@ -103,6 +108,16 @@ export default async function PupilProfilePage() {
           launchMonitor={pupil.launch_monitor ?? null}
           coachLaunchMonitor={coach?.launch_monitor ?? null}
           bare
+        />
+      </SettingsSection>
+
+      <SettingsSection
+        title="Profile photo"
+        summary={pupilPhotoUrl ? "Photo set" : "No photo yet"}
+      >
+        <PupilPhotoUploadForm
+          photoUrl={pupilPhotoUrl}
+          name={pupil.full_name ?? pupil.email}
         />
       </SettingsSection>
 

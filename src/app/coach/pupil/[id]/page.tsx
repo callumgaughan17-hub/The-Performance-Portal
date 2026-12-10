@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/server";
-import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
+import { getSessionProfile, getScopedPupil, getPupilPhotoUrl } from "@/lib/stage2";
 import { profileDetails, handednessLabel } from "@/lib/profile";
 import { fmtHcp } from "@/lib/combine";
 import { launchMonitorLabel, testSource } from "@/lib/launch-monitor";
@@ -68,6 +68,9 @@ export default async function CoachPupilProfilePage(props: {
   // to the coach dashboard.
   const pupil = await getScopedPupil(props.params.id, session);
   if (!pupil) redirect("/coach");
+  // The pupil's photo (Stage 5): a 1-hour signed URL, or null —
+  // the header falls back to just the name when there is none.
+  const pupilPhotoUrl = await getPupilPhotoUrl(pupil.photo_url ?? null);
   const details = profileDetails(pupil);
 
   const admin = createAdminClient();
@@ -186,11 +189,20 @@ export default async function CoachPupilProfilePage(props: {
   return (
     <div className="space-y-5">
       <section className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-masters-800">
-            {pupil.full_name ?? pupil.email}
-          </h1>
-          <p className="text-sm text-slate-500">{pupil.email}</p>
+        <div className="flex items-center gap-3">
+          {pupilPhotoUrl ? (
+            <img
+              src={pupilPhotoUrl}
+              alt=""
+              className="h-14 w-14 shrink-0 rounded-full object-cover"
+            />
+          ) : null}
+          <div>
+            <h1 className="font-display text-2xl font-bold text-masters-800">
+              {pupil.full_name ?? pupil.email}
+            </h1>
+            <p className="text-sm text-slate-500">{pupil.email}</p>
+          </div>
         </div>
         <Link href="/coach/settings" className="text-sm font-semibold text-masters-700 underline">
           ← Back to Settings

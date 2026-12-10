@@ -27,7 +27,15 @@ export type ProfileRow = {
   stripe_account_id?: string | null;
   /** Public profile photo URL (schema-coach-photo.sql). Null until
    * the coach uploads one in Coach Settings. Shown on the public
-   * coach page and to the coach's pupils. */
+   * coach page and to the coach's pupils.
+   *
+   * For PUPILS the same column holds a private-bucket storage path
+   * instead — "pupil-photos/<pupil_id>/photo.<ext>" in the
+   * swing-videos bucket (Stage 5 reorganisation). It is NOT a
+   * public URL: render it only through getPupilPhotoUrl, which
+   * mints a 1-hour signed URL. Pupil photos are never on public
+   * pages — only the pupil's own profile page and their coach's
+   * pupil views. */
   photo_url?: string | null;
 };
 
@@ -96,4 +104,16 @@ export async function getSwingVideoUrl(videoPath: string | null): Promise<string
 /** Signed playback URL for a drill demo video (same bucket, 1 hour). */
 export async function getDrillVideoUrl(videoPath: string | null): Promise<string | null> {
   return getStorageVideoUrl(videoPath);
+}
+
+/**
+ * Signed view URL for a pupil's profile photo (same private bucket,
+ * 1 hour). Pupils store a storage path in profiles.photo_url —
+ * "pupil-photos/<pupil_id>/photo.<ext>" — never a public URL, so
+ * this is the only way to render one. A stale or non-path value
+ * just comes back null and the caller falls back to initials.
+ */
+export async function getPupilPhotoUrl(photoPath: string | null): Promise<string | null> {
+  if (!photoPath || photoPath.startsWith("http")) return null;
+  return getStorageVideoUrl(photoPath);
 }

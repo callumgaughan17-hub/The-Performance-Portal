@@ -141,3 +141,168 @@ export async function savePupilProfile(
   revalidatePath("/pupil/performance");
   return { ok: true };
 }
+
+/* ------------------------------------------------------------------ */
+/* Pupil profile photo (Stage 5 reorganisation)                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Pupil profile photo — same signed-upload pattern as the coach
+ * photo (actions-settings.ts) and drill videos (actions-stage2.ts),
+ * but PRIVATE: the file lives in the swing-videos bucket under
+ * "pupil-photos/<pupil_id>/photo.<ext>" and profiles.photo_url
+ * stores that storage path (never a public URL). It is rendered
+ * only through getPupilPhotoUrl (lib/stage2.ts), which mints a
+ * 1-hour signed URL — so the photo is visible to the pupil and
+ * their coach only, never on public pages. The 6-month swing
+ * tidy-up only ever touches rows from the swings table, so
+ * pupil-photos paths are never tidied away.
+ *
+ * The bucket has no mime allow-list or size cap of its own, so
+ * the checks here (image only, max 5 MB) are the enforcement.
+ */
+
+const PUPIL_PHOTO_BUCKET = "swing-videos";
+const PUPIL_PHOTO_MIMES = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+} as const;
+type PupilPhotoMime = keyof typeof PUPIL_PHOTO_MIMES;
+const PUPIL_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+function pupilPhotoPath(userId: string, mime: PupilPhotoMime): string {
+  return `pupil-photos/${userId}/photo.${PUPIL_PHOTO_MIMES[mime]}`;
+}
+
+function isPupilPhotoPath(userId: string, path: string): boolean {
+  return (["jpg", "png", "webp"] as const).some(
+    (ext) => path === `pupil-photos/${userId}/photo.${ext}`,
+  );
+}
+
+async function requirePupil(): Promise<{ userId: string } | null> {
+  const session = await getSessionProfile();
+  if (!session || session.profile.role !== "pupil") return null;
+  return { userId: session.userId };
+}
+
+/**
+ * Step 1 of a pupil photo upload: validate the file (image only,
+ * max 5 MB) and mint a signed upload URL. The browser uploads the
+ * file straight to Supabase Storage, then calls savePupilPhoto
+ * (step 2).
+ */
+export async function getPupilPhotoUploadUrl(input: {
+  fileName: string;
+  mime: string;
+  sizeBytes: number;
+}): Promise<{ token: string; path: string }> {
+  const session = await requirePupil();
+  if (!session) {
+    throw new Error("Only pupils upload a profile photo. Sign in as a pupil first.");
+  }
+  const mime = input.mime as PupilPhotoMime;
+  if (!(mime in PUPIL_PHOTO_MIMES)) {
+    throw new Error("Choose a JPG, PNG or WebP photo.");
+  }
+  if (input.sizeBytes > PUPIL_PHOTO_MAX_BYTES) {
+    throw new Error("That photo is over 5 MB — pick a smaller one.");
+  }
+  const path = pupilPhotoPath(session.userId, mime);
+  const admin = createAdminClient();
+  const { data, error } = await admin.storage
+    .from(PUPIL_PHOTO_BUCKET)
+    .createSignedUploadUrl(path);
+  if (error || !data) {
+    throw new Error(error?.message ?? "Could not start the upload. Try again.");
+  }
+  return { token: data.token, path: data.path };
+}
+
+/**
+ * Step 2 of a pupil photo upload: save the storage path of the
+ * file just uploaded to profiles.photo_url. The path must be the
+ * pupil's own stable photo path — a path for anyone else is
+ * refused. Any previous extension of the same photo is tidied
+ * away best-effort, so the bucket never keeps a stale copy.
+ */
+export async function savePupilPhoto(photoPath: string): Promise<PupilProfileResult> {
+  const session = await requirePupil();
+  if (!session) return { ok: false, error: "Sign in first." };
+  if (!isPupilPhotoPath(session.userId, photoPath)) {
+    return {
+      ok: false,
+      error: "That photo path doesn't look right — try uploading again.",
+    };
+  }
+  const admin = createAdminClient();
+  const stale = (["jpg", "png", "webp"] as const)
+    .filter((ext) => photoPath !== `pupil-photos/${session.userId}/photo.${ext}`)
+    .map((ext) => `pupil-photos/${session.userId}/photo.${ext}`);
+  try {
+    await admin.storage.from(PUPIL_PHOTO_BUCKET).remove(stale);
+  } catch {
+    // Best effort only — a stale copy is invisible, never fatal.
+  }
+  const { error } = await admin
+    .from("profiles")
+    .update({ photo_url: photoPath })
+    .eq("id", session.userId)
+    .eq("role", "pupil");
+  if (error) {
+    if (/photo_url/.test(error.message)) {
+      return {
+        ok: false,
+        error: "Profile photos are still being set up — try again shortly.",
+      };
+    }
+    return { ok: false, error: error.message };
+  }
+  revalidatePath("/pupil/profile");
+  revalidatePath("/coach");
+  revalidatePath(`/coach/pupil/${session.userId}`);
+  return { ok: true };
+}
+
+/**
+ * Remove the pupil's profile photo: delete the file from storage
+ * (best effort) and clear profiles.photo_url. The profile page
+ * and coach views fall back to the initials avatar.
+ */
+export async function removePupilPhoto(): Promise<PupilProfileResult> {
+  const session = await requirePupil();
+  if (!session) return { ok: false, error: "Sign in first." };
+  const admin = createAdminClient();
+  const { data: profile } = await admin
+    .from("profiles")
+    .select("photo_url")
+    .eq("id", session.userId)
+    .single();
+  const stored = (profile as { photo_url: string | null } | null)?.photo_url;
+  if (stored && isPupilPhotoPath(session.userId, stored)) {
+    try {
+      await admin.storage.from(PUPIL_PHOTO_BUCKET).remove([stored]);
+    } catch {
+      // Best effort only — the column clear below is what matters.
+    }
+  }
+  const { error } = await admin
+    .from("profiles")
+    .update({ photo_url: null })
+    .eq("id", session.userId)
+    .eq("role", "pupil");
+  if (error) {
+    if (/photo_url/.test(error.message)) {
+      return {
+        ok: false,
+        error: "Profile photos are still being set up — try again shortly.",
+      };
+    }
+    return { ok: false, error: error.message };
+  }
+  revalidatePath("/pupil/profile");
+  revalidatePath("/coach");
+  revalidatePath(`/coach/pupil/${session.userId}`);
+  return { ok: true };
+}

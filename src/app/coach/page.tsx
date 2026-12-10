@@ -15,6 +15,7 @@ import {
   startCoachTrialIfEligible,
 } from "@/lib/coach-billing";
 import { getUnreadCounts } from "@/lib/messages";
+import { getPupilPhotoUrl } from "@/lib/stage2";
 import { ensureWelcomeNotification } from "@/lib/notify";
 import { GiftButtons } from "@/app/coach/gift-buttons";
 import { fmtDay, fmtDayYear, isoDay as bookingIsoDay, mondayOfIso, parseIsoDay } from "@/lib/booking";
@@ -146,6 +147,20 @@ export default async function CoachDashboard() {
     .eq("coach_id", user.id)
     .eq("role", "pupil")
     .order("created_at", { ascending: true });
+
+  // Pupil profile photos (Stage 5): mint 1-hour signed URLs for
+  // pupils who have one — the dashboard rows show the photo
+  // instead of the initials avatar. Pupils without a photo keep
+  // initials; a mint failure just leaves the photo out.
+  const photoByPupil = new Map<string, string>();
+  await Promise.all(
+    (pupils ?? []).map(async (p) => {
+      const url = await getPupilPhotoUrl(
+        (p as { photo_url?: string | null }).photo_url ?? null,
+      );
+      if (url) photoByPupil.set(p.id as string, url);
+    }),
+  );
 
   const counts = await getUnreadCounts(supabase, user.id, "coach");
 
@@ -712,9 +727,17 @@ export default async function CoachDashboard() {
                   key={p.id}
                   header={
                     <span className="flex items-center gap-3">
-                      <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0d9488] text-sm font-bold text-white ring-2 ring-white shadow">
-                        {initialsOf(p)}
-                      </span>
+                      {photoByPupil.get(p.id) ? (
+                        <img
+                          src={photoByPupil.get(p.id)}
+                          alt=""
+                          className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-white shadow"
+                        />
+                      ) : (
+                        <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0d9488] text-sm font-bold text-white ring-2 ring-white shadow">
+                          {initialsOf(p)}
+                        </span>
+                      )}
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-slate-900">{p.full_name ?? p.email}</span>
                         <span className="mt-1 flex flex-wrap gap-1.5">
