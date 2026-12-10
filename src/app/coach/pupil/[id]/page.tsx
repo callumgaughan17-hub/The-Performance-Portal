@@ -7,7 +7,7 @@ import { getSessionProfile, getScopedPupil, getPupilPhotoUrl } from "@/lib/stage
 import { profileDetails, handednessLabel } from "@/lib/profile";
 import { fmtHcp } from "@/lib/combine";
 import { launchMonitorLabel, testSource } from "@/lib/launch-monitor";
-import { creditUsable, fmtCreditCount, fmtCredits } from "@/lib/booking";
+import { creditUsable, fmtCredits, fmtLessonDuration, poolCreditsLeft } from "@/lib/booking";
 import { mondayOfIso } from "@/lib/booking";
 import {
   practiceStreak,
@@ -45,6 +45,10 @@ type CreditRow = {
   package_name: string;
   lessons_total: number;
   lessons_used: number;
+  /** Which pool this credit belongs to (30- or 60-minute). Rows
+   *  written before the separate pools existed have no
+   *  duration_mins and are 60-minute. */
+  duration_mins: number | null;
   expires_at: string | null;
 };
 
@@ -127,7 +131,7 @@ export default async function CoachPupilProfilePage(props: {
   const creditsRes = await safeQuery(
     admin
       .from("package_credits")
-      .select("package_name, lessons_total, lessons_used, expires_at")
+      .select("package_name, lessons_total, lessons_used, duration_mins, expires_at")
       .eq("pupil_id", pupil.id)
       .order("created_at", { ascending: false }),
   );
@@ -160,11 +164,17 @@ export default async function CoachPupilProfilePage(props: {
     (a) => (a.created_at ?? "").slice(0, 10) >= mondayStr,
   );
   const weekDrillsDone = weekDrillRows.filter((a) => a.completed).length;
-  // Total usable credits left, for the collapsed Credits header.
-  const totalCreditsLeft = credits.reduce(
-    (sum, c) => sum + Math.max(0, c.lessons_total - c.lessons_used),
-    0,
-  );
+  // Usable credits left per pool, for the collapsed Credits header —
+  // only pools the pupil has actually bought into are shown.
+  const left60 = poolCreditsLeft(credits, 60);
+  const left30 = poolCreditsLeft(credits, 30);
+  const poolSummaryParts: string[] = [];
+  if (credits.some((c) => (c.duration_mins ?? 60) === 60)) {
+    poolSummaryParts.push(`${fmtCredits(left60)} 60-min`);
+  }
+  if (credits.some((c) => (c.duration_mins ?? 60) === 30)) {
+    poolSummaryParts.push(`${fmtCredits(left30)} 30-min`);
+  }
 
   const rows: { label: string; value: string }[] = [
     { label: "Home club", value: details.home_club ?? "Not set" },
@@ -351,7 +361,7 @@ export default async function CoachPupilProfilePage(props: {
 
       <SettingsSection
         title="Credits"
-        summary={credits.length > 0 ? `${fmtCreditCount(totalCreditsLeft)} left` : undefined}
+        summary={credits.length > 0 ? `${poolSummaryParts.join(", ")} left` : undefined}
         contentClassName="space-y-3 pt-3"
       >
         {credits.length > 0 ? (
@@ -361,7 +371,7 @@ export default async function CoachPupilProfilePage(props: {
               const usable = creditUsable(c);
               return (
                 <div key={`${c.package_name}-${i}`} className="flex items-baseline justify-between gap-3">
-                  <dt className="text-slate-500">{c.package_name}</dt>
+                  <dt className="text-slate-500">{c.package_name} · {fmtLessonDuration(c.duration_mins ?? 60)}</dt>
                   <dd className="text-right font-semibold text-slate-900">
                     {`${fmtCredits(left)} of ${fmtCredits(c.lessons_total)} left${c.expires_at ? ` · runs out ${fmtDate(c.expires_at)}` : ""}${usable ? "" : " · used up"}`}
                   </dd>

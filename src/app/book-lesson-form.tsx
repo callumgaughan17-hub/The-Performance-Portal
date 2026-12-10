@@ -44,8 +44,11 @@ export function BookLessonForm(props: {
   /** e.g. "Fri 4 Dec" — formatted server-side. */
   selectedLabel: string;
   slots: BookableSlot[];
-  /** Pupil side only: booking is disabled at 0 until a package is bought. */
-  totalLeft?: number;
+  /** Pupil side only: per-pool balances. A length is offered only
+   *  when its pool holds a credit — 30- and 60-minute credits are
+   *  separate pools. */
+  left30?: number;
+  left60?: number;
   children?: React.ReactNode;
   /** Inside a SettingsSection the box is the card and the heading,
       so the form renders bare (no .card wrapper, no own heading).
@@ -55,10 +58,13 @@ export function BookLessonForm(props: {
   const [state, action] = useFormState<Stage3Result, FormData>(bookLesson, {
     ok: false,
   });
-  const noCredits = props.totalLeft != null && props.totalLeft <= 0;
-  // Half a credit left buys a 30-minute lesson but not a 60-minute
-  // one — offer 30 only, and default to it.
-  const canAfford60 = props.totalLeft == null || props.totalLeft >= 1;
+  const noCredits =
+    props.left30 != null && props.left60 != null && props.left30 <= 0 && props.left60 <= 0;
+  // Each length draws from its own pool — offer 30 only when the
+  // 30-minute pool holds a credit, 60 only when the 60-minute pool
+  // does. Default to 60 when it is affordable, else 30.
+  const canAfford30 = props.left30 == null || props.left30 >= 1;
+  const canAfford60 = props.left60 == null || props.left60 >= 1;
   const [duration, setDuration] = useState(canAfford60 ? 60 : 30);
   return (
     <form action={action} className={props.bare ? "space-y-4" : "card space-y-4"}>
@@ -87,9 +93,11 @@ export function BookLessonForm(props: {
         <div className="flex gap-2" role="radiogroup" aria-label="Lesson length">
           <label
             className={`flex-1 cursor-pointer rounded-xl border px-3 py-2 text-sm font-semibold ${
-              duration === 30
-                ? "border-masters-600 bg-masters-50 text-masters-800"
-                : "border-slate-300 text-slate-700 hover:bg-slate-50"
+              !canAfford30
+                ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400"
+                : duration === 30
+                  ? "border-masters-600 bg-masters-50 text-masters-800"
+                  : "border-slate-300 text-slate-700 hover:bg-slate-50"
             }`}
           >
             <input
@@ -97,10 +105,13 @@ export function BookLessonForm(props: {
               name="duration-choice"
               className="sr-only"
               checked={duration === 30}
+              disabled={!canAfford30}
               onChange={() => setDuration(30)}
             />
             30 minutes
-            <span className="block text-xs font-normal text-slate-500">Uses ½ credit</span>
+            <span className="block text-xs font-normal text-slate-500">
+              {canAfford30 ? "Uses 1 30-minute credit" : "No 30-minute credits — buy a 30-min package below"}
+            </span>
           </label>
           <label
             className={`flex-1 cursor-pointer rounded-xl border px-3 py-2 text-sm font-semibold ${
@@ -121,7 +132,7 @@ export function BookLessonForm(props: {
             />
             60 minutes
             <span className="block text-xs font-normal text-slate-500">
-              {canAfford60 ? "Uses 1 credit" : "Needs a full credit — you have ½"}
+              {canAfford60 ? "Uses 1 60-minute credit" : "No 60-minute credits — buy a package below"}
             </span>
           </label>
         </div>
@@ -181,8 +192,9 @@ export function BookLessonForm(props: {
       </div>
       {props.pupils ? (
         <p className="text-xs text-slate-500">
-          A 60-minute lesson uses 1 of the pupil&apos;s package credits; a
-          30-minute lesson uses half a credit. Cancelling returns the credit.
+          A 60-minute lesson uses 1 60-minute credit; a 30-minute
+          lesson uses 1 30-minute credit. Cancelling returns the
+          credit to the same pool.
         </p>
       ) : null}
       {noCredits ? (
@@ -200,7 +212,7 @@ export function BookLessonForm(props: {
         disabled={noCredits}
         pendingLabel="Booking…"
       >
-        Book lesson — uses {duration === 60 ? "1 credit" : "½ credit"}
+        Book lesson — uses 1 {duration}-minute credit
       </SubmitButton>
       <SavedNote ok={state.ok} message="Lesson booked." />
     </form>

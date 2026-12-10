@@ -18,7 +18,7 @@ import { getUnreadCounts } from "@/lib/messages";
 import { getPupilPhotoUrl } from "@/lib/stage2";
 import { ensureWelcomeNotification } from "@/lib/notify";
 import { GiftButtons } from "@/app/coach/gift-buttons";
-import { creditCost, fmtCreditCount, fmtDay, fmtDayYear, isoDay as bookingIsoDay, mondayOfIso, parseIsoDay } from "@/lib/booking";
+import { fmtCreditCount, fmtDay, fmtDayYear, isoDay as bookingIsoDay, mondayOfIso, parseIsoDay } from "@/lib/booking";
 import { fmtHcp } from "@/lib/combine";
 import { publicAppUrl, inviteLink } from "@/lib/appUrl";
 import SettingsSection from "@/app/settings-section";
@@ -555,7 +555,7 @@ export default async function CoachDashboard() {
                       : "Package lesson"
                     : "Lesson",
                   nextCredit
-                    ? `${fmtCreditCount(Math.max(0, nextCredit.lessons_total - nextCredit.lessons_used - creditCost(nextBooking.duration_mins ?? 60)))} left after this one`
+                    ? `${fmtCreditCount(Math.max(0, nextCredit.lessons_total - nextCredit.lessons_used - 1))} left after this one`
                     : null,
                   lastNote ? `Last time: ${lastNote}` : null,
                 ]

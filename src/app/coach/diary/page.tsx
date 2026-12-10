@@ -32,15 +32,14 @@ import {
   SLOT_TIMES,
   bookingDays,
   computeSlotOptions,
-  creditsLeft,
-  creditUsable,
-  fmtCreditCount,
   fmtDay,
+  fmtLessonDuration,
   fmtPence,
   fmtTime,
   isoDay,
   mondayOfIso,
   parseIsoDay,
+  poolCreditsLeft,
   slotOnByDefault,
   weekDaysFrom,
 } from "@/lib/booking";
@@ -215,6 +214,7 @@ export default async function CoachDiaryPage(props: {
     price_pence: number;
     lessons_count: number;
     duration_days: number;
+    duration_mins: number | null;
     blurb: string;
     includes: string;
     active: boolean;
@@ -225,6 +225,7 @@ export default async function CoachDiaryPage(props: {
     package_name: string;
     lessons_total: number;
     lessons_used: number;
+    duration_mins: number | null;
     expires_at: string | null;
   }[];
   const notesByBooking: Record<number, LessonNoteRow> = {};
@@ -240,14 +241,12 @@ export default async function CoachDiaryPage(props: {
   const packageByCreditId = new Map(credits.map((c) => [c.id, c.package_name]));
   const diaryPupils: DiaryPupil[] = pupils.map((p) => {
     const rows = credits.filter((c) => c.pupil_id === p.id);
-    const left = rows
-      .filter((c) => creditUsable(c))
-      .reduce((sum, c) => sum + creditsLeft(c), 0);
     return {
       id: p.id,
       full_name: p.full_name,
       email: p.email,
-      creditsLeft: left,
+      creditsLeft30: poolCreditsLeft(rows, 30),
+      creditsLeft60: poolCreditsLeft(rows, 60),
       packageName: rows[0]?.package_name ?? null,
     };
   });
@@ -334,15 +333,21 @@ export default async function CoachDiaryPage(props: {
         duration_mins: b.duration_mins ?? 60,
       })),
   });
-  // Low credits: pupils with 1 or fewer usable credits left in total.
+  // Low credits: a pupil is low when a pool they have actually
+  // bought into is down to 1 or 0 — a pupil who never bought
+  // 30-minute credits is not "low" on them. Both pools are shown
+  // so the coach can see at a glance which package to suggest.
   const lowCreditPupils = pupils
     .map((p) => {
-      const left = credits
-        .filter((c) => c.pupil_id === p.id && creditUsable(c))
-        .reduce((sum, c) => sum + creditsLeft(c), 0);
-      return { pupil: p, left };
+      const rows = credits.filter((c) => c.pupil_id === p.id);
+      const left30 = poolCreditsLeft(rows, 30);
+      const left60 = poolCreditsLeft(rows, 60);
+      const has30 = rows.some((c) => (c.duration_mins ?? 60) === 30);
+      const has60 = rows.some((c) => (c.duration_mins ?? 60) === 60);
+      const low = (has30 && left30 <= 1) || (has60 && left60 <= 1);
+      return { pupil: p, left30, left60, low };
     })
-    .filter((x) => x.left <= 1);
+    .filter((x) => x.low);
   const upcoming = bookings.filter(
     (b) => b.status === "booked" && b.lesson_date >= todayIso,
   );
@@ -368,10 +373,10 @@ export default async function CoachDiaryPage(props: {
       {lowCreditPupils.length > 0 ? (
         <section className="card space-y-1 border-amber-200 bg-amber-50">
           <h2 className="font-semibold text-amber-800">Low on lesson credits</h2>
-          {lowCreditPupils.map(({ pupil, left }) => (
+          {lowCreditPupils.map(({ pupil, left30, left60 }) => (
             <p key={pupil.id} className="text-sm text-amber-800">
               {pupil.full_name ?? pupil.email} —{" "}
-              {left === 0 ? "out of credits" : `${fmtCreditCount(left)} left`}.
+              {left60} × 60-min, {left30} × 30-min left.
             </p>
           ))}
         </section>
@@ -448,8 +453,9 @@ export default async function CoachDiaryPage(props: {
         <p className="text-sm text-slate-600">
           Tick the slots you offer each day. Unticked slots can&apos;t be
           booked. Lessons start every half hour, 8:00am–7:30pm, and can
-          be 30 or 60 minutes — a 30-minute lesson uses half a package
-          credit. Only 9:00am, 12:00pm, 3:00pm and 6:00pm are on by
+          be 30 or 60 minutes — a 30-minute lesson uses one 30-minute
+          credit, a 60-minute lesson one 60-minute credit, each from
+          its own package. Only 9:00am, 12:00pm, 3:00pm and 6:00pm are on by
           default — every other slot, including all half-hour starts,
           starts off until you switch it on here.{" "}
           <Link href="/coach/settings#diary-hours" className="font-semibold text-masters-700 underline">
@@ -561,8 +567,8 @@ export default async function CoachDiaryPage(props: {
           {!packages.length ? (
             <p className="text-sm text-slate-500">
               No packages — run supabase/schema-stage3.sql, which seeds the
-              3 defaults (Single Lesson £45, 5-Lesson Block £199, Monthly
-              Coaching £99).
+              4 defaults (Single Lesson £45, 30-min Single Lesson £30,
+              5-Lesson Block £199, Monthly Coaching £99).
             </p>
           ) : (
             <ul className="space-y-2">
@@ -578,7 +584,7 @@ export default async function CoachDiaryPage(props: {
                       )}
                     </p>
                     <p className="text-xs text-slate-500">
-                      {`${p.lessons_count} lesson credit${p.lessons_count > 1 ? "s" : ""} · credits last ${p.duration_days} days`}
+                      {`${p.lessons_count} × ${fmtLessonDuration(p.duration_mins ?? 60)} lesson credit${p.lessons_count > 1 ? "s" : ""} · credits last ${p.duration_days} days`}
                       {!p.active ? " · Hidden from pupils" : ""}
                     </p>
                     {p.blurb ? <p className="mt-1 text-sm text-slate-600">{p.blurb}</p> : null}
@@ -621,6 +627,13 @@ export default async function CoachDiaryPage(props: {
               {/* No defaultValue: a new package must start blank, not
                 pre-filled with the last package's 90 days. */}
               <input id="pkg-days" name="duration_days" type="number" min={1} max={365} className="input" required placeholder="e.g. 90" />
+            </div>
+            <div>
+              <label className="label" htmlFor="pkg-duration">Lesson length</label>
+              <select id="pkg-duration" name="duration_mins" className="input" defaultValue={60}>
+                <option value={60}>60 minutes</option>
+                <option value={30}>30 minutes</option>
+              </select>
             </div>
           </div>
           <div>

@@ -42,7 +42,9 @@ export type DiaryPupil = {
   id: string;
   full_name: string | null;
   email: string;
-  creditsLeft: number;
+  /** Usable credits per pool — 30- and 60-minute credits are separate. */
+  creditsLeft30: number;
+  creditsLeft60: number;
   packageName: string | null;
 };
 
@@ -478,7 +480,9 @@ export default function DiaryView(props: {
               {selected.packageName ?? "Lesson"}
             </span>
             <span className="pill bg-slate-100 text-slate-600">
-              {fmtCreditCount(selectedPupil.creditsLeft)} left
+              {selected.duration_mins === 30
+                ? `${fmtCreditCount(selectedPupil.creditsLeft30)} 30-minute credits left`
+                : `${fmtCreditCount(selectedPupil.creditsLeft60)} 60-minute credits left`}
             </span>
             {selected.status !== "booked" ? (
               <span className={`pill ${selected.status === "cancelled" ? "bg-red-100 text-red-800" : "bg-slate-100 text-slate-600"}`}>
@@ -712,9 +716,10 @@ function Sheet(props: { title: string; onClose: () => void; children: React.Reac
 }
 
 /** The book-into-a-free-slot form (uses the shared bookLesson action).
- *  The coach picks the length: 30 minutes costs half a credit, 60
- *  minutes a full credit. A 60-minute lesson is only offered when
- *  the following half hour is free too (free60). */
+ *  The coach picks the length: 30 minutes uses 1 thirty-minute
+ *  credit, 60 minutes 1 sixty-minute credit — separate pools. A
+ *  60-minute lesson is only offered when the following half hour is
+ *  free too (free60). */
 function BookSlotForm(props: {
   slot: { iso: string; time: string };
   pupils: DiaryPupil[];
@@ -733,7 +738,7 @@ function BookSlotForm(props: {
         <select id="diary-book-pupil" name="pupil_id" className="input" required>
           {props.pupils.map((p) => (
             <option key={p.id} value={p.id}>
-              {(p.full_name ?? p.email)} — {fmtCreditCount(p.creditsLeft)} left
+              {(p.full_name ?? p.email)} — {p.creditsLeft60} × 60-min, {p.creditsLeft30} × 30-min left
             </option>
           ))}
         </select>
@@ -756,7 +761,7 @@ function BookSlotForm(props: {
               onChange={() => setDuration(30)}
             />
             30 minutes
-            <span className="block text-xs font-normal text-slate-500">Uses ½ credit</span>
+            <span className="block text-xs font-normal text-slate-500">Uses 1 30-minute credit</span>
           </label>
           <label
             className={`flex-1 cursor-pointer rounded-xl border px-3 py-2 text-sm font-semibold ${
@@ -777,7 +782,7 @@ function BookSlotForm(props: {
             />
             60 minutes
             <span className="block text-xs font-normal text-slate-500">
-              {props.free60 ? "Uses 1 credit" : "Not free — next slot taken"}
+              {props.free60 ? "Uses 1 60-minute credit" : "Not free — next slot taken"}
             </span>
           </label>
         </div>
@@ -786,7 +791,7 @@ function BookSlotForm(props: {
         <label className="label" htmlFor="diary-book-note">Lesson focus (optional)</label>
         <input id="diary-book-note" name="note" className="input" placeholder="e.g. Work on wedge distance control" />
       </div>
-      <p className="text-xs text-slate-500">A 60-minute lesson uses 1 of the pupil&apos;s package credits; a 30-minute lesson uses half a credit.</p>
+      <p className="text-xs text-slate-500">A 60-minute lesson uses 1 60-minute credit; a 30-minute lesson uses 1 30-minute credit. Cancelling returns the credit to the same pool.</p>
       {state.error ? (
         <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>
       ) : null}
@@ -801,7 +806,7 @@ function BookSlotForm(props: {
         </button>
       ) : (
         <SubmitButton className="btn-primary" pendingLabel="Booking…">
-          Book lesson — uses {duration === 60 ? "1 credit" : "½ credit"}
+          Book lesson — uses 1 {duration}-minute credit
         </SubmitButton>
       )}
     </form>

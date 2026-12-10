@@ -49,13 +49,13 @@ import { LAUNCH_MONITORS, launchMonitorLabel } from "@/lib/launch-monitor";
 import {
   SLOT_TIMES,
   bookingDays,
-  creditsLeft,
-  creditUsable,
   fmtDay,
   fmtDayYear,
+  fmtLessonDuration,
   fmtPence,
   fmtTime,
   isoDay,
+  poolCreditsLeft,
   slotOnByDefault,
 } from "@/lib/booking";
 
@@ -172,6 +172,7 @@ export default async function CoachSettingsPage({
     price_pence: number;
     lessons_count: number;
     duration_days: number;
+    duration_mins: number | null;
     blurb: string;
     includes: string;
     active: boolean;
@@ -188,6 +189,7 @@ export default async function CoachSettingsPage({
     pupil_id: string;
     lessons_total: number;
     lessons_used: number;
+    duration_mins: number | null;
     expires_at: string | null;
   }[];
 
@@ -226,10 +228,15 @@ export default async function CoachSettingsPage({
         chargesEnabled: false,
         payoutsEnabled: false,
       };
-  const usableCreditsFor = (pupilId: string) =>
-    credits
-      .filter((c) => c.pupil_id === pupilId && creditUsable(c))
-      .reduce((sum, c) => sum + creditsLeft(c), 0);
+  /** Usable credits per pool for one pupil — 30- and 60-minute
+   *  credits are separate pools. */
+  const usableCreditsFor = (pupilId: string) => {
+    const rows = credits.filter((c) => c.pupil_id === pupilId);
+    return {
+      left30: poolCreditsLeft(rows, 30),
+      left60: poolCreditsLeft(rows, 60),
+    };
+  };
 
   // Coach billing — trial / grace / paying / frozen, read fresh.
   // Error-tolerant like the rewards read above: a missing
@@ -317,11 +324,11 @@ export default async function CoachSettingsPage({
           Tick the slots you offer each day. Lessons start every half
           hour from 8:00am — the last lesson starts at 7:30pm and
           finishes at 8:00pm. A lesson can be 30 or 60 minutes: a
-          60-minute lesson uses one of the pupil&apos;s package
-          credits, a 30-minute lesson uses half a credit. Only 9:00am,
-          12:00pm, 3:00pm and 6:00pm are on by default; every other
-          slot, including all half-hour starts, starts off until you
-          switch it on here.
+          60-minute lesson uses one 60-minute credit, a 30-minute
+          lesson one 30-minute credit, each from its own package.
+          Only 9:00am, 12:00pm, 3:00pm and 6:00pm are on by default;
+          every other slot, including all half-hour starts, starts
+          off until you switch it on here.
         </p>
         {WEEKDAYS.map((wd) => (
           <ActionForm key={wd.n} action={saveAvailability} className="rounded-xl border border-slate-200 p-3" savedMessage="Availability saved.">
@@ -433,8 +440,8 @@ export default async function CoachSettingsPage({
           {!packages.length ? (
             <p className="text-sm text-slate-500">
               No packages — run supabase/schema-stage3.sql, which seeds the
-              3 defaults (Single Lesson £45, 5-Lesson Block £199, Monthly
-              Coaching £99).
+              4 defaults (Single Lesson £45, 30-min Single Lesson £30,
+              5-Lesson Block £199, Monthly Coaching £99).
             </p>
           ) : (
             <ul className="space-y-2">
@@ -453,7 +460,7 @@ export default async function CoachSettingsPage({
                         )}
                       </p>
                       <p className="text-xs text-slate-500">
-                        {`${p.lessons_count} lesson credit${p.lessons_count > 1 ? "s" : ""} · credits last ${p.duration_days} days`}
+                        {`${p.lessons_count} × ${fmtLessonDuration(p.duration_mins ?? 60)} lesson credit${p.lessons_count > 1 ? "s" : ""} · credits last ${p.duration_days} days`}
                         {!p.active ? " · Hidden from pupils" : ""}
                       </p>
                       {p.blurb ? <p className="mt-1 text-sm text-slate-600">{p.blurb}</p> : null}
@@ -513,6 +520,13 @@ export default async function CoachSettingsPage({
                           <label className="label" htmlFor={`pkg-days-${p.id}`}>Lasts (days)</label>
                           <input id={`pkg-days-${p.id}`} name="duration_days" type="number" min={1} max={365} className="input" required defaultValue={p.duration_days} />
                         </div>
+                        <div>
+                          <label className="label" htmlFor={`pkg-duration-${p.id}`}>Lesson length</label>
+                          <select id={`pkg-duration-${p.id}`} name="duration_mins" className="input" defaultValue={p.duration_mins ?? 60}>
+                            <option value={60}>60 minutes</option>
+                            <option value={30}>30 minutes</option>
+                          </select>
+                        </div>
                       </div>
                       <div>
                         <label className="label" htmlFor={`pkg-blurb-${p.id}`}>Short description</label>
@@ -552,6 +566,13 @@ export default async function CoachSettingsPage({
               {/* No defaultValue: a new package must start blank, not
                 pre-filled with the last package's 90 days. */}
               <input id="settings-pkg-days" name="duration_days" type="number" min={1} max={365} className="input" required placeholder="e.g. 90" />
+            </div>
+            <div>
+              <label className="label" htmlFor="settings-pkg-duration">Lesson length</label>
+              <select id="settings-pkg-duration" name="duration_mins" className="input" defaultValue={60}>
+                <option value={60}>60 minutes</option>
+                <option value={30}>30 minutes</option>
+              </select>
             </div>
           </div>
           <div>
@@ -892,14 +913,16 @@ export default async function CoachSettingsPage({
         ) : (
           <ul className="space-y-2">
             {pupils.map((p) => {
-              const left = usableCreditsFor(p.id);
+              const { left30, left60 } = usableCreditsFor(p.id);
               return (
                 <li key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-slate-900">{p.full_name ?? p.email}</p>
                     <p className="text-xs text-slate-500">
                       {p.pupil_tier === "paid" ? "Paid" : "Free"} ·{" "}
-                      {left === 0 ? "no usable lesson credits" : `${left} usable lesson credit${left === 1 ? "" : "s"}`}
+                      {left30 === 0 && left60 === 0
+                        ? "no usable lesson credits"
+                        : `${left60} × 60-min, ${left30} × 30-min usable credits`}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-3">

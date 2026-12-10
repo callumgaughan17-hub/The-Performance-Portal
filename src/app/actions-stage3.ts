@@ -7,17 +7,18 @@ import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
 import {
   SLOT_TIMES,
   bookingDays,
-  creditCost,
-  creditUsable,
   creditsLeft,
+  creditUsable,
   DAY_END_MINUTES,
   fmtDay,
+  fmtLessonDuration,
   fmtPence,
   fmtTime,
   intervalsOverlap,
   isoDay,
   minutesOfTime,
   parseIsoDay,
+  poolCreditsLeft,
   slotOnByDefault,
   slotHasPassed,
 } from "@/lib/booking";
@@ -73,10 +74,19 @@ type PackageRow = {
   price_pence: number;
   lessons_count: number;
   duration_days: number;
+  /** Lesson length the package buys (30 or 60 minutes). Rows
+   *  written before the separate 30-minute packages existed have
+   *  no duration_mins and are 60-minute. */
+  duration_mins: number | null;
   blurb: string;
   includes: string;
   active: boolean;
 };
+
+/** A package's lesson length — 30 or 60 minutes, defaulting to 60. */
+function pkgDuration(p: { duration_mins?: number | null }): number {
+  return p.duration_mins === 30 ? 30 : 60;
+}
 
 type CreditRow = {
   id: number;
@@ -85,6 +95,10 @@ type CreditRow = {
   package_name: string;
   lessons_total: number;
   lessons_used: number;
+  /** Which pool this credit belongs to (30- or 60-minute). Rows
+   *  written before the separate pools existed have no
+   *  duration_mins and are 60-minute. */
+  duration_mins: number | null;
   expires_at: string | null;
   created_at: string;
 };
@@ -156,7 +170,11 @@ export async function savePackage(_prev: Stage3Result, fd: FormData): Promise<St
   const pricePence = Math.round(num(fd, "price_pence"));
   const lessonsCount = Math.round(num(fd, "lessons_count"));
   const durationDays = Math.round(num(fd, "duration_days", 30));
+  const durationMinsRaw = Math.round(num(fd, "duration_mins", 60));
   if (!name) return { ok: false, error: "Give the package a name first." };
+  if (durationMinsRaw !== 30 && durationMinsRaw !== 60) {
+    return { ok: false, error: "A package is for 30- or 60-minute lessons." };
+  }
   if (pricePence < 0 || pricePence > 100000) {
     return {
       ok: false,
@@ -180,6 +198,7 @@ export async function savePackage(_prev: Stage3Result, fd: FormData): Promise<St
     price_pence: pricePence,
     lessons_count: lessonsCount,
     duration_days: durationDays,
+    duration_mins: durationMinsRaw,
     blurb: str(fd, "blurb"),
     includes: str(fd, "includes"),
     active: true,
@@ -274,6 +293,7 @@ export async function togglePackage(_prev: Stage3Result, fd: FormData): Promise<
       price_pence: row.price_pence,
       lessons_count: row.lessons_count,
       duration_days: row.duration_days,
+      duration_mins: row.duration_mins ?? 60,
       blurb: row.blurb,
       includes: row.includes,
       active: false,
@@ -310,16 +330,17 @@ export async function deletePackage(_prev: Stage3Result, fd: FormData): Promise<
   const admin = createAdminClient();
   const { data: existing } = await admin
     .from("lesson_packages")
-    .select("id, coach_id, name")
+    .select("id, coach_id, name, duration_mins")
     .eq("id", packageId)
     .single();
   if (!existing || (existing as { coach_id: string | null }).coach_id !== session.userId) {
     return { ok: false, error: "That package is not yours to remove." };
   }
   const name = (existing as { name: string }).name;
+  const pkgDur = pkgDuration(existing as { duration_mins: number | null });
   const { data: credits } = await admin
     .from("package_credits")
-    .select("lessons_total, lessons_used, expires_at")
+    .select("lessons_total, lessons_used, expires_at, duration_mins")
     .eq("coach_id", session.userId)
     .eq("package_name", name);
   const now = new Date();
@@ -328,9 +349,11 @@ export async function deletePackage(_prev: Stage3Result, fd: FormData): Promise<
       lessons_used: number;
       lessons_total: number;
       expires_at: string | null;
+      duration_mins: number | null;
     }[]
   ).some(
     (c) =>
+      (c.duration_mins ?? 60) === pkgDur &&
       c.lessons_used < c.lessons_total &&
       (!c.expires_at || new Date(c.expires_at) > now),
   );
@@ -462,14 +485,14 @@ export async function unblockSlot(_prev: Stage3Result, fd: FormData): Promise<St
 /* Booking                                                             */
 /* ------------------------------------------------------------------ */
 
-/** Earliest-expiring usable credit row for a pupil with this coach
- *  that covers at least `minLeft` credits (1 for a 60-minute
- *  lesson, 0.5 for a 30-minute one). */
+/** Earliest-expiring usable credit row in the lesson's own pool
+ *  (30- or 60-minute) for a pupil with this coach, with at least
+ *  1 credit left. A lesson only ever spends from its own pool. */
 async function usableCredit(
   admin: ReturnType<typeof createAdminClient>,
   pupilId: string,
   coachId: string,
-  minLeft = 1,
+  durationMins: number,
 ): Promise<CreditRow | null> {
   const { data } = await admin
     .from("package_credits")
@@ -479,20 +502,26 @@ async function usableCredit(
     .order("expires_at", { ascending: true, nullsFirst: false });
   const rows = (data ?? []) as CreditRow[];
   return (
-    rows.find((c) => creditUsable(c) && creditsLeft(c) >= minLeft) ?? null
+    rows.find(
+      (c) =>
+        (c.duration_mins ?? 60) === durationMins &&
+        creditUsable(c) &&
+        creditsLeft(c) >= 1,
+    ) ?? null
   );
 }
 
 /**
  * Book a lesson — pupil booking their own, or a coach booking for
- * one of their pupils. A 60-minute lesson uses 1 package credit, a
- * 30-minute lesson half a credit. Returns a result object
- * (Stage 11): a clash, a validation failure or no credits comes
- * back as { ok: false, error } and shows inline on the booking
- * page instead of crashing it. The partial unique index on bookings
- * (coach, date, time, status='booked') is the final double-booking
- * guard; the interval-overlap checks below give a friendly error
- * before the database has to.
+ * one of their pupils. A lesson costs 1 credit from its own pool:
+ * a 60-minute lesson spends a 60-minute credit, a 30-minute lesson
+ * a 30-minute credit — neither pool spends on the other. Returns a
+ * result object (Stage 11): a clash, a validation failure or no
+ * credits comes back as { ok: false, error } and shows inline on
+ * the booking page instead of crashing it. The partial unique index
+ * on bookings (coach, date, time, status='booked') is the final
+ * double-booking guard; the interval-overlap checks below give a
+ * friendly error before the database has to.
  */
 export async function bookLesson(
   _prev: Stage3Result,
@@ -521,7 +550,9 @@ export async function bookLesson(
   if (duration !== 30 && duration !== 60) {
     return { ok: false, error: "Pick a 30- or 60-minute lesson." };
   }
-  const cost = creditCost(duration);
+  // One credit from the lesson's own pool — 30- and 60-minute
+  // credits are separate pools, so every lesson costs exactly 1.
+  const cost = 1;
   const day = parseIsoDay(date);
   if (!day) return { ok: false, error: "Pick a date for the lesson." };
   if (!(SLOT_TIMES as readonly string[]).includes(time)) {
@@ -627,32 +658,39 @@ export async function bookLesson(
       error: "That slot is already booked — pick another time",
     };
   }
-  // Credits: need enough left on a usable (unexpired) row — a full
-  // credit for 60 minutes, half a credit for 30.
-  const credit = await usableCredit(admin, pupil.id, coachId, cost);
+  // Credits: 1 credit from the lesson's own pool — a 30-minute
+  // lesson spends a 30-minute credit, a 60-minute lesson a
+  // 60-minute one. Credits from the other pool never count.
+  const credit = await usableCredit(admin, pupil.id, coachId, duration);
   if (!credit) {
     const { data: allCredits } = await admin
       .from("package_credits")
-      .select("lessons_total, lessons_used, expires_at")
+      .select("lessons_total, lessons_used, expires_at, duration_mins")
       .eq("pupil_id", pupil.id)
       .eq("coach_id", coachId);
-    const totalLeft = ((allCredits ?? []) as {
+    const rows = (allCredits ?? []) as {
       lessons_total: number;
       lessons_used: number;
       expires_at: string | null;
-    }[])
-      .filter((c) => creditUsable(c))
-      .reduce((sum, c) => sum + creditsLeft(c), 0);
-    if (duration === 60 && totalLeft >= 0.5) {
+      duration_mins: number | null;
+    }[];
+    const left30 = poolCreditsLeft(rows, 30);
+    const left60 = poolCreditsLeft(rows, 60);
+    const otherLeft = duration === 30 ? left60 : left30;
+    const thisLabel = fmtLessonDuration(duration);
+    const otherLabel = fmtLessonDuration(duration === 30 ? 60 : 30);
+    if (otherLeft >= 1) {
       return {
         ok: false,
-        error:
-          "You have half a lesson credit left — enough for a 30-minute lesson, but not a 60-minute one. Book 30 minutes, or buy a package for more.",
+        error: `You have ${otherLabel} lesson credits, but a ${thisLabel} lesson needs its own ${thisLabel} credits — buy a ${thisLabel} package below, then book.`,
       };
     }
     return {
       ok: false,
-      error: "No lesson credits left — buy a package first (Single Lesson £45, 5-Lesson Block £199, or Monthly Coaching £99), then book.",
+      error:
+        duration === 30
+          ? "No 30-minute lesson credits left — buy a 30-minute package below (30-min Single Lesson £30), then book."
+          : "No lesson credits left — buy a package first (Single Lesson £45, 5-Lesson Block £199, or Monthly Coaching £99), then book.",
     };
   }
   // Spend the credit: one update, guarded so it cannot go below 0
@@ -711,7 +749,7 @@ export async function bookLesson(
     recipientRole: "pupil",
     kind: "booking_made",
     title: `Lesson booked — ${when}`,
-    body: `Your ${duration}-minute lesson with your coach is booked for ${when}.${note ? ` Lesson focus: ${note}` : ""} It used ${cost === 1 ? "1 package credit" : "half a package credit"}.`,
+    body: `Your ${duration}-minute lesson with your coach is booked for ${when}.${note ? ` Lesson focus: ${note}` : ""} It used 1 ${duration}-minute lesson credit.`,
     bookingId,
   });
   await createNotification({
@@ -731,8 +769,7 @@ export async function bookLesson(
 
 /**
  * Cancel a booked lesson — pupil cancelling their own, or the coach.
- * Returns the credit the lesson cost (1 for 60 minutes, half for
- * 30), never below 0.
+ * Returns 1 credit to the pool the lesson came from, never below 0.
  */
 export async function cancelBooking(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await getSessionProfile();
@@ -773,20 +810,24 @@ export async function cancelBooking(_prev: Stage3Result, fd: FormData): Promise<
     .update({ status: "cancelled" })
     .eq("id", bookingId);
   if (error) return { ok: false, error: error.message };
-  // Refund the credit to the exact row the booking used — what the
-  // lesson cost (1 for 60 minutes, half for 30).
+  // Refund the credit to the exact row the booking used — 1 credit
+  // to that row's pool. The one exception is a 30-minute lesson
+  // booked while Stage 6 was live, which spent half a 60-minute
+  // credit: refund exactly that half, never a whole credit.
   if (b.package_credit_id) {
-    const cost = creditCost(b.duration_mins ?? 60);
     const { data: credit } = await admin
       .from("package_credits")
-      .select("lessons_used")
+      .select("lessons_used, duration_mins")
       .eq("id", b.package_credit_id)
       .single();
     if (credit) {
       const used = (credit as { lessons_used: number }).lessons_used;
+      const rowDuration =
+        (credit as { duration_mins: number | null }).duration_mins ?? 60;
+      const refund = rowDuration === (b.duration_mins ?? 60) ? 1 : 0.5;
       await admin
         .from("package_credits")
-        .update({ lessons_used: Math.max(0, used - cost) })
+        .update({ lessons_used: Math.max(0, used - refund) })
         .eq("id", b.package_credit_id);
     }
   }
@@ -1075,7 +1116,7 @@ export async function buyPackage(_prev: Stage3Result, fd: FormData): Promise<Sta
               name: `The Performance Portal — ${pkg.name}`,
               description:
                 pkg.blurb ||
-                `${pkg.lessons_count} lesson credit(s) — a 60-minute lesson uses 1 credit, a 30-minute lesson half a credit`,
+                `${pkg.lessons_count} ${pkgDuration(pkg)}-minute lesson credit(s) — each lesson uses 1 credit from its own pool`,
             },
           },
           quantity: 1,
@@ -1133,6 +1174,7 @@ export async function recordManualPayment(_prev: Stage3Result, fd: FormData): Pr
     coachId: session.userId,
     packageName: pkg.name,
     lessonsCount: pkg.lessons_count,
+    durationMins: pkgDuration(pkg),
     durationDays: pkg.duration_days,
     amountPence,
     method: "Manual (cash/bank)",
@@ -1146,7 +1188,7 @@ export async function recordManualPayment(_prev: Stage3Result, fd: FormData): Pr
     title: `Payment received — ${pkg.name} (${fmtPence(amountPence)})`,
     body:
       `Your coach recorded a manual payment of ${fmtPence(amountPence)} for ${pkg.name}. ` +
-      `Receipt ${issued.receiptCode}. ${pkg.lessons_count} lesson credit(s) added, valid until ${fmtDay(isoDay(new Date(issued.expiresAt)))}.`,
+      `Receipt ${issued.receiptCode}. ${pkg.lessons_count} ${pkgDuration(pkg)}-minute lesson credit(s) added, valid until ${fmtDay(isoDay(new Date(issued.expiresAt)))}.`,
     paymentId: issued.paymentId,
   });
   await createNotification({

@@ -51,6 +51,8 @@ export type PublicPackage = {
   price_pence: number;
   lessons_count: number;
   duration_days: number;
+  /** Lesson length the package buys (30 or 60 minutes). */
+  duration_mins: number;
   blurb: string;
   includes: string;
   active: boolean;
@@ -60,7 +62,7 @@ const COACH_COLUMNS =
   "id, full_name, public_slug, club, bio, years_playing, launch_monitor, invite_code, photo_url, location, logo_url, partnership_logo_url";
 
 const PACKAGE_COLUMNS =
-  "id, coach_id, name, price_pence, lessons_count, duration_days, blurb, includes, active";
+  "id, coach_id, name, price_pence, lessons_count, duration_days, duration_mins, blurb, includes, active";
 
 /** Slug for a coach page, from their display name: lowercase,
  * non-alphanumerics become hyphens, no leading/trailing hyphens.

@@ -3,7 +3,10 @@
  * Stage 6 — slot times: 30-minute lessons alongside 60-minute ones,
  * starting every half hour, 08:00–19:30 (24 slots; the last lesson
  * ends at 20:00). This settles the old diary-hours question in
- * favour of half-hour slots. A 30-minute lesson costs half a credit.
+ * favour of half-hour slots. Separate 30-minute packages — a
+ * 30-minute lesson costs 1 thirty-minute credit from its own pool,
+ * a 60-minute lesson 1 sixty-minute credit; neither pool spends on
+ * the other (the Stage 6 half-credit rule is gone).
  * The old 7-slot set (09:00, 10:30, 12:00, 13:30, 15:00, 16:30,
  * 18:00) is kept only in the database CHECK constraints
  * (supabase/schema-settings.sql, widened by schema-stage6-30min.sql)
@@ -258,12 +261,28 @@ export function intervalsOverlap(
   return a0 < b0 + bDur && b0 < a0 + aDur;
 }
 
-/** Credits a lesson of `durationMins` costs: 30 min = half a
- *  credit, 60 min = one credit. All credit values in the app are
- *  whole or half numbers, so 0.5 is exact in binary — no float
- *  drift. */
-export function creditCost(durationMins: number): number {
-  return durationMins / 60;
+/** "30-minute" / "60-minute" — the lesson length for a package or credit pool. */
+export function fmtLessonDuration(durationMins: number): string {
+  return `${durationMins}-minute`;
+}
+
+/** Usable credits left in one pool (30- or 60-minute) across a
+ *  pupil's credit rows with one coach. Rows written before the
+ *  separate pools existed have no duration_mins and are 60-minute. */
+export function poolCreditsLeft(
+  rows: {
+    lessons_total: number;
+    lessons_used: number;
+    expires_at: string | null;
+    duration_mins?: number | null;
+  }[],
+  durationMins: number,
+): number {
+  return rows
+    .filter(
+      (c) => (c.duration_mins ?? 60) === durationMins && creditUsable(c),
+    )
+    .reduce((sum, c) => sum + creditsLeft(c), 0);
 }
 
 /** 2 -> "2", 2.5 -> "2½", 0.5 -> "½", 0 -> "0". */

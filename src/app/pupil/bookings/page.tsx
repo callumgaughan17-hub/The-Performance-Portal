@@ -15,15 +15,15 @@ import {
   bookingDays,
   computeSlotOptions,
   creditsLeft,
-  creditUsable,
   fmtCredits,
-  fmtCreditCount,
   fmtDay,
   fmtDayYear,
+  fmtLessonDuration,
   fmtPence,
   fmtTime,
   isoDay,
   parseIsoDay,
+  poolCreditsLeft,
 } from "@/lib/booking";
 
 /**
@@ -86,6 +86,7 @@ export default async function PupilBookingsPage(props: {
     package_name: string;
     lessons_total: number;
     lessons_used: number;
+    duration_mins: number | null;
     expires_at: string | null;
     created_at: string | null;
   }[];
@@ -138,9 +139,15 @@ export default async function PupilBookingsPage(props: {
   for (const n of ((notesRes.data ?? []) as { booking_id: number; covered: string; practise: string }[])) {
     notesByBooking[n.booking_id] = n;
   }
-  const totalLeft = credits
-    .filter((c) => creditUsable(c))
-    .reduce((sum, c) => sum + creditsLeft(c), 0);
+  // Usable credits per pool — 30- and 60-minute credits are
+  // separate pools. A pool the pupil never bought into is not
+  // "low" — only pools they hold count towards the banner below.
+  const left30 = poolCreditsLeft(credits, 30);
+  const left60 = poolCreditsLeft(credits, 60);
+  const has30 = credits.some((c) => (c.duration_mins ?? 60) === 30);
+  const has60 = credits.some((c) => (c.duration_mins ?? 60) === 60);
+  const low30 = has30 && left30 <= 1;
+  const low60 = has60 && left60 <= 1;
   const upcoming = bookings.filter(
     (b) => b.status === "booked" && b.lesson_date >= todayIso,
   );
@@ -152,10 +159,13 @@ export default async function PupilBookingsPage(props: {
   const hasLessonSoon = upcoming.some(
     (b) => b.lesson_date <= isoDay(new Date(Date.now() + 7 * 86400000)),
   );
+  const poolSummaryParts: string[] = [];
+  if (has60) poolSummaryParts.push(`${fmtCredits(left60)} 60-min`);
+  if (has30) poolSummaryParts.push(`${fmtCredits(left30)} 30-min`);
   const creditsSummary =
     credits.length === 0
       ? "No credits yet"
-      : `${fmtCreditCount(totalLeft)} left`;
+      : `${poolSummaryParts.join(", ")} left`;
   const packagesSummary =
     packages.length === 0
       ? "No packages yet"
@@ -175,8 +185,8 @@ export default async function PupilBookingsPage(props: {
           <h1 className="font-display text-2xl font-bold text-masters-800">Bookings</h1>
           <p className="text-sm text-slate-500">
             Book a lesson with your coach — 30 or 60 minutes. A
-            60-minute lesson uses one package credit; a 30-minute
-            lesson uses half a credit.
+            60-minute lesson uses one 60-minute credit; a 30-minute
+            lesson uses one 30-minute credit, each from its own package.
           </p>
         </div>
         <Link href="/pupil" className="text-sm font-semibold text-masters-700 underline">
@@ -205,13 +215,19 @@ export default async function PupilBookingsPage(props: {
         </p>
       ) : null}
 
-      {totalLeft <= 1 && credits.length > 0 ? (
+      {(low30 || low60) && credits.length > 0 ? (
         <p className="card border-amber-300 bg-amber-50 text-sm font-semibold text-amber-800">
-          {totalLeft === 0
+          {low30 && left30 === 0 && low60 && left60 === 0
             ? "You are out of lesson credits — buy a package below to book again."
-            : totalLeft < 1
-              ? "You have ½ lesson credit left — enough for a 30-minute lesson. Buy your next package below so you can keep booking."
-              : "You have 1 lesson credit left — buy your next package below so you can keep booking."}
+            : low30 && left30 === 0
+              ? "You have no 30-minute credits left — buy a 30-minute package below to book 30-minute lessons."
+              : low60 && left60 === 0
+                ? "You have no 60-minute credits left — buy a package below to book 60-minute lessons."
+                : low30 && low60
+                  ? "You have 1 30-minute credit and 1 60-minute credit left — buy your next packages below so you can keep booking."
+                  : low30
+                    ? "You have 1 30-minute credit left — buy your next 30-minute package below so you can keep booking."
+                    : "You have 1 60-minute credit left — buy your next package below so you can keep booking."}
         </p>
       ) : null}
 
@@ -229,9 +245,9 @@ export default async function PupilBookingsPage(props: {
           <SettingsSection
             title="My lesson credits"
             summary={creditsSummary}
-            // The pupil cannot book without buying when credits are
-            // 0–1, so the ledger starts open then.
-            defaultOpen={totalLeft <= 1}
+            // The pupil cannot book without buying when a pool is
+            // at 0–1, so the ledger starts open then.
+            defaultOpen={low30 || low60}
           >
             {!credits.length ? (
               <p className="text-sm text-slate-500">
@@ -250,7 +266,7 @@ export default async function PupilBookingsPage(props: {
                     >
                       <div>
                         <p className="text-sm font-semibold text-slate-900">
-                          {c.package_name} — {fmtCredits(left)} of {fmtCredits(c.lessons_total)} left
+                          {c.package_name} · {fmtLessonDuration(c.duration_mins ?? 60)} — {fmtCredits(left)} of {fmtCredits(c.lessons_total)} left
                         </p>
                         <p className="text-xs text-slate-500">
                           {c.created_at ? `Bought ${fmtDay(c.created_at.slice(0, 10))} · ` : ""}
@@ -278,7 +294,8 @@ export default async function PupilBookingsPage(props: {
               selected={selected}
               selectedLabel={fmtDay(selected)}
               slots={slotOptions}
-              totalLeft={totalLeft}
+              left30={left30}
+              left60={left60}
               bare
             >
               <DayPicker hrefBase="/pupil/bookings" days={days} selected={selected} />
@@ -310,7 +327,7 @@ export default async function PupilBookingsPage(props: {
                         {p.name} — {fmtPence(p.price_pence)}
                       </p>
                       <p className="text-xs text-slate-500">
-                        {`${p.lessons_count} lesson credit${p.lessons_count > 1 ? "s" : ""} · credits last ${p.duration_days} days`}
+                        {`${p.lessons_count} × ${fmtLessonDuration(p.duration_mins ?? 60)} lesson credit${p.lessons_count > 1 ? "s" : ""} · credits last ${p.duration_days} days`}
                       </p>
                       {p.blurb ? (
                         <p className="mt-1 text-sm text-slate-600">{p.blurb}</p>

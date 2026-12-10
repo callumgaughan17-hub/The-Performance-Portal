@@ -21,7 +21,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * email a message (see neverEmail in createNotification).
  */
 import { createAdminClient } from "@/lib/supabase/server";
-import { fmtCreditCount } from "@/lib/booking";
+import { fmtCredits, poolCreditsLeft } from "@/lib/booking";
 import { sendEmail } from "@/lib/email";
 import { sendPushToUser } from "@/lib/push";
 
@@ -456,54 +456,55 @@ export async function maybeNotifyLowCredits(input: {
   const admin = createAdminClient();
   const { data: credits } = await admin
     .from("package_credits")
-    .select("lessons_total, lessons_used, expires_at")
+    .select("lessons_total, lessons_used, expires_at, duration_mins")
     .eq("pupil_id", input.pupilId)
     .eq("coach_id", input.coachId);
-  const usable = (credits ?? []).filter(
-    (c: { lessons_total: number; lessons_used: number; expires_at: string | null }) => {
-      if (c.lessons_total - c.lessons_used <= 0) return false;
-      if (c.expires_at && new Date(c.expires_at).getTime() <= Date.now()) {
-        return false;
-      }
-      return true;
-    },
-  );
-  const left = usable.reduce(
-    (sum: number, c: { lessons_total: number; lessons_used: number }) =>
-      sum + (c.lessons_total - c.lessons_used),
-    0,
-  );
-  // left can be a half credit (0.5) — enough for a 30-minute
-  // lesson, so the nudge names the exact balance.
-  if (left > 1) return;
-  const title =
+  const rows = (credits ?? []) as {
+    lessons_total: number;
+    lessons_used: number;
+    expires_at: string | null;
+    duration_mins: number | null;
+  }[];
+  // Per pool — a pool the pupil never bought into is not "low".
+  const left30 = poolCreditsLeft(rows, 30);
+  const left60 = poolCreditsLeft(rows, 60);
+  const has30 = rows.some((c) => (c.duration_mins ?? 60) === 30);
+  const has60 = rows.some((c) => (c.duration_mins ?? 60) === 60);
+  const low30 = has30 && left30 <= 1;
+  const low60 = has60 && left60 <= 1;
+  if (!low30 && !low60) return;
+  // "no 30-minute credits" / "1 60-minute credit" / "2 30-minute credits".
+  const poolLabel = (left: number, dur: number) =>
     left === 0
-      ? `${input.pupilName} is out of lesson credits`
-      : `${input.pupilName} has ${fmtCreditCount(left)} left`;
-  const body =
-    left === 0
-      ? `${input.pupilName} has no lesson credits left. They will need to buy a package before booking another lesson.`
-      : `${input.pupilName} has ${fmtCreditCount(left)} left. Time to suggest the next package.`;
+      ? `no ${dur}-minute credits`
+      : `${fmtCredits(left)} ${dur}-minute credit${left === 1 ? "" : "s"}`;
+  const lowLabels: string[] = [];
+  if (low30) lowLabels.push(poolLabel(left30, 30));
+  if (low60) lowLabels.push(poolLabel(left60, 60));
+  const joined = lowLabels.join(" and ");
+  const allOut = low30 && left30 === 0 && low60 && left60 === 0;
   await createNotification({
     coachId: input.coachId,
     pupilId: input.pupilId,
     recipientRole: "coach",
     kind: "credits_low",
-    title,
-    body,
+    title: allOut
+      ? `${input.pupilName} is out of lesson credits`
+      : `${input.pupilName} has ${joined} left`,
+    body: allOut
+      ? `${input.pupilName} has no lesson credits left. They will need to buy a package before booking another lesson.`
+      : `${input.pupilName} has ${joined} left. Time to suggest the next package.`,
   });
   await createNotification({
     coachId: input.coachId,
     pupilId: input.pupilId,
     recipientRole: "pupil",
     kind: "credits_low",
-    title:
-      left === 0
-        ? "You are out of lesson credits"
-        : "You have 1 lesson credit left",
-    body:
-      left === 0
-        ? "You have no lesson credits left. Buy a package from Bookings to book your next lesson."
-        : "You have 1 lesson credit left. Buy your next package from Bookings so you can keep booking lessons.",
+    title: allOut
+      ? "You are out of lesson credits"
+      : `You have ${joined} left`,
+    body: allOut
+      ? "You have no lesson credits left. Buy a package from Bookings to book your next lesson."
+      : `You have ${joined} left. Buy your next package from Bookings so you can keep booking lessons.`,
   });
 }

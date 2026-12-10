@@ -379,6 +379,7 @@ export async function POST(req: Request) {
     lessons_count: number;
     duration_days: number;
     price_pence: number;
+    duration_mins: number | null;
   };
   const amountPence =
     typeof session.amount_total === "number" && session.amount_total > 0
@@ -392,6 +393,7 @@ export async function POST(req: Request) {
       coachId,
       packageName: p.name,
       lessonsCount: p.lessons_count,
+      durationMins: p.duration_mins ?? 60,
       durationDays: p.duration_days,
       amountPence,
       method: "Stripe (test)",

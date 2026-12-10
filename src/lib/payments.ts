@@ -31,6 +31,9 @@ export async function issuePaymentWithCredits(
     coachId: string;
     packageName: string;
     lessonsCount: number;
+    /** Lesson length of the package — the credit pool the lessons
+     *  land in (30- or 60-minute). */
+    durationMins: number;
     durationDays: number;
     amountPence: number;
     method: "Stripe (test)" | "Manual (cash/bank)";
@@ -91,19 +94,36 @@ export async function issuePaymentWithCredits(
   if (!payment) {
     throw new Error(lastError ?? "Could not record the payment.");
   }
-  const { data: credit, error: creditError } = await admin
+  // duration_mins only exists once
+  // supabase/schema-separate-30min-packages.sql has been run. If
+  // the column is missing, the insert fails with "column does not
+  // exist" — retry that attempt without the column so a pupil who
+  // has just paid still gets their credits (in the 60-minute pool
+  // by default). Never let a missing column turn a paid purchase
+  // into no credits.
+  const creditRow: Record<string, unknown> = {
+    pupil_id: input.pupilId,
+    coach_id: input.coachId,
+    package_name: input.packageName,
+    lessons_total: input.lessonsCount,
+    lessons_used: 0,
+    duration_mins: input.durationMins,
+    expires_at: expiresAt,
+    stripe_payment_id: payment.id,
+  };
+  let { data: credit, error: creditError } = await admin
     .from("package_credits")
-    .insert({
-      pupil_id: input.pupilId,
-      coach_id: input.coachId,
-      package_name: input.packageName,
-      lessons_total: input.lessonsCount,
-      lessons_used: 0,
-      expires_at: expiresAt,
-      stripe_payment_id: payment.id,
-    })
+    .insert(creditRow)
     .select("id")
     .single();
+  if (creditError && /duration_mins/.test(creditError.message ?? "")) {
+    delete creditRow.duration_mins;
+    ({ data: credit, error: creditError } = await admin
+      .from("package_credits")
+      .insert(creditRow)
+      .select("id")
+      .single());
+  }
   if (creditError || !credit) {
     throw new Error(
       creditError?.message ??
