@@ -21,8 +21,8 @@ import {
   partOfDay,
   dateLine,
   lessonSub,
-  fmtHandicap,
 } from "@/lib/dashboard";
+import { fmtHcp } from "@/lib/combine";
 
 type DrillAssignmentLite = { drill_id: number; completed: boolean; created_at: string };
 type DrillLite = { id: number; title: string; description: string; reps: string; focus_area: string };
@@ -386,6 +386,55 @@ export default async function PupilDashboard() {
             ]}
           />
 
+          {nextLesson ? (
+            <article className="dash-hero">
+              <p className="dash-hero-tag">Next lesson</p>
+              <p className="dash-hero-time">
+                {nextLesson.start_time}
+                <span className="dash-hero-sub">
+                  {lessonSub(nextLesson.lesson_date, nextLesson.start_time, nextLesson.duration_mins ?? 60, now)}
+                </span>
+              </p>
+              <p className="dash-hero-title">
+                <DashPin n={2} />
+                <span>
+                  With {coachFirst}
+                  {nextLesson.note ? ` — ${nextLesson.note}` : ""}
+                </span>
+              </p>
+              {(() => {
+                const parts: string[] = [];
+                if (heroCredit) {
+                  const left = heroCredit.lessons_total - heroCredit.lessons_used;
+                  parts.push(
+                    left > 0
+                      ? `${left} credit${left === 1 ? "" : "s"} left in your package`
+                      : "No credits left in your package",
+                  );
+                }
+                if (nextLesson.note) parts.push(nextLesson.note);
+                if (parts.length === 0) return null;
+                return <p className="dash-hero-body">{parts.join(" · ")}</p>;
+              })()}
+              <div className="dash-hero-actions">
+                <Link href="/pupil/bookings" className="dash-btn dash-btn-white">
+                  View booking
+                </Link>
+                <Link href="/pupil/messages" className="dash-btn dash-btn-ghost">
+                  Message coach
+                </Link>
+              </div>
+            </article>
+          ) : (
+            <div className="dash-card box-dark">
+              <p className="dash-tag">Next lesson</p>
+              <p className="dash-muted mt-1">No upcoming lesson — book one when you&apos;re ready.</p>
+              <Link href="/pupil/bookings" className="dash-btn dash-btn-primary mt-3">
+                Book a lesson
+              </Link>
+            </div>
+          )}
+
           {drillRows.length > 0 || overdueDue > 0 ? (
             <section className="dash-card box-dark" aria-label="Drills due">
               <p className="dash-tag">
@@ -456,55 +505,6 @@ export default async function PupilDashboard() {
             </section>
           ) : null}
 
-          {nextLesson ? (
-            <article className="dash-hero">
-              <p className="dash-hero-tag">Next lesson</p>
-              <p className="dash-hero-time">
-                {nextLesson.start_time}
-                <span className="dash-hero-sub">
-                  {lessonSub(nextLesson.lesson_date, nextLesson.start_time, nextLesson.duration_mins ?? 60, now)}
-                </span>
-              </p>
-              <p className="dash-hero-title">
-                <DashPin n={2} />
-                <span>
-                  With {coachFirst}
-                  {nextLesson.note ? ` — ${nextLesson.note}` : ""}
-                </span>
-              </p>
-              {(() => {
-                const parts: string[] = [];
-                if (heroCredit) {
-                  const left = heroCredit.lessons_total - heroCredit.lessons_used;
-                  parts.push(
-                    left > 0
-                      ? `${left} credit${left === 1 ? "" : "s"} left in your package`
-                      : "No credits left in your package",
-                  );
-                }
-                if (nextLesson.note) parts.push(nextLesson.note);
-                if (parts.length === 0) return null;
-                return <p className="dash-hero-body">{parts.join(" · ")}</p>;
-              })()}
-              <div className="dash-hero-actions">
-                <Link href="/pupil/bookings" className="dash-btn dash-btn-white">
-                  View booking
-                </Link>
-                <Link href="/pupil/messages" className="dash-btn dash-btn-ghost">
-                  Message coach
-                </Link>
-              </div>
-            </article>
-          ) : (
-            <div className="dash-card box-dark">
-              <p className="dash-tag">Next lesson</p>
-              <p className="dash-muted mt-1">No upcoming lesson — book one when you&apos;re ready.</p>
-              <Link href="/pupil/bookings" className="dash-btn dash-btn-primary mt-3">
-                Book a lesson
-              </Link>
-            </div>
-          )}
-
           <section className="dash-card box-dark" aria-label="Handicap goal">
             <p className="dash-tag">Handicap goal</p>
             {hasGoal && currentHcp != null && goalHcp != null ? (
@@ -512,7 +512,7 @@ export default async function PupilDashboard() {
                 <div className="mt-3 flex items-end gap-3">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-3)]">Now</p>
-                    <p className="dash-big-num">{fmtHandicap(currentHcp)}</p>
+                    <p className="dash-big-num">{fmtHcp(currentHcp)}</p>
                   </div>
                   <span className="pb-1 text-2xl font-bold text-[var(--gold)]" aria-hidden="true">
                     →
@@ -520,7 +520,7 @@ export default async function PupilDashboard() {
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-3)]">Goal</p>
                     <p className="text-[19px] font-bold leading-9 text-[var(--accent)]">
-                      {fmtHandicap(goalHcp)}
+                      {fmtHcp(goalHcp)}
                     </p>
                   </div>
                 </div>
@@ -537,7 +537,7 @@ export default async function PupilDashboard() {
                     <>
                       <strong className="text-[var(--ink)]">
                         {hasStart && startHcp != null && startMonth && shotsToFind != null
-                          ? `${goalPct}% of the way there. Down from ${fmtHandicap(startHcp)} in ${startMonth} — ${shotsToFind} shot${shotsToFind === 1 ? "" : "s"} to find.`
+                          ? `${goalPct}% of the way there. Down from ${fmtHcp(startHcp)} in ${startMonth} — ${shotsToFind} shot${shotsToFind === 1 ? "" : "s"} to find.`
                           : `${shotsToFind} shot${shotsToFind === 1 ? "" : "s"} to find.`}
                       </strong>
                       {goalRow.focus ? ` ${goalRow.focus}` : ""}

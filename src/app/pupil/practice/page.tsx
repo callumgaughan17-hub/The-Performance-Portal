@@ -340,6 +340,9 @@ export default async function PupilPracticePage() {
                 <span className="block text-slate-500">
                   {d.category} · {d.reps}
                 </span>
+                {d.description ? (
+                  <span className="mt-1 block text-sm text-slate-600">{d.description}</span>
+                ) : null}
               </span>
               {isPaid || d.is_basic ? null : (
                 <span className="shrink-0 rounded-full bg-azalea-100 px-2 py-0.5 text-xs font-semibold text-azalea-800">

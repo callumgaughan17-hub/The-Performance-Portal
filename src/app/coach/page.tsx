@@ -20,7 +20,7 @@ import { GiftButtons } from "@/app/coach/gift-buttons";
 import { fmtDay, fmtDayYear, isoDay as bookingIsoDay, mondayOfIso, parseIsoDay } from "@/lib/booking";
 import { fmtHcp } from "@/lib/combine";
 import { publicAppUrl, inviteLink } from "@/lib/appUrl";
-import SectionHeading from "@/app/section-heading";
+import SettingsSection from "@/app/settings-section";
 import EmptyState from "@/app/empty-state";
 import PushEnablePrompt from "@/app/push-enable-prompt";
 import { computeAtRisk, type AtRiskPupil } from "@/lib/at-risk";
@@ -565,7 +565,7 @@ export default async function CoachDashboard() {
             <div className="dash-card box-dark">
               <p className="dash-tag">Next lesson</p>
               <p className="dash-muted mt-1">No upcoming lessons — your diary is clear.</p>
-              <Link href="/coach/diary" className="dash-btn dash-btn-primary mt-3">
+              <Link href="/coach/diary" className="btn-gold mt-3">
                 Open the diary
               </Link>
             </div>
@@ -696,13 +696,13 @@ export default async function CoachDashboard() {
           </div>
 
           <div className="dash-card box-dark" id="invite">
-            <p className="dash-tag">Invite pupils</p>
+            <p className="dash-tag text-gold">Invite pupils</p>
             <p className="dash-muted mt-1">
               Share your invite code with a pupil. They sign up, enter the code,
               and join your group — they only ever see you as their coach.
             </p>
             {profile.invite_code ? (
-              <p className="mt-2 rounded-xl bg-[var(--surface-2)] px-4 py-3 text-center text-lg font-bold tracking-widest text-[var(--accent)]">
+              <p className="mt-2 rounded-xl bg-[var(--surface-2)] px-4 py-3 text-center text-lg font-bold tracking-widest text-[var(--gold)]">
                 {profile.invite_code}
               </p>
             ) : (
@@ -710,7 +710,7 @@ export default async function CoachDashboard() {
                 <InviteCodeForm appUrl={publicAppUrl()} />
               </div>
             )}
-            <p className="mt-2 break-all text-xs text-[var(--ink-3)]">
+            <p className="mt-2 break-all text-xs text-[var(--gold)]">
               Invite link:{" "}
               {profile.invite_code
                 ? inviteLink(profile.invite_code)
@@ -722,8 +722,11 @@ export default async function CoachDashboard() {
 
       <PushEnablePrompt role="coach" userId={user.id} />
 
-      <div className="space-y-3" id="pupils">
-        <SectionHeading>Your pupils ({pupils?.length ?? 0})</SectionHeading>
+      <SettingsSection
+        title={`Your pupils (${pupils?.length ?? 0})`}
+        id="pupils"
+        defaultOpen
+      >
         {!pupils?.length ? (
           <EmptyState
             title="No pupils yet"
@@ -817,7 +820,7 @@ export default async function CoachDashboard() {
             })}
           </div>
         )}
-      </div>
+      </SettingsSection>
 
       <form action={signOut}>
         <SubmitButton

@@ -209,7 +209,7 @@ export default function DiaryView(props: {
             const isToday = d.iso === todayIso;
             const isSelectedDay = view === "day" && d.iso === dayIso;
             const hasBookings = d.bookings.some((b) => b.status === "booked");
-            const cellClass = `rounded-xl px-1 py-2 ${
+            const cellClass = `rounded-xl border-2 border-[#d7b248] px-1 py-2 ${
               isToday
                 ? "bg-masters-600 text-white"
                 : isSelectedDay
