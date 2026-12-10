@@ -8,6 +8,7 @@ import { handicapLabel, SgBenchmarkToggle, useSgBenchmark } from "@/app/sg-bench
 import { fmtHcp } from "@/lib/combine";
 import { formatSg } from "@/lib/practice";
 import {
+  handicapLosses,
   resolveApproachSg,
   type Benchmark,
   type SgCategory,
@@ -207,6 +208,112 @@ function SgCategoryBar({
   );
 }
 
+/** Per-category strokes lost per 18 vs scratch, from the Broadie
+ *  modelling in strokes-gained.ts: the long game splits tee /
+ *  approach by shot count (14 drives / 24 approaches), mirroring
+ *  handicapAllowances; around the green is short + sand. The
+ *  values are negative (strokes lost) except at/below a −5
+ *  handicap, where handicapLosses returns the Tour's edge (gains,
+ *  positive). */
+function categoryLosses(handicap: number): Record<SgCategory, number> {
+  const l = handicapLosses(handicap);
+  return {
+    tee: (l.long * 14) / 38,
+    approach: (l.long * 24) / 38,
+    around: l.short + l.sand,
+    putting: l.putting,
+  };
+}
+
+/** The strokes gained per 18 a pupil needs in each category to
+ *  play to their goal handicap, under the selected benchmark.
+ *  Scratch: the goal's losses themselves (already negative).
+ *  Tour: the goal's losses minus the Tour's edge on scratch —
+ *  handicapLosses(-5) is that edge. My handicap: the goal's
+ *  losses minus the current handicap's losses (positive when the
+ *  goal is lower). Null when no goal is set, or when the handicap
+ *  benchmark has no stored handicap to measure from. */
+function goalTargetsFor(
+  benchmark: Benchmark,
+  handicap: number | null,
+  goal: number | null,
+): Record<SgCategory, number> | null {
+  if (goal == null) return null;
+  const g = categoryLosses(goal);
+  if (benchmark === "scratch") return g;
+  const tour = categoryLosses(-5);
+  if (benchmark === "tour") {
+    return {
+      tee: g.tee - tour.tee,
+      approach: g.approach - tour.approach,
+      around: g.around - tour.around,
+      putting: g.putting - tour.putting,
+    };
+  }
+  if (handicap == null) return null;
+  const h = categoryLosses(handicap);
+  return {
+    tee: g.tee - h.tee,
+    approach: g.approach - h.approach,
+    around: g.around - h.around,
+    putting: g.putting - h.putting,
+  };
+}
+
+/** Traffic-light colour from the gap between the current SG per
+ *  18 and the goal target: green at or above the target, amber
+ *  within 1 shot, red more than 1 short. Null when either side
+ *  is missing, so no dot is shown rather than a guessed one. */
+function ragFor(
+  current: number | null,
+  target: number | null,
+): "green" | "amber" | "red" | null {
+  if (current == null || target == null) return null;
+  if (current >= target) return "green";
+  if (current >= target - 1) return "amber";
+  return "red";
+}
+
+function TrafficDot({ rag }: { rag: "green" | "amber" | "red" | null }) {
+  if (rag == null) return null;
+  const colour =
+    rag === "green" ? "bg-masters-600" : rag === "amber" ? "bg-amber-400" : "bg-red-400";
+  return <span aria-label={rag} className={`h-3.5 w-3.5 shrink-0 rounded-full ${colour}`} />;
+}
+
+/** Greens in regulation across the given rounds, as a whole
+ *  percent — null when there are no rounds. */
+function girPct(rounds: PerformanceRound[]): number | null {
+  const holes = rounds.reduce((s, r) => s + r.holes, 0);
+  if (holes === 0) return null;
+  return Math.round((rounds.reduce((s, r) => s + r.gir, 0) / holes) * 100);
+}
+
+/** Mean putts per 18 across the given rounds (9-hole rounds
+ *  scaled up, the same scaling the data layer uses for SG
+ *  putting) — null when there are no rounds. */
+function puttsPer18(rounds: PerformanceRound[]): number | null {
+  if (rounds.length === 0) return null;
+  return rounds.reduce((s, r) => s + (r.putts * 18) / r.holes, 0) / rounds.length;
+}
+
+/** Weakest non-Driver Combine yardage band, as a one-line read —
+ *  null when there is no shown test or no band with an SG figure. */
+function weakestBandLine(
+  shown: PerformanceTest | null,
+  benchmark: Benchmark,
+): string | null {
+  if (!shown) return null;
+  const bands = shown.bands.filter(
+    (b) => b.yardage !== "Driver" && b.sgPerShot[benchmark] != null,
+  );
+  if (bands.length === 0) return null;
+  const weakest = bands.reduce((a, b) =>
+    (b.sgPerShot[benchmark] ?? 0) < (a.sgPerShot[benchmark] ?? 0) ? b : a,
+  );
+  return `Weakest distance: ${weakest.yardage} yds (${formatSg(weakest.sgPerShot[benchmark])}/shot in the ${shown.testDate} test)`;
+}
+
 /** "Suggested drills" line under an SG category row — up to 3
  *  drill names linking to the drill library on the practice page
  *  (there is no per-drill route). Display-only: tapping a name
@@ -391,6 +498,108 @@ export default function PerformanceView({
         data.rounds.filter((r) => r.vsExpected != null).length
       : null;
 
+  // Focus First (C) + Traffic Lights (B) — the B+C+D stack.
+  // Goal targets come from the Broadie modelling (see
+  // goalTargetsFor): the SG per 18 needed in each category to
+  // play to the goal handicap, under the selected benchmark.
+  const targets = goalTargetsFor(benchmark, data.handicap, data.goalHandicap);
+  const categoryLabels: Record<SgCategory, string> = {
+    tee: "Off the tee",
+    approach: "Approach",
+    around: "Around the green",
+    putting: "Putting",
+  };
+  const drillsByCategory: Record<SgCategory, DrillRow[]> = {
+    tee: teeDrills,
+    approach: approachDrills,
+    around: aroundDrills,
+    putting: puttingDrills,
+  };
+  // Per-18 category values for the hero and the lights —
+  // shot-by-shot rounds only, so every row is the same unit.
+  // (The Combine per-shot and putting-test per-putt fallbacks
+  // live in the "Where you lose shots" section below, labelled
+  // with their own units — they never feed a "shots a round"
+  // claim here.)
+  const per18: Record<SgCategory, number | null> = {
+    tee: roundSg?.tee ?? null,
+    approach: roundSg?.approach ?? null,
+    around: roundSg?.around ?? null,
+    putting: roundSg?.putting ?? null,
+  };
+  const heroEntries = (["tee", "approach", "around", "putting"] as const)
+    .map((c) => ({ category: c, value: per18[c] }))
+    .filter((e): e is { category: SgCategory; value: number } => e.value != null);
+  const heroWorst =
+    heroEntries.length > 0
+      ? heroEntries.reduce((a, b) => (b.value < a.value ? b : a))
+      : null;
+  // Combine fallback when no shot rounds exist at all: the
+  // approach figure is per shot, so the hero says so.
+  const heroCombineValue = heroWorst == null ? approach.value : null;
+  const heroHeadline: string | null =
+    heroWorst != null
+      ? heroWorst.value < 0
+        ? `${categoryLabels[heroWorst.category]} is costing you ~${Math.abs(heroWorst.value).toFixed(1)} shots a round`
+        : "Every area is holding its own"
+      : heroCombineValue != null
+        ? heroCombineValue < 0
+          ? `Approach is costing you ~${Math.abs(heroCombineValue).toFixed(1)} strokes per shot in the Combine`
+          : "Approach is holding its own in the Combine"
+        : null;
+  const heroSubline: string | null =
+    heroWorst != null && heroWorst.value >= 0
+      ? `Closest to leaking: ${categoryLabels[heroWorst.category]} at ${formatSg(heroWorst.value)} a round`
+      : null;
+  // One line on why the weakest area is leaking, from real data
+  // only: greens hit for approach, putts for putting, driver SG
+  // for tee, the weakest Combine yardage for approach without
+  // rounds. Around the green has no supporting stat on this
+  // page, so it gets no cause line rather than an invented one.
+  const gir = girPct(recentRounds);
+  const putts18 = puttsPer18(recentRounds);
+  const roundsWord = `last ${recentRounds.length} round${recentRounds.length === 1 ? "" : "s"}`;
+  const heroCause: string | null =
+    heroWorst != null
+      ? heroWorst.category === "approach"
+        ? gir != null
+          ? `Hitting ${gir}% of greens in the ${roundsWord}`
+          : weakestBandLine(shown, benchmark)
+        : heroWorst.category === "putting" && putts18 != null
+          ? `Averaging ${putts18.toFixed(1)} putts per 18 in the ${roundsWord}`
+          : heroWorst.category === "tee" && shown?.driver
+            ? `Driver ${formatSg(shown.driver.sgPerShot[benchmark])}/shot in the latest Combine`
+            : null
+      : heroCombineValue != null
+        ? weakestBandLine(shown, benchmark)
+        : null;
+  const watchFor =
+    heroWorst != null && targets != null && data.goalHandicap != null
+      ? `Watch for: ${categoryLabels[heroWorst.category]} ${formatSg(heroWorst.value)} now, ${formatSg(targets[heroWorst.category])} plays to your goal of ${fmtHcp(data.goalHandicap)}`
+      : null;
+  const trafficRows = (["tee", "approach", "around", "putting"] as const).map((c) => {
+    const value = per18[c];
+    const target = targets?.[c] ?? null;
+    return {
+      category: c,
+      value,
+      target,
+      rag: ragFor(value, target),
+      stat:
+        c === "approach" && gir != null
+          ? `GIR ${gir}% · ${roundsWord}`
+          : c === "putting" && putts18 != null
+            ? `${putts18.toFixed(1)} putts per 18 · ${roundsWord}`
+            : null,
+    };
+  });
+  // SG trend for D: per-18 totals for the recent rounds with
+  // shots, oldest first. Needs at least two such rounds, else
+  // the trend is a single dot and is omitted rather than drawn.
+  const trendRounds = [...recentRounds]
+    .reverse()
+    .filter((r) => r.shotSg[benchmark] != null);
+
   // Shared by the standalone header and the bare (embedded)
   // header: the handicap line and the plain-English read stay
   // outside the boxes in both renderings.
@@ -460,6 +669,94 @@ export default function PerformanceView({
           {plainEnglish}
         </>
       )}
+
+      {/* Focus First (C) — the single biggest leak, in plain
+        words, with the cause, the drill to fix it and what to
+        watch for. Paid SG detail, so Free pupils never see it
+        (the "Where you lose shots" box below carries their
+        Paid notice instead). */}
+      {!data.limited && heroHeadline != null ? (
+        <div className="card box-dark">
+          <p className="text-xs font-bold tracking-wide text-gold-bright">FOCUS FIRST</p>
+          <p className="mt-1 font-display text-2xl font-bold leading-8 text-gold-bright">
+            {heroHeadline}
+          </p>
+          {heroSubline ? <p className="mt-1 text-sm text-slate-500">{heroSubline}</p> : null}
+          {heroCause ? <p className="mt-1 text-sm text-slate-500">{heroCause}</p> : null}
+          {heroWorst != null ? (
+            <div className="mt-1">
+              <DrillSuggestion drills={drillsByCategory[heroWorst.category]} href={data.drillsHref} />
+            </div>
+          ) : heroCombineValue != null ? (
+            <div className="mt-1">
+              <DrillSuggestion drills={approachDrills} href={data.drillsHref} />
+            </div>
+          ) : null}
+          {watchFor ? <p className="mt-1 text-sm font-semibold text-slate-500">{watchFor}</p> : null}
+          <p className="mt-1 text-xs text-slate-500">
+            Against {against}
+            {heroCombineValue != null
+              ? " · Approach is estimated from the Combine until shot-by-shot rounds exist."
+              : ""}
+          </p>
+        </div>
+      ) : null}
+
+      {/* Traffic Lights (B) — each area green, amber or red
+        against the level needed to play to the goal handicap.
+        Paid SG detail, so Free pupils never see it. Without a
+        goal handicap there is no target to measure against, so
+        the figures are coloured by whether they gain or lose. */}
+      {!data.limited ? (
+        <SettingsSection
+          title={
+            data.goalHandicap != null
+              ? "Traffic lights — vs your goal"
+              : "Traffic lights — strokes gained"
+          }
+          id="traffic-lights"
+          defaultOpen
+          contentClassName="space-y-3 pt-3"
+        >
+          <ul className="space-y-2.5">
+            {trafficRows.map((row) => (
+              <li key={row.category} className="space-y-1 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <TrafficDot rag={row.rag} />
+                  <span className="w-36 shrink-0 font-medium text-slate-700">
+                    {categoryLabels[row.category]}
+                  </span>
+                  {row.value != null ? (
+                    <>
+                      <span
+                        className={`font-semibold ${
+                          row.value >= 0 ? "text-masters-700" : "text-red-600"
+                        }`}
+                      >
+                        {formatSg(row.value)} / 18
+                      </span>
+                      {row.target != null ? (
+                        <span className="text-slate-500">Target {formatSg(row.target)}</span>
+                      ) : null}
+                    </>
+                  ) : (
+                    <span className="text-sm text-slate-400">Needs shot-by-shot rounds</span>
+                  )}
+                </div>
+                {row.stat ? <p className="pl-6 text-xs text-slate-500">{row.stat}</p> : null}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs leading-5 text-slate-500">
+            {data.goalHandicap != null
+              ? `Dots compare each area's strokes gained per 18 (against ${against}) with the level needed to play to your goal of ${fmtHcp(data.goalHandicap)} — green is at or above the target, amber within 1 shot, red more than 1 short. Targets are modelled from the same Broadie tables as “My handicap” (long game split 14 drives / 24 approaches).`
+              : "Set a goal handicap in Targets & Goals and these rows gain green / amber / red targets for it — until then the figures are coloured by whether they gain or lose."}
+            {roundSg == null
+              ? " Log a shot-by-shot round for the traffic-light read."
+              : ""}
+          </p>
+        </SettingsSection>
+      ) : null}
 
       {/* Where you lose shots — or gain the least, when every
         category is gaining (see anyLosing above). */}
@@ -586,6 +883,33 @@ export default function PerformanceView({
                 ) : null}
               </li>
             </ul>
+            {trendRounds.length >= 2 ? (
+              <>
+                <h3 className="font-display text-lg text-masters-800">
+                  SG trend — recent rounds with shots
+                </h3>
+                <ul className="space-y-2">
+                  {trendRounds.map((r) => {
+                    const total = r.shotSg[benchmark];
+                    return (
+                      <li key={r.id} className="flex items-center gap-2 text-sm">
+                        <span className="w-24 shrink-0 font-medium text-slate-700">
+                          {r.roundDate}
+                        </span>
+                        <SgCategoryBar
+                          value={total == null ? null : (total * 18) / r.holes}
+                          scale={25}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="text-xs text-slate-500">
+                  Total strokes gained per 18 holes, oldest to newest —
+                  only rounds with shots.
+                </p>
+              </>
+            ) : null}
             <p className="text-xs leading-5 text-slate-500">
               Against {against}. Bars run from the centre line: losses
               stretch left in red, gains stretch right in green, and the
