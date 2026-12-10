@@ -21,6 +21,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * email a message (see neverEmail in createNotification).
  */
 import { createAdminClient } from "@/lib/supabase/server";
+import { fmtCreditCount } from "@/lib/booking";
 import { sendEmail } from "@/lib/email";
 import { sendPushToUser } from "@/lib/push";
 
@@ -472,15 +473,17 @@ export async function maybeNotifyLowCredits(input: {
       sum + (c.lessons_total - c.lessons_used),
     0,
   );
+  // left can be a half credit (0.5) — enough for a 30-minute
+  // lesson, so the nudge names the exact balance.
   if (left > 1) return;
   const title =
     left === 0
       ? `${input.pupilName} is out of lesson credits`
-      : `${input.pupilName} has ${left} lesson credit left`;
+      : `${input.pupilName} has ${fmtCreditCount(left)} left`;
   const body =
     left === 0
       ? `${input.pupilName} has no lesson credits left. They will need to buy a package before booking another lesson.`
-      : `${input.pupilName} has ${left} lesson credit left. Time to suggest the next package.`;
+      : `${input.pupilName} has ${fmtCreditCount(left)} left. Time to suggest the next package.`;
   await createNotification({
     coachId: input.coachId,
     pupilId: input.pupilId,

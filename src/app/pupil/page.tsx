@@ -11,7 +11,7 @@ import { PRICING } from "@/lib/pricing";
 import { isTrialActive, startTrialIfEligible, trialDaysLeft } from "@/lib/tiers";
 import { getPlanView } from "@/app/actions-stage9";
 import { ensureBasicDrillAssignments } from "@/app/actions-stage2";
-import { fmtDay, fmtDayYear, isoDay, mondayOfIso } from "@/lib/booking";
+import { fmtCreditCount, fmtDay, fmtDayYear, isoDay, mondayOfIso } from "@/lib/booking";
 import SettingsSection from "@/app/settings-section";
 import PushEnablePrompt from "@/app/push-enable-prompt";
 import { BellIcon, DashChecklist, DashCount, DashPin, DashTrack } from "@/app/dash-ui";
@@ -391,7 +391,7 @@ export default async function PupilDashboard() {
                   const left = heroCredit.lessons_total - heroCredit.lessons_used;
                   parts.push(
                     left > 0
-                      ? `${left} credit${left === 1 ? "" : "s"} left in your package`
+                      ? `${fmtCreditCount(left)} left in your package`
                       : "No credits left in your package",
                   );
                 }

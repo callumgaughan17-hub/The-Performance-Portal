@@ -18,6 +18,8 @@ export type BookingRow = {
   coach_id: string;
   lesson_date: string;
   start_time: string;
+  /** Lesson length in minutes (30 or 60; older rows are 60). */
+  duration_mins?: number | null;
   status: string;
   note: string;
   created_at: string;
@@ -161,7 +163,7 @@ function BookingItem(props: {
           {props.name ? ` — ${props.name}` : ""}
         </p>
         <p className="text-xs text-slate-500">
-          60 minutes
+          {b.duration_mins ?? 60} minutes
           {b.note ? ` · Focus: ${b.note}` : ""}
         </p>
         {b.status !== "booked" ? (

@@ -1,14 +1,19 @@
 "use client";
 
 import { useFormState } from "react-dom";
+import { useState } from "react";
 import { bookLesson, type Stage3Result } from "@/app/actions-stage3";
 import { SavedNote } from "@/app/saved-note";
 import { SubmitButton } from "@/app/submit-button";
 
 /**
- * One bookable slot, precomputed server-side (label already says
- * "Booked" / "Blocked" / "Not offered" or the formatted time) so
- * this client component needs no booking helpers of its own.
+ * One bookable slot, precomputed server-side (labels already say
+ * "Booked" / "Blocked" / "Not offered" / "30 min only" or the
+ * formatted time) so this client component needs no booking
+ * helpers of its own. `disabled`/`label` are for a 30-minute
+ * lesson starting at this slot, `disabled60`/`label60` for a
+ * 60-minute one — a 60-minute lesson also needs the following
+ * half hour free and must end by 20:00.
  * Slot button styling lives in globals.css (.slot-free): free
  * slots are full gold buttons, selected is dark green with gold
  * text — plain CSS classes, because .box-dark remapping would
@@ -18,6 +23,9 @@ export type BookableSlot = {
   time: string;
   label: string;
   disabled: boolean;
+  /** A 60-minute lesson starting at this slot. */
+  label60: string;
+  disabled60: boolean;
 };
 
 /**
@@ -48,6 +56,10 @@ export function BookLessonForm(props: {
     ok: false,
   });
   const noCredits = props.totalLeft != null && props.totalLeft <= 0;
+  // Half a credit left buys a 30-minute lesson but not a 60-minute
+  // one — offer 30 only, and default to it.
+  const canAfford60 = props.totalLeft == null || props.totalLeft >= 1;
+  const [duration, setDuration] = useState(canAfford60 ? 60 : 30);
   return (
     <form action={action} className={props.bare ? "space-y-4" : "card space-y-4"}>
       {props.bare ? null : (
@@ -69,36 +81,91 @@ export function BookLessonForm(props: {
       ) : null}
       {props.children}
       <input type="hidden" name="lesson_date" value={props.selected} />
+      <input type="hidden" name="duration_mins" value={duration} />
       <fieldset>
+        <legend className="label">Lesson length</legend>
+        <div className="flex gap-2" role="radiogroup" aria-label="Lesson length">
+          <label
+            className={`flex-1 cursor-pointer rounded-xl border px-3 py-2 text-sm font-semibold ${
+              duration === 30
+                ? "border-masters-600 bg-masters-50 text-masters-800"
+                : "border-slate-300 text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            <input
+              type="radio"
+              name="duration-choice"
+              className="sr-only"
+              checked={duration === 30}
+              onChange={() => setDuration(30)}
+            />
+            30 minutes
+            <span className="block text-xs font-normal text-slate-500">Uses ½ credit</span>
+          </label>
+          <label
+            className={`flex-1 cursor-pointer rounded-xl border px-3 py-2 text-sm font-semibold ${
+              !canAfford60
+                ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400"
+                : duration === 60
+                  ? "border-masters-600 bg-masters-50 text-masters-800"
+                  : "border-slate-300 text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            <input
+              type="radio"
+              name="duration-choice"
+              className="sr-only"
+              checked={duration === 60}
+              disabled={!canAfford60}
+              onChange={() => setDuration(60)}
+            />
+            60 minutes
+            <span className="block text-xs font-normal text-slate-500">
+              {canAfford60 ? "Uses 1 credit" : "Needs a full credit — you have ½"}
+            </span>
+          </label>
+        </div>
+      </fieldset>
+      {/* key={duration}: switching length clears the picked slot —
+        a start that was free for 30 minutes may not be free for 60
+        (and 19:30 cannot start a 60-minute lesson at all). */}
+      <fieldset key={duration}>
         <legend className="label">
-          Slots on {props.selectedLabel} · 60 minutes
+          Slots on {props.selectedLabel} · {duration} minutes
         </legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {props.slots.map((s) => (
-            <label key={s.time} className="cursor-pointer">
-              <input
-                type="radio"
-                name="start_time"
-                value={s.time}
-                disabled={s.disabled}
-                required
-                className="sr-only"
-              />
-              <span
-                className={`flex items-center justify-center rounded-xl border px-3 py-3 text-sm font-semibold ${
-                  s.disabled
-                    ? "border-gold bg-slate-50 text-gold opacity-60"
-                    : "slot-free"
-                }`}
-              >
-                {s.label}
-              </span>
-            </label>
-          ))}
+          {props.slots.map((s) => {
+            const disabled = duration === 60 ? s.disabled60 : s.disabled;
+            const label = duration === 60 ? s.label60 : s.label;
+            return (
+              <label key={s.time} className="cursor-pointer">
+                <input
+                  type="radio"
+                  name="start_time"
+                  value={s.time}
+                  disabled={disabled}
+                  required
+                  className="sr-only"
+                />
+                <span
+                  className={`flex items-center justify-center rounded-xl border px-3 py-3 text-sm font-semibold ${
+                    disabled
+                      ? "border-gold bg-slate-50 text-gold opacity-60"
+                      : "slot-free"
+                  }`}
+                >
+                  {label}
+                </span>
+              </label>
+            );
+          })}
         </div>
         <p className="mt-2 text-xs text-slate-500">
           Tap a free slot to select it, then book below. Greyed-out slots
           are already booked, blocked, or not offered that day.
+          {duration === 60
+            ? " A slot marked “30 min only” has a lesson or a block starting in the next half hour."
+            : ""}
         </p>
       </fieldset>
       <div>
@@ -114,8 +181,8 @@ export function BookLessonForm(props: {
       </div>
       {props.pupils ? (
         <p className="text-xs text-slate-500">
-          Booking uses 1 of the pupil&apos;s package credits. Cancelling
-          returns the credit.
+          A 60-minute lesson uses 1 of the pupil&apos;s package credits; a
+          30-minute lesson uses half a credit. Cancelling returns the credit.
         </p>
       ) : null}
       {noCredits ? (
@@ -133,7 +200,7 @@ export function BookLessonForm(props: {
         disabled={noCredits}
         pendingLabel="Booking…"
       >
-        Book lesson — uses 1 credit
+        Book lesson — uses {duration === 60 ? "1 credit" : "½ credit"}
       </SubmitButton>
       <SavedNote ok={state.ok} message="Lesson booked." />
     </form>

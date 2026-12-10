@@ -7,11 +7,16 @@ import { getSessionProfile, getScopedPupil } from "@/lib/stage2";
 import {
   SLOT_TIMES,
   bookingDays,
+  creditCost,
   creditUsable,
+  creditsLeft,
+  DAY_END_MINUTES,
   fmtDay,
   fmtPence,
   fmtTime,
+  intervalsOverlap,
   isoDay,
+  minutesOfTime,
   parseIsoDay,
   slotOnByDefault,
   slotHasPassed,
@@ -395,15 +400,20 @@ export async function blockSlot(_prev: Stage3Result, fd: FormData): Promise<Stag
     return { ok: false, error: "Pick a valid slot time to block." };
   }
   const admin = createAdminClient();
-  const { data: clash } = await admin
+  // Clash with a booked lesson? A block covers one 30-minute cell,
+  // so it can only be placed where no booked lesson overlaps that
+  // half hour — a 60-minute lesson at 10:00 blocks a 10:30 block.
+  const { data: dayBookings } = await admin
     .from("bookings")
-    .select("id")
+    .select("start_time, duration_mins")
     .eq("coach_id", session.userId)
     .eq("lesson_date", date)
-    .eq("start_time", time)
-    .eq("status", "booked")
-    .limit(1);
-  if (clash?.length) {
+    .eq("status", "booked");
+  const clashHit = (dayBookings ?? []).some(
+    (bk: { start_time: string; duration_mins: number | null }) =>
+      intervalsOverlap(time, 30, bk.start_time, bk.duration_mins ?? 60),
+  );
+  if (clashHit) {
     return {
       ok: false,
       error: `That slot (${fmtDay(date)} at ${fmtTime(time)}) already has a lesson booked — cancel or move the lesson first.`,
@@ -414,6 +424,7 @@ export async function blockSlot(_prev: Stage3Result, fd: FormData): Promise<Stag
       coach_id: session.userId,
       lesson_date: date,
       start_time: time,
+      duration_mins: 30,
       reason: str(fd, "reason"),
     },
     { onConflict: "coach_id,lesson_date,start_time" },
@@ -451,11 +462,14 @@ export async function unblockSlot(_prev: Stage3Result, fd: FormData): Promise<St
 /* Booking                                                             */
 /* ------------------------------------------------------------------ */
 
-/** Earliest-expiring usable credit row for a pupil with this coach. */
+/** Earliest-expiring usable credit row for a pupil with this coach
+ *  that covers at least `minLeft` credits (1 for a 60-minute
+ *  lesson, 0.5 for a 30-minute one). */
 async function usableCredit(
   admin: ReturnType<typeof createAdminClient>,
   pupilId: string,
   coachId: string,
+  minLeft = 1,
 ): Promise<CreditRow | null> {
   const { data } = await admin
     .from("package_credits")
@@ -464,18 +478,21 @@ async function usableCredit(
     .eq("coach_id", coachId)
     .order("expires_at", { ascending: true, nullsFirst: false });
   const rows = (data ?? []) as CreditRow[];
-  return rows.find((c) => creditUsable(c)) ?? null;
+  return (
+    rows.find((c) => creditUsable(c) && creditsLeft(c) >= minLeft) ?? null
+  );
 }
 
 /**
  * Book a lesson — pupil booking their own, or a coach booking for
- * one of their pupils. Uses 1 package credit. Returns a result
- * object (Stage 11): a clash, a validation failure or no credits
- * comes back as { ok: false, error } and shows inline on the booking
+ * one of their pupils. A 60-minute lesson uses 1 package credit, a
+ * 30-minute lesson half a credit. Returns a result object
+ * (Stage 11): a clash, a validation failure or no credits comes
+ * back as { ok: false, error } and shows inline on the booking
  * page instead of crashing it. The partial unique index on bookings
  * (coach, date, time, status='booked') is the final double-booking
- * guard; the checks below give a friendly error before the database
- * has to.
+ * guard; the interval-overlap checks below give a friendly error
+ * before the database has to.
  */
 export async function bookLesson(
   _prev: Stage3Result,
@@ -500,10 +517,23 @@ export async function bookLesson(
   const date = str(fd, "lesson_date");
   const time = str(fd, "start_time");
   const note = str(fd, "note");
+  const duration = num(fd, "duration_mins", 60);
+  if (duration !== 30 && duration !== 60) {
+    return { ok: false, error: "Pick a 30- or 60-minute lesson." };
+  }
+  const cost = creditCost(duration);
   const day = parseIsoDay(date);
   if (!day) return { ok: false, error: "Pick a date for the lesson." };
   if (!(SLOT_TIMES as readonly string[]).includes(time)) {
-    return { ok: false, error: "Pick one of the lesson slots (08:00–19:00)." };
+    return { ok: false, error: "Pick one of the lesson slots (08:00–19:30)." };
+  }
+  // Lessons must end by 20:00 — a 60-minute lesson cannot start
+  // at 19:30.
+  if (minutesOfTime(time) + duration > DAY_END_MINUTES) {
+    return {
+      ok: false,
+      error: `A ${duration}-minute lesson cannot start at ${fmtTime(time)} — it would run past 8:00pm. Pick an earlier slot.`,
+    };
   }
   const allowed = bookingDays().map((d) => d.iso);
   if (!allowed.includes(date)) {
@@ -558,50 +588,81 @@ export async function bookLesson(
       error: `Your coach does not offer the ${fmtTime(time)} slot on ${fmtDay(date)}s. Pick another slot.`,
     };
   }
-  // One-off block?
-  const { data: blocked } = await admin
+  // One-off block? A blocked cell overlaps the lesson's whole
+  // interval — a 60-minute lesson at 10:00 is blocked by a blocked
+  // 10:30 cell, and a 30-minute lesson at 10:30 by a blocked 10:00
+  // cell only when that block runs the full hour (legacy blocks).
+  const { data: blockedRows } = await admin
     .from("blocked_slots")
-    .select("id")
+    .select("start_time, duration_mins")
     .eq("coach_id", coachId)
-    .eq("lesson_date", date)
-    .eq("start_time", time)
-    .limit(1);
-  if (blocked?.length) {
+    .eq("lesson_date", date);
+  const blockedHit = (blockedRows ?? []).some(
+    (bl: { start_time: string; duration_mins: number | null }) =>
+      intervalsOverlap(time, duration, bl.start_time, bl.duration_mins ?? 30),
+  );
+  if (blockedHit) {
     return {
       ok: false,
       error: `That slot (${fmtDay(date)} at ${fmtTime(time)}) is blocked — your coach is away. Pick another slot.`,
     };
   }
-  // Already booked?
-  const { data: clash } = await admin
+  // Already booked? Overlap is by interval, so a 10:00–11:00
+  // lesson blocks a 10:30 start, and a 10:30–11:00 lesson blocks
+  // a 10:00 60-minute start — while a 10:00 30-minute lesson
+  // leaves 10:30 free.
+  const { data: dayBookings } = await admin
     .from("bookings")
-    .select("id")
+    .select("start_time, duration_mins")
     .eq("coach_id", coachId)
     .eq("lesson_date", date)
-    .eq("start_time", time)
-    .eq("status", "booked")
-    .limit(1);
-  if (clash?.length) {
+    .eq("status", "booked");
+  const clashHit = (dayBookings ?? []).some(
+    (bk: { start_time: string; duration_mins: number | null }) =>
+      intervalsOverlap(time, duration, bk.start_time, bk.duration_mins ?? 60),
+  );
+  if (clashHit) {
     return {
       ok: false,
       error: "That slot is already booked — pick another time",
     };
   }
-  // Credits: need at least 1 left on a usable (unexpired) row.
-  const credit = await usableCredit(admin, pupil.id, coachId);
+  // Credits: need enough left on a usable (unexpired) row — a full
+  // credit for 60 minutes, half a credit for 30.
+  const credit = await usableCredit(admin, pupil.id, coachId, cost);
   if (!credit) {
+    const { data: allCredits } = await admin
+      .from("package_credits")
+      .select("lessons_total, lessons_used, expires_at")
+      .eq("pupil_id", pupil.id)
+      .eq("coach_id", coachId);
+    const totalLeft = ((allCredits ?? []) as {
+      lessons_total: number;
+      lessons_used: number;
+      expires_at: string | null;
+    }[])
+      .filter((c) => creditUsable(c))
+      .reduce((sum, c) => sum + creditsLeft(c), 0);
+    if (duration === 60 && totalLeft >= 0.5) {
+      return {
+        ok: false,
+        error:
+          "You have half a lesson credit left — enough for a 30-minute lesson, but not a 60-minute one. Book 30 minutes, or buy a package for more.",
+      };
+    }
     return {
       ok: false,
       error: "No lesson credits left — buy a package first (Single Lesson £45, 5-Lesson Block £199, or Monthly Coaching £99), then book.",
     };
   }
   // Spend the credit: one update, guarded so it cannot go below 0
-  // or past the row's total.
+  // or past the row's total — the guard allows the spend only when
+  // the row still holds at least the lesson's cost after it.
   const { data: spent } = await admin
     .from("package_credits")
-    .update({ lessons_used: credit.lessons_used + 1 })
+    .update({ lessons_used: credit.lessons_used + cost })
     .eq("id", credit.id)
-    .lt("lessons_used", credit.lessons_total)
+    .lte("lessons_used", credit.lessons_total - cost)
     .select("id");
   if (!spent?.length) {
     return {
@@ -616,7 +677,7 @@ export async function bookLesson(
       coach_id: coachId,
       lesson_date: date,
       start_time: time,
-      duration_mins: 60,
+      duration_mins: duration,
       status: "booked",
       note,
       package_credit_id: credit.id,
@@ -650,7 +711,7 @@ export async function bookLesson(
     recipientRole: "pupil",
     kind: "booking_made",
     title: `Lesson booked — ${when}`,
-    body: `Your 60-minute lesson with your coach is booked for ${when}.${note ? ` Lesson focus: ${note}` : ""} It used 1 package credit.`,
+    body: `Your ${duration}-minute lesson with your coach is booked for ${when}.${note ? ` Lesson focus: ${note}` : ""} It used ${cost === 1 ? "1 package credit" : "half a package credit"}.`,
     bookingId,
   });
   await createNotification({
@@ -659,7 +720,7 @@ export async function bookLesson(
     recipientRole: "coach",
     kind: "booking_made",
     title: `New booking — ${who}, ${when}`,
-    body: `${who} booked a 60-minute lesson for ${when}.${note ? ` Lesson focus: ${note}` : ""}`,
+    body: `${who} booked a ${duration}-minute lesson for ${when}.${note ? ` Lesson focus: ${note}` : ""}`,
     bookingId,
   });
   await maybeNotifyLowCredits({ coachId, pupilId: pupil.id, pupilName: who });
@@ -670,7 +731,8 @@ export async function bookLesson(
 
 /**
  * Cancel a booked lesson — pupil cancelling their own, or the coach.
- * Returns the credit (lessons_used - 1, never below 0).
+ * Returns the credit the lesson cost (1 for 60 minutes, half for
+ * 30), never below 0.
  */
 export async function cancelBooking(_prev: Stage3Result, fd: FormData): Promise<Stage3Result> {
   const session = await getSessionProfile();
@@ -689,6 +751,7 @@ export async function cancelBooking(_prev: Stage3Result, fd: FormData): Promise<
     coach_id: string;
     lesson_date: string;
     start_time: string;
+    duration_mins: number | null;
     status: string;
     package_credit_id: number | null;
   };
@@ -710,8 +773,10 @@ export async function cancelBooking(_prev: Stage3Result, fd: FormData): Promise<
     .update({ status: "cancelled" })
     .eq("id", bookingId);
   if (error) return { ok: false, error: error.message };
-  // Refund the credit to the exact row the booking used.
+  // Refund the credit to the exact row the booking used — what the
+  // lesson cost (1 for 60 minutes, half for 30).
   if (b.package_credit_id) {
+    const cost = creditCost(b.duration_mins ?? 60);
     const { data: credit } = await admin
       .from("package_credits")
       .select("lessons_used")
@@ -721,7 +786,7 @@ export async function cancelBooking(_prev: Stage3Result, fd: FormData): Promise<
       const used = (credit as { lessons_used: number }).lessons_used;
       await admin
         .from("package_credits")
-        .update({ lessons_used: Math.max(0, used - 1) })
+        .update({ lessons_used: Math.max(0, used - cost) })
         .eq("id", b.package_credit_id);
     }
   }
@@ -796,7 +861,7 @@ export async function rescheduleBooking(_prev: Stage3Result, fd: FormData): Prom
   const day = parseIsoDay(date);
   if (!day) return { ok: false, error: "Pick a date to move the lesson to." };
   if (!(SLOT_TIMES as readonly string[]).includes(time)) {
-    return { ok: false, error: "Pick one of the lesson slots (08:00–19:00)." };
+    return { ok: false, error: "Pick one of the lesson slots (08:00–19:30)." };
   }
   const admin = createAdminClient();
   const { data: booking } = await admin
@@ -813,6 +878,7 @@ export async function rescheduleBooking(_prev: Stage3Result, fd: FormData): Prom
     coach_id: string;
     lesson_date: string;
     start_time: string;
+    duration_mins: number | null;
     status: string;
   };
   if (b.status !== "booked") {
@@ -825,6 +891,15 @@ export async function rescheduleBooking(_prev: Stage3Result, fd: FormData): Prom
     return {
       ok: false,
       error: "That is the lesson's current time — pick a different slot.",
+    };
+  }
+  // The lesson keeps its length — a 30-minute lesson stays 30
+  // minutes when it moves.
+  const duration = b.duration_mins ?? 60;
+  if (minutesOfTime(time) + duration > DAY_END_MINUTES) {
+    return {
+      ok: false,
+      error: `A ${duration}-minute lesson cannot start at ${fmtTime(time)} — it would run past 8:00pm. Pick an earlier slot.`,
     };
   }
   const allowed = bookingDays().map((d) => d.iso);
@@ -851,28 +926,33 @@ export async function rescheduleBooking(_prev: Stage3Result, fd: FormData): Prom
       error: `You do not offer the ${fmtTime(time)} slot on ${fmtDay(date)}s. Pick another slot.`,
     };
   }
-  const { data: blocked } = await admin
+  const { data: blockedRows } = await admin
     .from("blocked_slots")
-    .select("id")
+    .select("start_time, duration_mins")
     .eq("coach_id", session.userId)
-    .eq("lesson_date", date)
-    .eq("start_time", time)
-    .limit(1);
-  if (blocked?.length) {
+    .eq("lesson_date", date);
+  const blockedHit = (blockedRows ?? []).some(
+    (bl: { start_time: string; duration_mins: number | null }) =>
+      intervalsOverlap(time, duration, bl.start_time, bl.duration_mins ?? 30),
+  );
+  if (blockedHit) {
     return {
       ok: false,
       error: `That slot (${fmtDay(date)} at ${fmtTime(time)}) is blocked. Pick another slot.`,
     };
   }
-  const { data: clash } = await admin
+  const { data: dayBookings } = await admin
     .from("bookings")
-    .select("id")
+    .select("id, start_time, duration_mins")
     .eq("coach_id", session.userId)
     .eq("lesson_date", date)
-    .eq("start_time", time)
-    .eq("status", "booked")
-    .limit(1);
-  if (clash?.length) {
+    .eq("status", "booked");
+  const clashHit = (dayBookings ?? []).some(
+    (bk: { id: number; start_time: string; duration_mins: number | null }) =>
+      bk.id !== bookingId &&
+      intervalsOverlap(time, duration, bk.start_time, bk.duration_mins ?? 60),
+  );
+  if (clashHit) {
     return {
       ok: false,
       error: "That slot is already booked — pick another time",
@@ -993,7 +1073,9 @@ export async function buyPackage(_prev: Stage3Result, fd: FormData): Promise<Sta
             unit_amount: pkg.price_pence,
             product_data: {
               name: `The Performance Portal — ${pkg.name}`,
-              description: pkg.blurb || `${pkg.lessons_count} × 60-minute lesson(s)`,
+              description:
+                pkg.blurb ||
+                `${pkg.lessons_count} lesson credit(s) — a 60-minute lesson uses 1 credit, a 30-minute lesson half a credit`,
             },
           },
           quantity: 1,

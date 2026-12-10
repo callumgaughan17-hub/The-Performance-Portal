@@ -12,18 +12,18 @@ import { ActionForm } from "@/app/action-form";
 import { SubmitButton } from "@/app/submit-button";
 import SettingsSection from "@/app/settings-section";
 import {
-  SLOT_TIMES,
   bookingDays,
+  computeSlotOptions,
   creditsLeft,
   creditUsable,
+  fmtCredits,
+  fmtCreditCount,
   fmtDay,
   fmtDayYear,
   fmtPence,
   fmtTime,
   isoDay,
   parseIsoDay,
-  slotOnByDefault,
-  slotHasPassed,
 } from "@/lib/booking";
 
 /**
@@ -75,7 +75,7 @@ export default async function PupilBookingsPage(props: {
         ? safeQuery(supabase.from("coach_availability").select("weekday, slot_time, is_on").eq("coach_id", coachId).eq("weekday", weekday))
         : Promise.resolve({ data: [] as never[] }),
       coachId
-        ? safeQuery(supabase.from("blocked_slots").select("lesson_date, start_time").eq("coach_id", coachId).eq("lesson_date", selected))
+        ? safeQuery(supabase.from("blocked_slots").select("lesson_date, start_time, duration_mins").eq("coach_id", coachId).eq("lesson_date", selected))
         : Promise.resolve({ data: [] as never[] }),
       coachId
         ? safeQuery(supabase.from("lesson_notes").select("booking_id, covered, practise").eq("pupil_id", pupil.id))
@@ -104,40 +104,32 @@ export default async function PupilBookingsPage(props: {
       (a) => [a.slot_time, a.is_on],
     ),
   );
-  const blocked = new Set(
-    ((blockedRes.data ?? []) as { start_time: string }[]).map((b) => b.start_time),
-  );
-  const booked = new Set(
-    bookings
-      .filter((b) => b.status === "booked" && b.lesson_date === selected)
-      .map((b) => b.start_time),
-  );
+  const blocked = (
+    (blockedRes.data ?? []) as {
+      start_time: string;
+      duration_mins?: number | null;
+    }[]
+  ).map((b) => ({
+    start_time: b.start_time,
+    duration_mins: b.duration_mins ?? 60,
+  }));
   // Slot states for the booking form, precomputed here so the client
   // form needs no booking helpers of its own. A slot with no
   // availability row is offered only if it is on by default
-  // (09:00, 12:00, 15:00, 18:00) — the newer hours start off
-  // until the coach switches them on.
-  const slotOptions = SLOT_TIMES.map((t) => {
-    const isBooked = booked.has(t);
-    const availRow = availBySlot.get(t);
-    const isOff = availRow === undefined ? !slotOnByDefault(t) : !availRow;
-    const isBlocked = blocked.has(t);
-    // A slot whose start time has already gone by today is not
-    // bookable (bookLesson rejects it server-side too).
-    const isPast = slotHasPassed(selected, t);
-    return {
-      time: t,
-      disabled: isBooked || isOff || isBlocked || isPast,
-      label: isBooked
-        ? "Booked"
-        : isBlocked
-          ? "Blocked"
-          : isPast
-            ? "Past"
-            : isOff
-              ? "Not offered"
-              : fmtTime(t),
-    };
+  // (09:00, 12:00, 15:00, 18:00) — the newer hours and all
+  // half-hour starts begin off until the coach switches them on.
+  // Overlap is by interval: a 10:00 60-minute lesson blocks 10:30,
+  // a 10:00 30-minute lesson leaves it free.
+  const slotOptions = computeSlotOptions({
+    selectedIso: selected,
+    avail: availBySlot,
+    booked: bookings
+      .filter((b) => b.status === "booked" && b.lesson_date === selected)
+      .map((b) => ({
+        start_time: b.start_time,
+        duration_mins: b.duration_mins ?? 60,
+      })),
+    blocked,
   });
   // Same hardening as the queries above: a failed fetch must show
   // "No packages yet", not crash the page.
@@ -163,7 +155,7 @@ export default async function PupilBookingsPage(props: {
   const creditsSummary =
     credits.length === 0
       ? "No credits yet"
-      : `${totalLeft} credit${totalLeft === 1 ? "" : "s"} left`;
+      : `${fmtCreditCount(totalLeft)} left`;
   const packagesSummary =
     packages.length === 0
       ? "No packages yet"
@@ -182,8 +174,9 @@ export default async function PupilBookingsPage(props: {
         <div>
           <h1 className="font-display text-2xl font-bold text-masters-800">Bookings</h1>
           <p className="text-sm text-slate-500">
-            Book a 60-minute lesson with your coach. One lesson uses one
-            package credit.
+            Book a lesson with your coach — 30 or 60 minutes. A
+            60-minute lesson uses one package credit; a 30-minute
+            lesson uses half a credit.
           </p>
         </div>
         <Link href="/pupil" className="text-sm font-semibold text-masters-700 underline">
@@ -216,7 +209,9 @@ export default async function PupilBookingsPage(props: {
         <p className="card border-amber-300 bg-amber-50 text-sm font-semibold text-amber-800">
           {totalLeft === 0
             ? "You are out of lesson credits — buy a package below to book again."
-            : "You have 1 lesson credit left — buy your next package below so you can keep booking."}
+            : totalLeft < 1
+              ? "You have ½ lesson credit left — enough for a 30-minute lesson. Buy your next package below so you can keep booking."
+              : "You have 1 lesson credit left — buy your next package below so you can keep booking."}
         </p>
       ) : null}
 
@@ -255,7 +250,7 @@ export default async function PupilBookingsPage(props: {
                     >
                       <div>
                         <p className="text-sm font-semibold text-slate-900">
-                          {c.package_name} — {left} of {c.lessons_total} left
+                          {c.package_name} — {fmtCredits(left)} of {fmtCredits(c.lessons_total)} left
                         </p>
                         <p className="text-xs text-slate-500">
                           {c.created_at ? `Bought ${fmtDay(c.created_at.slice(0, 10))} · ` : ""}
@@ -268,7 +263,7 @@ export default async function PupilBookingsPage(props: {
                       </div>
                       {left <= 1 && !expired ? (
                         <span className="badge bg-amber-100 text-amber-800">
-                          {left === 0 ? "Out of credits" : "Low — 1 left"}
+                          {left === 0 ? "Out of credits" : `Low — ${fmtCredits(left)} left`}
                         </span>
                       ) : null}
                     </li>
@@ -315,7 +310,7 @@ export default async function PupilBookingsPage(props: {
                         {p.name} — {fmtPence(p.price_pence)}
                       </p>
                       <p className="text-xs text-slate-500">
-                        {`${p.lessons_count} × 60-min lesson${p.lessons_count > 1 ? "s" : ""} · credits last ${p.duration_days} days`}
+                        {`${p.lessons_count} lesson credit${p.lessons_count > 1 ? "s" : ""} · credits last ${p.duration_days} days`}
                       </p>
                       {p.blurb ? (
                         <p className="mt-1 text-sm text-slate-600">{p.blurb}</p>

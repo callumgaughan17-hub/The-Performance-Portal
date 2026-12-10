@@ -311,14 +311,17 @@ export default async function CoachSettingsPage({
         </ActionForm>
       </SettingsSection>
 
-      {/* (a) Diary hours — 12 hourly slots, 08:00–19:00 starts. */}
+      {/* (a) Diary hours — 24 half-hour slots, 08:00–19:30 starts. */}
       <SettingsSection id="diary-hours" title="Diary hours" contentClassName="space-y-4 pt-4">
         <p className="text-sm text-slate-600">
-          Tick the hours you offer each day. Lessons are 60 minutes,
-          starting on the hour from 8:00am — the last lesson starts at
-          7:00pm and finishes at 8:00pm. Only 9:00am, 12:00pm, 3:00pm
-          and 6:00pm are on by default; the other hours start off
-          until you switch them on here.
+          Tick the slots you offer each day. Lessons start every half
+          hour from 8:00am — the last lesson starts at 7:30pm and
+          finishes at 8:00pm. A lesson can be 30 or 60 minutes: a
+          60-minute lesson uses one of the pupil&apos;s package
+          credits, a 30-minute lesson uses half a credit. Only 9:00am,
+          12:00pm, 3:00pm and 6:00pm are on by default; every other
+          slot, including all half-hour starts, starts off until you
+          switch it on here.
         </p>
         {WEEKDAYS.map((wd) => (
           <ActionForm key={wd.n} action={saveAvailability} className="rounded-xl border border-slate-200 p-3" savedMessage="Availability saved.">
@@ -450,7 +453,7 @@ export default async function CoachSettingsPage({
                         )}
                       </p>
                       <p className="text-xs text-slate-500">
-                        {`${p.lessons_count} × 60-min lesson${p.lessons_count > 1 ? "s" : ""} · credits last ${p.duration_days} days`}
+                        {`${p.lessons_count} lesson credit${p.lessons_count > 1 ? "s" : ""} · credits last ${p.duration_days} days`}
                         {!p.active ? " · Hidden from pupils" : ""}
                       </p>
                       {p.blurb ? <p className="mt-1 text-sm text-slate-600">{p.blurb}</p> : null}
@@ -1112,8 +1115,8 @@ export default async function CoachSettingsPage({
           Lesson and package payments go to your own Stripe account
           (see Card payments above) — The Performance Portal takes
           nothing from lessons. The £14.99/month pupil Paid plan is
-          separate and goes to the platform. Lessons are 60 minutes,
-          starting on the hour.
+          separate and goes to the platform. Lessons are 30 or 60
+          minutes, starting every half hour.
         </p>
       </SettingsSection>
     </div>

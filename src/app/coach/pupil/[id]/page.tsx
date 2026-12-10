@@ -7,7 +7,7 @@ import { getSessionProfile, getScopedPupil, getPupilPhotoUrl } from "@/lib/stage
 import { profileDetails, handednessLabel } from "@/lib/profile";
 import { fmtHcp } from "@/lib/combine";
 import { launchMonitorLabel, testSource } from "@/lib/launch-monitor";
-import { creditUsable } from "@/lib/booking";
+import { creditUsable, fmtCreditCount, fmtCredits } from "@/lib/booking";
 import { mondayOfIso } from "@/lib/booking";
 import {
   practiceStreak,
@@ -351,7 +351,7 @@ export default async function CoachPupilProfilePage(props: {
 
       <SettingsSection
         title="Credits"
-        summary={credits.length > 0 ? `${totalCreditsLeft} left` : undefined}
+        summary={credits.length > 0 ? `${fmtCreditCount(totalCreditsLeft)} left` : undefined}
         contentClassName="space-y-3 pt-3"
       >
         {credits.length > 0 ? (
@@ -363,7 +363,7 @@ export default async function CoachPupilProfilePage(props: {
                 <div key={`${c.package_name}-${i}`} className="flex items-baseline justify-between gap-3">
                   <dt className="text-slate-500">{c.package_name}</dt>
                   <dd className="text-right font-semibold text-slate-900">
-                    {`${left} of ${c.lessons_total} left${c.expires_at ? ` · runs out ${fmtDate(c.expires_at)}` : ""}${usable ? "" : " · used up"}`}
+                    {`${fmtCredits(left)} of ${fmtCredits(c.lessons_total)} left${c.expires_at ? ` · runs out ${fmtDate(c.expires_at)}` : ""}${usable ? "" : " · used up"}`}
                   </dd>
                 </div>
               );

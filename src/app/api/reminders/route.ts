@@ -69,7 +69,7 @@ export async function GET(req: Request) {
   const admin = createAdminClient();
   const { data: bookings, error } = await admin
     .from("bookings")
-    .select("id, pupil_id, coach_id, lesson_date, start_time")
+    .select("id, pupil_id, coach_id, lesson_date, start_time, duration_mins")
     .eq("lesson_date", tomorrow)
     .eq("status", "booked")
     .order("start_time", { ascending: true });
@@ -82,6 +82,7 @@ export async function GET(req: Request) {
     coach_id: string;
     lesson_date: string;
     start_time: string;
+    duration_mins: number | null;
   }[];
 
   let sent = 0;
@@ -108,13 +109,14 @@ export async function GET(req: Request) {
       (pupil as { email: string } | null)?.email ??
       "Your pupil";
     const when = `tomorrow (${fmtDay(b.lesson_date)}) at ${fmtTime(b.start_time)}`;
+    const mins = b.duration_mins ?? 60;
     await createNotification({
       coachId: b.coach_id,
       pupilId: b.pupil_id,
       recipientRole: "pupil",
       kind: "lesson_reminder",
       title: `Lesson tomorrow — ${fmtTime(b.start_time)}`,
-      body: `Reminder: your 60-minute lesson is ${when}. See you there.`,
+      body: `Reminder: your ${mins}-minute lesson is ${when}. See you there.`,
       bookingId: b.id,
     });
     await createNotification({
@@ -123,7 +125,7 @@ export async function GET(req: Request) {
       recipientRole: "coach",
       kind: "lesson_reminder",
       title: `Lesson tomorrow — ${who}, ${fmtTime(b.start_time)}`,
-      body: `Reminder: ${who} has a 60-minute lesson ${when}.`,
+      body: `Reminder: ${who} has a ${mins}-minute lesson ${when}.`,
       bookingId: b.id,
     });
     sent++;

@@ -133,7 +133,7 @@ export default async function CoachPage({ params }: Props) {
                   {p.name} — {fmtPence(p.price_pence)}
                 </p>
                 <p className="text-xs text-slate-500">
-                  {p.lessons_count} × 60-min lesson
+                  {p.lessons_count} lesson credit
                   {p.lessons_count > 1 ? "s" : ""} · credits last{" "}
                   {p.duration_days} days
                 </p>

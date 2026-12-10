@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useFormState } from "react-dom";
 import Link from "next/link";
-import { fmtDay, fmtDayLong, fmtTime, parseIsoDay, SLOT_TIMES } from "@/lib/booking";
+import { endTimeFor, fmtCreditCount, fmtDay, fmtDayLong, fmtTime, parseIsoDay, SLOT_TIMES } from "@/lib/booking";
 import {
   bookLesson,
   cancelBooking,
@@ -31,9 +31,11 @@ export type DiaryBooking = BookingRow & { packageName: string | null };
 export type DiaryDay = {
   iso: string;
   bookings: DiaryBooking[];
-  blocked: { start_time: string; reason: string }[];
-  /** Free, bookable slot times (only for days inside the 14-day window). */
+  blocked: { start_time: string; duration_mins?: number; reason: string }[];
+  /** Free, bookable slot times — 30-minute cells (only for days inside the 14-day window). */
   free: string[];
+  /** Slot times a 60-minute lesson can start at (the following half hour is free too). */
+  free60: string[];
 };
 
 export type DiaryPupil = {
@@ -49,7 +51,7 @@ export type DiaryBookableDay = { iso: string; label: string };
 /** One row in a time-ordered day timeline (agenda + Day view). */
 type TimelineRow =
   | { kind: "booking"; time: string; booking: DiaryBooking }
-  | { kind: "blocked"; time: string; blocked: { start_time: string; reason: string } }
+  | { kind: "blocked"; time: string; blocked: { start_time: string; duration_mins?: number; reason: string } }
   | { kind: "free"; time: string };
 
 function minutesOf(t: string): number {
@@ -57,11 +59,9 @@ function minutesOf(t: string): number {
   return (h || 0) * 60 + (m || 0);
 }
 
-/** "09:00" -> "10:00am" (60-minute lessons). */
-function endTime(t: string): string {
-  const [h, m] = t.split(":").map(Number);
-  const endH = (h + 1) % 24;
-  return fmtTime(`${String(endH).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
+/** End of a lesson/block starting at `t` lasting `durationMins` minutes. */
+function endTime(t: string, durationMins = 60): string {
+  return endTimeFor(t, durationMins);
 }
 
 /** "Monday, 30 November" (no year, like the Setmore agenda). */
@@ -288,7 +288,7 @@ export default function DiaryView(props: {
                   ) : (
                     <div className="rounded-2xl border-l-4 border-l-slate-300 bg-slate-50 px-4 py-3">
                       <p className="text-sm font-semibold text-slate-500">
-                        Blocked — {fmtTime(row.blocked!.start_time)} to {endTime(row.blocked!.start_time)}
+                        Blocked — {fmtTime(row.blocked!.start_time)} to {endTime(row.blocked!.start_time, row.blocked!.duration_mins ?? 60)}
                       </p>
                       {row.blocked!.reason ? (
                         <p className="text-xs text-slate-500">{row.blocked!.reason}</p>
@@ -369,7 +369,7 @@ export default function DiaryView(props: {
                   ) : row.kind === "blocked" ? (
                     <div className="rounded-2xl border-l-4 border-l-slate-300 bg-slate-50 px-4 py-3">
                       <p className="text-sm font-semibold text-slate-500">
-                        Blocked — {fmtTime(row.blocked.start_time)} to {endTime(row.blocked.start_time)}
+                        Blocked — {fmtTime(row.blocked.start_time)} to {endTime(row.blocked.start_time, row.blocked.duration_mins ?? 60)}
                       </p>
                       {row.blocked.reason ? (
                         <p className="text-xs text-slate-500">{row.blocked.reason}</p>
@@ -382,7 +382,7 @@ export default function DiaryView(props: {
                       className="slot-free w-full rounded-2xl border px-4 py-3 text-left"
                     >
                       <span className="text-sm font-semibold">
-                        Available · {fmtTime(row.time)} – {endTime(row.time)}
+                        Available · {fmtTime(row.time)} – {endTime(row.time, 30)}
                       </span>
                       <span className="block text-xs opacity-70">Tap to book this slot</span>
                     </button>
@@ -447,7 +447,7 @@ export default function DiaryView(props: {
                             "10:30am — Name" clipped the end time and
                             the name in the narrow columns. */}
                           <span className="block text-xs font-bold text-slate-900">
-                            {fmtTime(b.start_time)} – {endTime(b.start_time)}
+                            {fmtTime(b.start_time)} – {endTime(b.start_time, b.duration_mins ?? 60)}
                           </span>
                           <span className={`block break-words text-xs font-semibold text-slate-700 ${cancelled ? "line-through" : ""}`}>
                             {name}
@@ -471,14 +471,14 @@ export default function DiaryView(props: {
       {selected && selectedPupil ? (
         <Sheet onClose={closeSheets} title={`${selectedPupil.full_name ?? selectedPupil.email}`}>
           <p className="text-sm text-slate-600">
-            {fmtDayLong(selected.lesson_date)} · {fmtTime(selected.start_time)} – {endTime(selected.start_time)} (60 minutes)
+            {fmtDayLong(selected.lesson_date)} · {fmtTime(selected.start_time)} – {endTime(selected.start_time, selected.duration_mins ?? 60)} ({selected.duration_mins ?? 60} minutes)
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             <span className="pill bg-masters-50 text-masters-700">
               {selected.packageName ?? "Lesson"}
             </span>
             <span className="pill bg-slate-100 text-slate-600">
-              {selectedPupil.creditsLeft} credit{selectedPupil.creditsLeft === 1 ? "" : "s"} left
+              {fmtCreditCount(selectedPupil.creditsLeft)} left
             </span>
             {selected.status !== "booked" ? (
               <span className={`pill ${selected.status === "cancelled" ? "bg-red-100 text-red-800" : "bg-slate-100 text-slate-600"}`}>
@@ -583,7 +583,7 @@ export default function DiaryView(props: {
                 </div>
               </div>
               <p className="text-xs text-slate-500">
-                The pupil&apos;s credit stays spent — the lesson just moves. Up to 14 days ahead.
+                The pupil&apos;s credit stays spent — the lesson just moves. It keeps its length ({selected.duration_mins ?? 60} minutes). Up to 14 days ahead.
               </p>
               <SubmitButton className="btn-primary" pendingLabel="Moving…">
                 Move lesson
@@ -615,6 +615,11 @@ export default function DiaryView(props: {
             <BookSlotForm
               slot={bookSlot}
               pupils={pupils}
+              free60={
+                days
+                  .find((d) => d.iso === bookSlot.iso)
+                  ?.free60.includes(bookSlot.time) ?? false
+              }
               onDone={closeSheets}
             />
           )}
@@ -654,7 +659,7 @@ function BookingCard(props: {
         ) : null}
       </p>
       <p className="text-sm text-slate-700">
-        {fmtTime(b.start_time)} – {endTime(b.start_time)}
+        {fmtTime(b.start_time)} – {endTime(b.start_time, b.duration_mins ?? 60)}
       </p>
       {b.note ? <p className="text-xs text-slate-500">Focus: {b.note}</p> : null}
       <p className="mt-1 text-xs font-semibold">
@@ -706,32 +711,82 @@ function Sheet(props: { title: string; onClose: () => void; children: React.Reac
   );
 }
 
-/** The book-into-a-free-slot form (uses the shared bookLesson action). */
+/** The book-into-a-free-slot form (uses the shared bookLesson action).
+ *  The coach picks the length: 30 minutes costs half a credit, 60
+ *  minutes a full credit. A 60-minute lesson is only offered when
+ *  the following half hour is free too (free60). */
 function BookSlotForm(props: {
   slot: { iso: string; time: string };
   pupils: DiaryPupil[];
+  free60: boolean;
   onDone: () => void;
 }) {
+  const [duration, setDuration] = useState(props.free60 ? 60 : 30);
   const [state, action] = useFormState<Stage3Result, FormData>(bookLesson, { ok: false });
   return (
     <form action={action} className="space-y-3">
       <input type="hidden" name="lesson_date" value={props.slot.iso} />
       <input type="hidden" name="start_time" value={props.slot.time} />
+      <input type="hidden" name="duration_mins" value={duration} />
       <div>
         <label className="label" htmlFor="diary-book-pupil">Pupil</label>
         <select id="diary-book-pupil" name="pupil_id" className="input" required>
           {props.pupils.map((p) => (
             <option key={p.id} value={p.id}>
-              {(p.full_name ?? p.email)} — {p.creditsLeft} credit{p.creditsLeft === 1 ? "" : "s"} left
+              {(p.full_name ?? p.email)} — {fmtCreditCount(p.creditsLeft)} left
             </option>
           ))}
         </select>
       </div>
+      <fieldset>
+        <legend className="label">Lesson length</legend>
+        <div className="flex gap-2" role="radiogroup" aria-label="Lesson length">
+          <label
+            className={`flex-1 cursor-pointer rounded-xl border px-3 py-2 text-sm font-semibold ${
+              duration === 30
+                ? "border-masters-600 bg-masters-50 text-masters-800"
+                : "border-slate-300 text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            <input
+              type="radio"
+              name="duration-choice"
+              className="sr-only"
+              checked={duration === 30}
+              onChange={() => setDuration(30)}
+            />
+            30 minutes
+            <span className="block text-xs font-normal text-slate-500">Uses ½ credit</span>
+          </label>
+          <label
+            className={`flex-1 cursor-pointer rounded-xl border px-3 py-2 text-sm font-semibold ${
+              !props.free60
+                ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400"
+                : duration === 60
+                  ? "border-masters-600 bg-masters-50 text-masters-800"
+                  : "border-slate-300 text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            <input
+              type="radio"
+              name="duration-choice"
+              className="sr-only"
+              checked={duration === 60}
+              disabled={!props.free60}
+              onChange={() => setDuration(60)}
+            />
+            60 minutes
+            <span className="block text-xs font-normal text-slate-500">
+              {props.free60 ? "Uses 1 credit" : "Not free — next slot taken"}
+            </span>
+          </label>
+        </div>
+      </fieldset>
       <div>
         <label className="label" htmlFor="diary-book-note">Lesson focus (optional)</label>
         <input id="diary-book-note" name="note" className="input" placeholder="e.g. Work on wedge distance control" />
       </div>
-      <p className="text-xs text-slate-500">Booking uses 1 of the pupil&apos;s package credits.</p>
+      <p className="text-xs text-slate-500">A 60-minute lesson uses 1 of the pupil&apos;s package credits; a 30-minute lesson uses half a credit.</p>
       {state.error ? (
         <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>
       ) : null}
@@ -746,7 +801,7 @@ function BookSlotForm(props: {
         </button>
       ) : (
         <SubmitButton className="btn-primary" pendingLabel="Booking…">
-          Book lesson — uses 1 credit
+          Book lesson — uses {duration === 60 ? "1 credit" : "½ credit"}
         </SubmitButton>
       )}
     </form>

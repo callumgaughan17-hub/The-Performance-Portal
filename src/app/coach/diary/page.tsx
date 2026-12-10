@@ -31,8 +31,10 @@ import type { LessonNoteRow } from "@/app/booking-ui";
 import {
   SLOT_TIMES,
   bookingDays,
+  computeSlotOptions,
   creditsLeft,
   creditUsable,
+  fmtCreditCount,
   fmtDay,
   fmtPence,
   fmtTime,
@@ -40,7 +42,6 @@ import {
   mondayOfIso,
   parseIsoDay,
   slotOnByDefault,
-  slotHasPassed,
   weekDaysFrom,
 } from "@/lib/booking";
 
@@ -196,6 +197,8 @@ export default async function CoachDiaryPage(props: {
     id: number;
     lesson_date: string;
     start_time: string;
+    /** Length of the block in minutes (30 or 60; legacy rows are 60). */
+    duration_mins?: number | null;
     reason: string;
   }[];
   const singlePrice =
@@ -264,58 +267,72 @@ export default async function CoachDiaryPage(props: {
       }));
     const dayBlocked = blockedSlots
       .filter((b) => b.lesson_date === iso)
-      .map((b) => ({ start_time: b.start_time, reason: b.reason }));
-    const bookedToday = new Set(
-      dayBookings.filter((b) => b.status === "booked").map((b) => b.start_time),
-    );
-    const blockedToday = new Set(dayBlocked.map((b) => b.start_time));
+      .map((b) => ({
+        start_time: b.start_time,
+        duration_mins: b.duration_mins ?? 60,
+        reason: b.reason,
+      }));
     const weekdayOfDay = (parseIsoDay(iso) ?? new Date()).getDay();
     // Free slots only inside the 14-day booking window — beyond it
     // the shared bookLesson action would refuse the booking anyway.
-    const free: string[] = bookableSet.has(iso)
-      ? SLOT_TIMES.filter((t) => {
-          const availRow = availByKey.get(`${weekdayOfDay}:${t}`);
-          const on = availRow === undefined ? slotOnByDefault(t) : availRow;
-          return on && !bookedToday.has(t) && !blockedToday.has(t);
+    // `free` is where a 30-minute lesson can start, `free60` where
+    // a 60-minute one can (the following half hour is free too) —
+    // overlap is by interval, so a 10:00 60-minute lesson leaves
+    // 10:30 out of both lists, while a 10:00 30-minute lesson
+    // leaves 10:30 in `free`.
+    const dayAvail = new Map(
+      availRows
+        .filter((a) => a.weekday === weekdayOfDay)
+        .map((a) => [a.slot_time, a.is_on]),
+    );
+    const dayOptions = bookableSet.has(iso)
+      ? computeSlotOptions({
+          selectedIso: iso,
+          avail: dayAvail,
+          booked: dayBookings
+            .filter((b) => b.status === "booked")
+            .map((b) => ({
+              start_time: b.start_time,
+              duration_mins: b.duration_mins ?? 60,
+            })),
+          blocked: dayBlocked,
         })
       : [];
-    return { iso, bookings: dayBookings, blocked: dayBlocked, free };
+    return {
+      iso,
+      bookings: dayBookings,
+      blocked: dayBlocked,
+      free: dayOptions.filter((o) => !o.disabled).map((o) => o.time),
+      free60: dayOptions.filter((o) => !o.disabled60).map((o) => o.time),
+    };
   });
 
   const blockedFromToday = blockedSlots.filter((b) => b.lesson_date >= todayIso);
-  const blockedOnSelected = new Set(
-    blockedSlots.filter((b) => b.lesson_date === selected).map((b) => b.start_time),
-  );
-  const bookedOnSelected = new Set(
-    bookings
-      .filter((b) => b.status === "booked" && b.lesson_date === selected)
-      .map((b) => b.start_time),
-  );
   // Slot states for the booking form, precomputed here so the client
   // form needs no booking helpers of its own. A slot with no
   // availability row is offered only if it is on by default
-  // (09:00, 12:00, 15:00, 18:00) — the newer hours start off.
-  const slotOptions = SLOT_TIMES.map((t) => {
-    const isBooked = bookedOnSelected.has(t);
-    const availRow = availByKey.get(`${weekday}:${t}`);
-    const isOff = availRow === undefined ? !slotOnByDefault(t) : !availRow;
-    const isBlocked = blockedOnSelected.has(t);
-    // A slot whose start time has already gone by today is not
-    // bookable (bookLesson rejects it server-side too).
-    const isPast = slotHasPassed(selected, t);
-    return {
-      time: t,
-      disabled: isBooked || isOff || isBlocked || isPast,
-      label: isBooked
-        ? "Booked"
-        : isBlocked
-          ? "Blocked"
-          : isPast
-            ? "Past"
-            : isOff
-              ? "Not offered"
-              : fmtTime(t),
-    };
+  // (09:00, 12:00, 15:00, 18:00) — the newer hours and all
+  // half-hour starts begin off.
+  const selectedAvail = new Map(
+    availRows
+      .filter((a) => a.weekday === weekday)
+      .map((a) => [a.slot_time, a.is_on]),
+  );
+  const slotOptions = computeSlotOptions({
+    selectedIso: selected,
+    avail: selectedAvail,
+    booked: bookings
+      .filter((b) => b.status === "booked" && b.lesson_date === selected)
+      .map((b) => ({
+        start_time: b.start_time,
+        duration_mins: b.duration_mins ?? 60,
+      })),
+    blocked: blockedSlots
+      .filter((b) => b.lesson_date === selected)
+      .map((b) => ({
+        start_time: b.start_time,
+        duration_mins: b.duration_mins ?? 60,
+      })),
   });
   // Low credits: pupils with 1 or fewer usable credits left in total.
   const lowCreditPupils = pupils
@@ -354,7 +371,7 @@ export default async function CoachDiaryPage(props: {
           {lowCreditPupils.map(({ pupil, left }) => (
             <p key={pupil.id} className="text-sm text-amber-800">
               {pupil.full_name ?? pupil.email} —{" "}
-              {left === 0 ? "out of credits" : "1 credit left"}.
+              {left === 0 ? "out of credits" : `${fmtCreditCount(left)} left`}.
             </p>
           ))}
         </section>
@@ -430,9 +447,11 @@ export default async function CoachDiaryPage(props: {
       >
         <p className="text-sm text-slate-600">
           Tick the slots you offer each day. Unticked slots can&apos;t be
-          booked. Only 9:00am, 12:00pm, 3:00pm and 6:00pm are on by
-          default — the other hours start off until you switch them on
-          here.{" "}
+          booked. Lessons start every half hour, 8:00am–7:30pm, and can
+          be 30 or 60 minutes — a 30-minute lesson uses half a package
+          credit. Only 9:00am, 12:00pm, 3:00pm and 6:00pm are on by
+          default — every other slot, including all half-hour starts,
+          starts off until you switch it on here.{" "}
           <Link href="/coach/settings#diary-hours" className="font-semibold text-masters-700 underline">
             Diary hours also live on the Settings page.
           </Link>
@@ -467,6 +486,9 @@ export default async function CoachDiaryPage(props: {
 
         <div className="rounded-xl border border-slate-200 p-3">
           <p className="mb-2 text-sm font-semibold text-slate-900">Block a one-off slot</p>
+          <p className="mb-2 text-xs text-slate-500">
+            Blocks one 30-minute slot — block both halves to cover a full hour.
+          </p>
           <ActionForm action={blockSlot} className="space-y-2" savedMessage="Slot blocked.">
             <div className="grid grid-cols-2 gap-2">
               <select name="lesson_date" className="input" required>
@@ -556,7 +578,7 @@ export default async function CoachDiaryPage(props: {
                       )}
                     </p>
                     <p className="text-xs text-slate-500">
-                      {`${p.lessons_count} × 60-min lesson${p.lessons_count > 1 ? "s" : ""} · credits last ${p.duration_days} days`}
+                      {`${p.lessons_count} lesson credit${p.lessons_count > 1 ? "s" : ""} · credits last ${p.duration_days} days`}
                       {!p.active ? " · Hidden from pupils" : ""}
                     </p>
                     {p.blurb ? <p className="mt-1 text-sm text-slate-600">{p.blurb}</p> : null}

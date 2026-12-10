@@ -1,35 +1,57 @@
 /**
  * Stage 3 — booking shared helpers (server + pages).
- * Slot times: 60-minute lessons on the hour, 08:00–19:00 starts
- * (12 slots; the last lesson ends at 20:00). The old 7-slot set
- * (09:00, 10:30, 12:00, 13:30, 15:00, 16:30, 18:00) is kept only
- * in the database CHECK constraints (supabase/schema-settings.sql)
- * so existing bookings on those times still validate — the app
- * itself only ever offers the 12 hourly starts.
+ * Stage 6 — slot times: 30-minute lessons alongside 60-minute ones,
+ * starting every half hour, 08:00–19:30 (24 slots; the last lesson
+ * ends at 20:00). This settles the old diary-hours question in
+ * favour of half-hour slots. A 30-minute lesson costs half a credit.
+ * The old 7-slot set (09:00, 10:30, 12:00, 13:30, 15:00, 16:30,
+ * 18:00) is kept only in the database CHECK constraints
+ * (supabase/schema-settings.sql, widened by schema-stage6-30min.sql)
+ * so existing bookings on those times still validate.
  */
 
 export const SLOT_TIMES = [
   "08:00",
+  "08:30",
   "09:00",
+  "09:30",
   "10:00",
+  "10:30",
   "11:00",
+  "11:30",
   "12:00",
+  "12:30",
   "13:00",
+  "13:30",
   "14:00",
+  "14:30",
   "15:00",
+  "15:30",
   "16:00",
+  "16:30",
   "17:00",
+  "17:30",
   "18:00",
+  "18:30",
   "19:00",
+  "19:30",
 ] as const;
+
+/** Lesson lengths on offer, in minutes. */
+export const SLOT_DURATIONS = [30, 60] as const;
+
+/** Lessons must end by 20:00 — the last 60-minute start is 19:00,
+ *  the last 30-minute start is 19:30. */
+export const DAY_END_MINUTES = 20 * 60;
 
 /**
  * The hourly slots that were offered under the old 7-slot set, and
  * so stay ON by default: a coach with no coach_availability row
- * for one of these is treated as offering it. The other 8 hourly
- * slots start OFF (supabase/schema-settings.sql seeds is_on=false
- * rows for existing coaches) until the coach switches them on in
- * Settings — see slotOnByDefault().
+ * for one of these is treated as offering it. Every other slot —
+ * including all half-hour starts — starts OFF (supabase/
+ * schema-settings.sql seeds is_on=false rows for existing coaches)
+ * until the coach switches them on in Settings — see
+ * slotOnByDefault().
  */
 export const DEFAULT_ON_SLOTS = ["09:00", "12:00", "15:00", "18:00"] as const;
 
@@ -203,4 +225,139 @@ export function creditUsable(row: {
     return false;
   }
   return true;
+}
+
+/** "HH:MM" -> minutes since midnight. */
+export function minutesOfTime(t: string): number {
+  const [h, m] = t.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+/** "09:00" + 30 -> "09:30"; "19:30" + 30 -> "20:00". */
+export function timeAfterMinutes(t: string, mins: number): string {
+  const total = (minutesOfTime(t) + mins) % (24 * 60);
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
+/** End time of a lesson starting at `t` lasting `durationMins`. */
+export function endTimeFor(t: string, durationMins: number): string {
+  return fmtTime(timeAfterMinutes(t, durationMins));
+}
+
+/** True when the half-open intervals [aStart, aStart+aDur) and
+ *  [bStart, bStart+bDur) overlap — the overlap rule for mixed
+ *  30/60-minute lessons and blocked slots. */
+export function intervalsOverlap(
+  aStart: string,
+  aDur: number,
+  bStart: string,
+  bDur: number,
+): boolean {
+  const a0 = minutesOfTime(aStart);
+  const b0 = minutesOfTime(bStart);
+  return a0 < b0 + bDur && b0 < a0 + aDur;
+}
+
+/** Credits a lesson of `durationMins` costs: 30 min = half a
+ *  credit, 60 min = one credit. All credit values in the app are
+ *  whole or half numbers, so 0.5 is exact in binary — no float
+ *  drift. */
+export function creditCost(durationMins: number): number {
+  return durationMins / 60;
+}
+
+/** 2 -> "2", 2.5 -> "2½", 0.5 -> "½", 0 -> "0". */
+export function fmtCredits(n: number): string {
+  const halves = Math.round(n * 2);
+  const whole = Math.floor(halves / 2);
+  const half = halves % 2 === 1;
+  if (halves === 0) return "0";
+  if (whole === 0) return "½";
+  return half ? `${whole}½` : `${whole}`;
+}
+
+/** "½ credit" / "1 credit" / "2 credits" / "0 credits". */
+export function fmtCreditCount(n: number): string {
+  if (Math.round(n * 2) === 1) return "½ credit";
+  return `${fmtCredits(n)} credit${n === 1 ? "" : "s"}`;
+}
+
+export type SlotOption = {
+  time: string;
+  /** A 30-minute lesson starting at this slot. */
+  disabled: boolean;
+  label: string;
+  /** A 60-minute lesson starting at this slot. */
+  disabled60: boolean;
+  label60: string;
+};
+
+/**
+ * Per-slot states for a booking form, precomputed server-side so
+ * the client form needs no booking helpers of its own. A slot is
+ * bookable for a duration when: the coach offers that start time,
+ * it has not started, no booked lesson overlaps the lesson's
+ * interval, and no blocked slot overlaps it. A 60-minute lesson
+ * also needs the second half-hour free and must end by 20:00.
+ * Availability is about starts only — a 60-minute lesson at 10:00
+ * does not need the 10:30 start to be switched on.
+ */
+export function computeSlotOptions(input: {
+  selectedIso: string;
+  /** slot_time -> is_on for the selected day's weekday; missing = default. */
+  avail: Map<string, boolean>;
+  /** Booked lessons on the selected day (any duration). */
+  booked: { start_time: string; duration_mins?: number }[];
+  /** Blocked cells on the selected day (each with its length). */
+  blocked: { start_time: string; duration_mins?: number }[];
+  now?: Date;
+}): SlotOption[] {
+  const { selectedIso, avail, booked, blocked, now } = input;
+  return SLOT_TIMES.map((t) => {
+    const availRow = avail.get(t);
+    const on = availRow === undefined ? slotOnByDefault(t) : availRow;
+    const past = slotHasPassed(selectedIso, t, now);
+    const booked30 = booked.some((b) =>
+      intervalsOverlap(t, 30, b.start_time, b.duration_mins ?? 60),
+    );
+    const blocked30 = blocked.some((bl) =>
+      intervalsOverlap(t, 30, bl.start_time, bl.duration_mins ?? 30),
+    );
+    const covered30 = booked30 || blocked30;
+    const covered60 =
+      booked.some((b) =>
+        intervalsOverlap(t, 60, b.start_time, b.duration_mins ?? 60),
+      ) ||
+      blocked.some((bl) =>
+        intervalsOverlap(t, 60, bl.start_time, bl.duration_mins ?? 30),
+      );
+    const endsByClose = minutesOfTime(t) + 60 <= DAY_END_MINUTES;
+    return {
+      time: t,
+      disabled: !on || past || covered30,
+      label: booked30
+        ? "Booked"
+        : blocked30
+          ? "Blocked"
+          : past
+            ? "Past"
+            : !on
+              ? "Not offered"
+              : fmtTime(t),
+      disabled60: !on || past || covered60 || !endsByClose,
+      label60: booked30
+        ? "Booked"
+        : blocked30
+          ? "Blocked"
+          : past
+            ? "Past"
+            : !on
+              ? "Not offered"
+              : !endsByClose
+                ? "Too late"
+                : covered60
+                  ? "30 min only"
+                  : fmtTime(t),
+    };
+  });
 }
