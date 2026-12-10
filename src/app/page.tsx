@@ -1,38 +1,13 @@
-export const dynamic = "force-dynamic";
-
 import Image from "next/image";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
-import { redirect } from "next/navigation";
 
-export default async function Home() {
-  // If Supabase is configured and the user is signed in, send them on.
-  // NOTE: redirect() works by throwing, so it must NOT sit inside the
-  // try below — a catch would swallow the redirect and render the
-  // public home page to a signed-in user instead. (That is what
-  // happened until 2026-12-08: the logo link to "/" landed on the
-  // public page.) The try only guards the Supabase reads; the
-  // redirects happen after it, uncaught.
-  let role: string | null = null;
-  try {
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .single();
-      role = profile?.role ?? null;
-    }
-  } catch {
-    // Not configured yet — fall through to the setup landing page.
-  }
-  if (role === "coach") redirect("/coach");
-  if (role === "pupil") redirect("/pupil");
-
+/* Public landing page. Static: the signed-in redirect (coach ->
+   /coach, pupil -> /pupil) now lives in middleware, so this page
+   does no auth work and renders the same content for everyone.
+   (The header logo still links here — middleware sends a signed-in
+   user on to their dashboard, so the logo stays a "back to
+   dashboard" button.) */
+export default function Home() {
   const configured =
     !!process.env.NEXT_PUBLIC_SUPABASE_URL &&
     !!process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

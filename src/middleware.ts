@@ -3,10 +3,14 @@ import { NextResponse, type NextRequest } from "next/server";
 
 /**
  * Stage 1 middleware: refreshes the Supabase auth session on every request.
- * It does NOT block any route yet — role-based redirects live in the
- * dashboard pages themselves (coach -> /coach, pupil -> /pupil).
- * If Supabase is not configured, requests pass through untouched so the
- * setup / landing page can still render with its instructions.
+ * It also redirects a signed-in visitor on "/" straight to their
+ * dashboard by role (coach -> /coach, pupil -> /pupil) — the home
+ * page itself is static and does no auth work, so this replaces the
+ * redirect the page used to do after rendering itself. Only "/" is
+ * redirected; every other route passes through untouched, and the
+ * auth callback is unaffected. If Supabase is not configured,
+ * requests pass through untouched so the setup / landing page can
+ * still render with its instructions.
  */
 export async function middleware(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -53,6 +57,43 @@ export async function middleware(request: NextRequest) {
       await supabase.auth.signOut({ scope: "local" });
       return supabaseResponse;
     }
+  }
+  // Signed-in users landing on "/" go straight to their dashboard
+  // by role. Only "/" is redirected; every other route passes
+  // through untouched below.
+  if (request.nextUrl.pathname === "/") {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+      const role = profile?.role;
+      if (role === "coach" || role === "pupil") {
+        const redirectUrl = request.nextUrl.clone();
+        redirectUrl.pathname = `/${role}`;
+        redirectUrl.search = "";
+        const redirectResponse = NextResponse.redirect(redirectUrl);
+        // Carry any refreshed session cookies onto the redirect
+        // response so a token refresh is not lost on the way.
+        for (const cookie of supabaseResponse.cookies.getAll()) {
+          redirectResponse.cookies.set(cookie.name, cookie.value, {
+            path: cookie.path,
+            maxAge: cookie.maxAge,
+            expires: cookie.expires,
+            httpOnly: cookie.httpOnly,
+            secure: cookie.secure,
+            sameSite: cookie.sameSite,
+            domain: cookie.domain,
+          });
+        }
+        return redirectResponse;
+      }
+    }
+    return supabaseResponse;
   }
   await supabase.auth.getUser();
   return supabaseResponse;
