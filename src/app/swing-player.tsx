@@ -65,7 +65,12 @@ const TOUCH_DRAW_OFFSET_PX = 30;
  * picture from there, which is what makes it usable on a phone.
  * Tapping Annotate opens it full screen with drawing already
  * switched on; touch strokes are drawn just above the fingertip
- * so the finger never hides the line being drawn.
+ * so the finger never hides the line being drawn. The player
+ * sizes to the video's real shape (a portrait swing fills a
+ * portrait phone instead of shrinking into a 16:9 strip), and
+ * in fullscreen the coach can pinch-zoom and drag to pan, with
+ * zoom buttons in the toolbar — the drawing canvas scales with
+ * the video, so annotations stay lined up.
  *
  * And a synced voice-over: the coach records their voice while the
  * swing plays (pausing to talk over a frozen frame, or talking past
@@ -175,6 +180,48 @@ export function SwingPlayer({
   // fullscreen opens; the coach can dismiss it.
   const [isPortraitPhone, setIsPortraitPhone] = useState(false);
   const [rotateDismissed, setRotateDismissed] = useState(false);
+  // The video's real shape, from videoWidth/videoHeight on
+  // loadedmetadata — null until the metadata arrives (16:9 is
+  // assumed until then). The wrapper sizes to this, so a
+  // portrait swing fills a portrait phone.
+  const [videoAspect, setVideoAspect] = useState<number | null>(null);
+  // Fullscreen fit: the video area above the toolbar (measured
+  // by ResizeObserver) and the largest box of the video's aspect
+  // that fits inside it, in px. Null until first measured.
+  const fsAreaRef = useRef<HTMLDivElement | null>(null);
+  const [fsBox, setFsBox] = useState<{ w: number; h: number } | null>(null);
+  // Fullscreen zoom: scale 1–4× and pan in screen px, applied
+  // as a transform on the video wrapper so the video and the
+  // drawing canvas scale together. Refs mirror the state so the
+  // gesture handlers (which run between renders) read current
+  // values.
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const zoomRef = useRef(1);
+  const panRef = useRef({ x: 0, y: 0 });
+  // Active pointers in the fullscreen area, by pointer id — the
+  // pinch tracker reads these, and the canvas drawing handler
+  // uses them to tell a second finger from a fresh stroke.
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  // In-progress pinch: the geometry at pinch start, used to
+  // anchor the zoom under the fingers' midpoint.
+  const pinchRef = useRef<null | {
+    d0: number;
+    mid0: { x: number; y: number };
+    s0: number;
+    pan0: { x: number; y: number };
+    cx: number;
+    cy: number;
+  }>(null);
+  // One-finger pan drag (zoomed in, draw mode off): last pointer
+  // position, so each move pans by its delta.
+  const panDragRef = useRef<null | { x: number; y: number }>(null);
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+  useEffect(() => {
+    panRef.current = pan;
+  }, [pan]);
   const [color, setColor] = useState(ANNOTATION_COLORS[0].value);
   const [strokes, setStrokes] = useState<Stroke[]>(() => parseAnnotation(annotationJson).strokes);
   const [savedTime, setSavedTime] = useState<number | null>(() => parseAnnotation(annotationJson).time);
@@ -197,6 +244,8 @@ export function SwingPlayer({
   useEffect(() => {
     setDuration(0);
     setScrub(0);
+    setVideoAspect(null);
+    resetZoom();
     durationFixedRef.current = false;
   }, [videoUrl]);
 
@@ -258,6 +307,13 @@ export function SwingPlayer({
   // resolve it, then jump back to the start.
   function onVideoMetadata(e: React.SyntheticEvent<HTMLVideoElement>) {
     const v = e.currentTarget;
+    // The video's real shape: a portrait swing (filmed upright
+    // on a phone) is 9:16, not 16:9 — the wrapper sizes to this,
+    // so portrait swings fill a portrait phone instead of
+    // shrinking into a strip.
+    if (v.videoWidth > 0 && v.videoHeight > 0) {
+      setVideoAspect(v.videoWidth / v.videoHeight);
+    }
     const d = v.duration;
     if (Number.isFinite(d) && d > 0) {
       setDuration(d);
@@ -310,7 +366,7 @@ export function SwingPlayer({
   // wrapper size without a window resize) is covered here.
   useEffect(() => {
     if (canvasVisible) redraw(strokes);
-  }, [canvasVisible, strokes, compareKey, redraw]);
+  }, [canvasVisible, strokes, compareKey, fsBox, redraw]);
   useEffect(() => {
     if (!canvasVisible) return;
     const onResize = () => redraw(strokes);
@@ -334,18 +390,62 @@ export function SwingPlayer({
     };
   }, [fullscreen]);
 
+  // Leaving fullscreen resets the zoom — the next video opens at 1×.
+  useEffect(() => {
+    if (!fullscreen) resetZoom();
+  }, [fullscreen]);
+
+  // Fullscreen fit: the largest box of the video's aspect that
+  // fits the video area above the toolbar. The toolbar is in
+  // normal flow below the area, so the area's size is whatever
+  // is left — a portrait video gets the full height of a
+  // portrait phone, a landscape video the full width. Re-measured
+  // whenever the area changes size (rotation, toolbar wrapping).
+  const fitFullscreen = useCallback(() => {
+    const area = fsAreaRef.current;
+    if (!area) return;
+    const aw = area.clientWidth;
+    const ah = area.clientHeight;
+    if (aw === 0 || ah === 0) return;
+    const a = videoAspect ?? 16 / 9;
+    let w = aw;
+    let h = w / a;
+    if (h > ah) {
+      h = ah;
+      w = h * a;
+    }
+    const nw = Math.max(1, Math.floor(w));
+    const nh = Math.max(1, Math.floor(h));
+    setFsBox((prev) =>
+      prev && prev.w === nw && prev.h === nh ? prev : { w: nw, h: nh },
+    );
+  }, [videoAspect]);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    fitFullscreen();
+    const area = fsAreaRef.current;
+    if (!area || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => fitFullscreen());
+    ro.observe(area);
+    return () => ro.disconnect();
+  }, [fullscreen, fitFullscreen]);
+
   // Rotate hint: while fullscreen is open on a portrait phone,
   // track whether the phone is held upright. The hint shows until
   // the phone turns landscape (the resize below clears it) or the
   // coach dismisses it. It sits above the video with pointer
   // events only on its dismiss button, so it never blocks drawing.
+  // It only shows for landscape videos: a portrait video already
+  // fills a portrait phone, so rotating would not make it bigger.
   useEffect(() => {
     if (!fullscreen) return;
     setRotateDismissed(false);
     const update = () => {
       setIsPortraitPhone(
         window.innerHeight > window.innerWidth &&
-          window.matchMedia("(pointer: coarse)").matches,
+          window.matchMedia("(pointer: coarse)").matches &&
+          (videoAspect ?? 16 / 9) > 1,
       );
     };
     update();
@@ -355,7 +455,7 @@ export function SwingPlayer({
       window.removeEventListener("resize", update);
       window.removeEventListener("orientationchange", update);
     };
-  }, [fullscreen]);
+  }, [fullscreen, videoAspect]);
 
   // One-tap annotate (coach): open the fullscreen overlay, freeze
   // the video on the current frame and switch drawing on, so the
@@ -366,6 +466,53 @@ export function SwingPlayer({
     videoRef.current?.pause();
     setDrawMode(true);
     setFullscreen(true);
+  }
+
+  // Zoom helpers. The transform is translate(pan) scale(zoom)
+  // about the wrapper's centre, so pan is in screen px and the
+  // video stays centred at 1×. The pan is clamped so the zoomed
+  // video can never be dragged clean off the screen (a little
+  // slack past the edge, so it never feels stuck).
+  function clampPan(p: { x: number; y: number }, scale: number) {
+    const wrap = wrapRef.current;
+    const area = fsAreaRef.current;
+    const w = wrap?.clientWidth ?? 0;
+    const h = wrap?.clientHeight ?? 0;
+    const aw = area?.clientWidth ?? w;
+    const ah = area?.clientHeight ?? h;
+    const maxX = Math.max(0, (w * scale - w) / 2) + aw * 0.1;
+    const maxY = Math.max(0, (h * scale - h) / 2) + ah * 0.1;
+    return {
+      x: Math.min(maxX, Math.max(-maxX, p.x)),
+      y: Math.min(maxY, Math.max(-maxY, p.y)),
+    };
+  }
+
+  function applyZoom(nextScale: number, nextPan?: { x: number; y: number }) {
+    const s = Math.min(4, Math.max(1, nextScale));
+    // At 1× the pan snaps back to centre — no drift left over
+    // from a zoomed view.
+    const p = s === 1 ? { x: 0, y: 0 } : clampPan(nextPan ?? panRef.current, s);
+    setZoom(s);
+    setPan(p);
+  }
+
+  function resetZoom() {
+    pinchRef.current = null;
+    panDragRef.current = null;
+    pointersRef.current.clear();
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }
+
+  function zoomStep(factor: number) {
+    const s0 = zoomRef.current;
+    const s = Math.min(4, Math.max(1, s0 * factor));
+    if (s === s0) return;
+    // Zoom about the centre: scale the pan by the same ratio so
+    // the point in the middle stays in the middle.
+    const ratio = s / s0;
+    applyZoom(s, { x: panRef.current.x * ratio, y: panRef.current.y * ratio });
   }
 
   // Keep both videos at the chosen speed.
@@ -389,8 +536,33 @@ export function SwingPlayer({
     };
   }
 
+  // Drop an in-progress stroke for good: a freehand stroke is
+  // already in `strokes` from pointer down, so cancelling means
+  // taking it back out again; a shape preview only lives in a
+  // ref, so it just needs clearing and a redraw. Used when iOS
+  // cancels a touch stream and when a second finger lands to
+  // start a pinch — a half-drawn line must not survive either.
+  function cancelStroke() {
+    const d = drawingRef.current;
+    drawingRef.current = null;
+    const hadPreview = previewRef.current !== null;
+    previewRef.current = null;
+    if (d) {
+      const kept = strokes.filter((s) => s !== d);
+      setStrokes(kept);
+      redraw(kept);
+    } else if (hadPreview) {
+      redraw(strokes);
+    }
+  }
+
   function onPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!drawMode) return;
+    // A second finger is a pinch, not a new stroke — the area
+    // handler below starts the pinch, so this finger does nothing
+    // here. (The area handler runs after this one in the bubble
+    // order, so the map still holds only the first finger here.)
+    if (pointersRef.current.size > 0) return;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -456,11 +628,103 @@ export function SwingPlayer({
   function onPointerCancel() {
     // iOS can cancel a touch stream (e.g. when it decides the
     // gesture is a scroll) — drop the in-progress stroke.
-    drawingRef.current = null;
-    if (previewRef.current) {
-      previewRef.current = null;
-      redraw(strokes);
+    cancelStroke();
+  }
+
+  // Fullscreen gestures — pinch to zoom, drag to pan. These live
+  // on the fullscreen video area (not the canvas): the canvas
+  // only receives pointer events while drawing, and a pinch
+  // starts with a second finger that must cancel any stroke in
+  // progress. One finger draws when draw mode is on (as before);
+  // one finger drags to pan when zoomed in and draw mode is off.
+  function onAreaPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (!fullscreen) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointersRef.current.size === 2) {
+      // Second finger lands: pinch starts, any stroke in
+      // progress is dropped, and the pan drag (if any) ends.
+      panDragRef.current = null;
+      cancelStroke();
+      const pts = [...pointersRef.current.values()];
+      const wrap = wrapRef.current;
+      const rect = wrap?.getBoundingClientRect();
+      if (wrap && rect) {
+        // The wrapper's layout centre in screen coords: the
+        // transformed rect's centre minus the current pan.
+        const cx = rect.left + rect.width / 2 - panRef.current.x;
+        const cy = rect.top + rect.height / 2 - panRef.current.y;
+        pinchRef.current = {
+          d0: Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y),
+          mid0: { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 },
+          s0: zoomRef.current,
+          pan0: { ...panRef.current },
+          cx,
+          cy,
+        };
+      }
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* capture is best-effort — the gesture still works */
+      }
+      return;
     }
+    if (pointersRef.current.size === 1 && zoomRef.current > 1 && !drawMode) {
+      panDragRef.current = { x: e.clientX, y: e.clientY };
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* capture is best-effort — the gesture still works */
+      }
+    }
+  }
+
+  function onAreaPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (!fullscreen) return;
+    const p = pointersRef.current.get(e.pointerId);
+    if (!p) return;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    const pinch = pinchRef.current;
+    if (pinch && pointersRef.current.size >= 2) {
+      const pts = [...pointersRef.current.values()];
+      const d = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      if (pinch.d0 <= 0 || d <= 0) return;
+      const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      const s = Math.min(4, Math.max(1, pinch.s0 * (d / pinch.d0)));
+      const ratio = s / pinch.s0;
+      // Keep the content point under the fingers' midpoint
+      // fixed: pan' = mid' - C - (mid - C - pan0) * ratio.
+      const nextPan = {
+        x: mid.x - pinch.cx - (pinch.mid0.x - pinch.cx - pinch.pan0.x) * ratio,
+        y: mid.y - pinch.cy - (pinch.mid0.y - pinch.cy - pinch.pan0.y) * ratio,
+      };
+      if (s === 1) {
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+      } else {
+        setZoom(s);
+        setPan(clampPan(nextPan, s));
+      }
+      return;
+    }
+    if (panDragRef.current) {
+      const dx = e.clientX - panDragRef.current.x;
+      const dy = e.clientY - panDragRef.current.y;
+      panDragRef.current = { x: e.clientX, y: e.clientY };
+      setPan((prev) => clampPan({ x: prev.x + dx, y: prev.y + dy }, zoomRef.current));
+    }
+  }
+
+  function onAreaPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    if (!fullscreen) return;
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
+    if (pointersRef.current.size === 0) panDragRef.current = null;
+  }
+
+  function onAreaPointerCancel(e: React.PointerEvent<HTMLDivElement>) {
+    onAreaPointerUp(e);
   }
 
   async function onSaveDrawing() {
@@ -1009,27 +1273,64 @@ export function SwingPlayer({
         {/* Fullscreen is a CSS overlay, not the native video
             player: the native player hides the canvas, so drawing
             in it would be impossible. The overlay is a fixed flex
-            box; the video box inside keeps its 16:9 aspect and is
-            capped at 177.78dvh wide so it never overflows a
-            landscape phone screen. dvh, not vh: Safari's toolbar
-            showing and hiding changes what vh means, which can
-            make the canvas jump mid-draw — dvh tracks the height
-            actually visible. The canvas lives inside the video
-            box, so the drawing always lines up with the
-            picture — normal size or full screen. */}
+            column: the video area takes whatever height is left
+            above the toolbar, and the video box inside is sized
+            by JS fit math to the video's real aspect (see
+            fitFullscreen) — a portrait swing fills a portrait
+            phone instead of shrinking into a 16:9 strip, a
+            landscape swing keeps behaving as it does now. dvh,
+            not vh, for the fit: Safari's toolbar showing and
+            hiding changes what vh means, which can make the
+            canvas jump mid-draw. The canvas lives inside the
+            video box, so the drawing always lines up with the
+            picture — normal size or full screen — and the box
+            carries a zoom transform in fullscreen, so the video
+            and the drawing scale together. */}
         <div
           className={
             fullscreen
-              ? "fixed inset-0 z-50 flex items-center justify-center bg-black"
+              ? "fixed inset-0 z-50 flex flex-col bg-black"
               : "contents"
           }
         >
           <div
-            ref={wrapRef}
-            className={`relative aspect-video w-full ${
-              fullscreen ? "max-w-[177.78dvh]" : ""
-            }`}
+            ref={fsAreaRef}
+            onPointerDown={onAreaPointerDown}
+            onPointerMove={onAreaPointerMove}
+            onPointerUp={onAreaPointerUp}
+            onPointerCancel={onAreaPointerCancel}
+            className={
+              fullscreen
+                ? "relative flex min-h-0 flex-1 touch-none items-center justify-center overflow-hidden"
+                : "contents"
+            }
           >
+            <div
+              ref={wrapRef}
+              className={`relative ${fullscreen ? "" : "w-full"}`}
+              style={
+                fullscreen
+                  ? {
+                      // Before the first fit measurement, fall
+                      // back to width + aspect (max-height keeps
+                      // it inside the area) so the first frame is
+                      // already about right.
+                      ...(fsBox
+                        ? { width: fsBox.w, height: fsBox.h }
+                        : {
+                            width: "100%",
+                            aspectRatio: videoAspect ?? 16 / 9,
+                            maxHeight: "100%",
+                          }),
+                      transform:
+                        zoom !== 1 || pan.x !== 0 || pan.y !== 0
+                          ? `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`
+                          : undefined,
+                      transformOrigin: "center center",
+                    }
+                  : { aspectRatio: videoAspect ?? 16 / 9 }
+              }
+            >
             {videoUrl ? (
               <video
                 ref={videoRef}
@@ -1048,10 +1349,10 @@ export function SwingPlayer({
                 onPause={() => recVideoEvent(false)}
                 onSeeked={recVideoSeek}
                 onEnded={() => recVideoEvent(false)}
-                className="aspect-video w-full bg-black object-contain"
+                className="h-full w-full bg-black object-contain"
               />
             ) : (
-              <div className="flex aspect-video w-full flex-col items-center justify-center bg-slate-50 px-4 text-center">
+              <div className="flex h-full w-full flex-col items-center justify-center bg-slate-50 px-4 text-center">
                 <p className="font-display text-lg text-masters-800">No video here yet</p>
                 <p className="text-sm text-slate-500">
                   This swing was recorded without a video file.
@@ -1112,6 +1413,7 @@ export function SwingPlayer({
               className="hidden"
             />
           </div>
+          </div>
           {fullscreen && isPortraitPhone && !rotateDismissed ? (
             <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
               <p className="pointer-events-auto flex min-h-11 items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-sm font-semibold text-white">
@@ -1128,7 +1430,7 @@ export function SwingPlayer({
             </div>
           ) : null}
           {fullscreen ? (
-            <div className="absolute inset-x-0 bottom-0 z-10 bg-black/70 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
+            <div className="shrink-0 bg-black/70 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
               {videoUrl && duration > 0 && !videoToolsLocked ? (
                 <input
                   type="range"
@@ -1148,6 +1450,40 @@ export function SwingPlayer({
               ) : null}
               <div className="flex flex-wrap items-center gap-2">
                 {isCoach ? drawControls(true) : null}
+                {/* Zoom — pinch, or these buttons. The transform
+                    scales the video and the canvas together, so
+                    the drawing stays lined up while zoomed. */}
+                <div className="flex items-center gap-1" role="group" aria-label="Zoom controls">
+                  <button
+                    type="button"
+                    aria-label="Zoom out"
+                    disabled={zoom <= 1}
+                    onClick={() => zoomStep(1 / 1.25)}
+                    className="min-h-11 min-w-11 rounded-full border border-white/40 px-3 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                  >
+                    −
+                  </button>
+                  <span className="min-w-14 text-center text-sm font-semibold text-white" aria-live="polite">
+                    {Math.round(zoom * 100)}%
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Zoom in"
+                    disabled={zoom >= 4}
+                    onClick={() => zoomStep(1.25)}
+                    className="min-h-11 min-w-11 rounded-full border border-white/40 px-3 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    disabled={zoom === 1 && pan.x === 0 && pan.y === 0}
+                    onClick={resetZoom}
+                    className="min-h-11 rounded-full border border-white/40 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    Reset
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={() => setFullscreen(false)}
