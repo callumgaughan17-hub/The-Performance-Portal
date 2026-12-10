@@ -46,12 +46,13 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  // Signed-in role, for the mobile bottom nav only. Any failure
-  // (Supabase not configured, signed out) just means no nav.
-  // The same profile row also decides whether Vercel Analytics is
+  // Signed-in role, for the mobile bottom nav and the header menu.
+  // Any failure (Supabase not configured, signed out) just means no
+  // nav. The same profile row also decides whether Vercel Analytics is
   // rendered: coach, founder and test accounts are excluded so the
   // stats count real pupils (and signed-out prospects) only.
   let role: "coach" | "pupil" | null = null;
+  let isFounder = false;
   let skipAnalytics = false;
   try {
     const supabase = createClient();
@@ -67,6 +68,7 @@ export default async function RootLayout({
       if (profile?.role === "coach" || profile?.role === "pupil") {
         role = profile.role;
       }
+      isFounder = profile?.is_founder === true;
       skipAnalytics =
         profile?.role === "coach" ||
         profile?.is_founder === true ||
@@ -97,7 +99,7 @@ export default async function RootLayout({
             role ? "pb-32 md:pb-16" : "pb-16"
           }`}
         >
-          <SiteHeader />
+          <SiteHeader role={role} isFounder={isFounder} />
           <main>{children}</main>
           <footer className="mt-10 border-t border-slate-200 pt-4 text-center text-xs text-slate-500">
             TPP · pupil plans £14.99/month and lesson payments in Stripe test mode only — no real money moves

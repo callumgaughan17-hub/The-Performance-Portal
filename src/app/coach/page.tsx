@@ -25,7 +25,7 @@ import EmptyState from "@/app/empty-state";
 import PushEnablePrompt from "@/app/push-enable-prompt";
 import { computeAtRisk, type AtRiskPupil } from "@/lib/at-risk";
 import PartnershipLockup from "@/app/coaches/partnership-lockup";
-import { BellIcon, DashChecklist, DashCount, DashListRow, DashPin } from "@/app/dash-ui";
+import { BellIcon, DashChecklist, DashCount, DashPin } from "@/app/dash-ui";
 import {
   firstName,
   shortName,
@@ -260,7 +260,6 @@ export default async function CoachDashboard() {
 
   const waitingByPupil = new Map<string, number>();
   for (const s of awaitingData) waitingByPupil.set(s.pupil_id, (waitingByPupil.get(s.pupil_id) ?? 0) + 1);
-  const totalWaiting = awaitingData.length;
   const nextLesson = new Map<string, BookingLite>();
   for (const b of bookingsData) if (!nextLesson.has(b.pupil_id)) nextLesson.set(b.pupil_id, b);
   const goalsByPupil = new Map(goalsData.map((g) => [g.pupil_id, g]));
@@ -331,7 +330,6 @@ export default async function CoachDashboard() {
     const end = new Date(y, m - 1, d, hh, mm).getTime() + (b.duration_mins ?? 60) * 60000;
     return end > now.getTime();
   });
-  const lessonsToday = bookingsData.filter((b) => b.lesson_date === todayStr).length;
   const nextPupil = nextBooking
     ? ((pupils ?? []).find((p) => p.id === nextBooking.pupil_id) ?? null)
     : null;
@@ -647,52 +645,6 @@ export default async function CoachDashboard() {
               </div>
             </section>
           ) : null}
-          </div>
-
-          <div>
-            <p className="dash-else-heading">Everything else</p>
-            <nav className="dash-list" aria-label="Coach sections">
-              <DashListRow
-                href="/coach/diary"
-                label="Diary"
-                badge={lessonsToday === 1 ? "1 lesson today" : `${lessonsToday} lessons today`}
-              />
-              <DashListRow
-                href="/coach/swings"
-                label="Swings"
-                badge={totalWaiting > 0 ? `${totalWaiting} waiting` : undefined}
-              />
-              <DashListRow
-                href="/coach#pupils"
-                label="My pupils"
-                badge={String(pupils?.length ?? 0)}
-              />
-              <DashListRow href="/coach/practice" label="Practice & Drills" />
-              <DashListRow href="/coach/test-area" label="Test Centre & Performance" />
-              <DashListRow
-                href="/coach/messages"
-                label="Messages"
-                badge={counts.unreadMessages > 0 ? String(counts.unreadMessages) : undefined}
-              />
-              <DashListRow
-                href="/coach/inbox"
-                label="Inbox"
-                badge={counts.unreadNotifications > 0 ? String(counts.unreadNotifications) : undefined}
-              />
-              <DashListRow
-                href="/coach/rewards"
-                label="Rewards & leaderboard"
-                badge={pendingRewardsCount > 0 ? `${pendingRewardsCount} to approve` : undefined}
-              />
-              <DashListRow href="/coach/settings" label="Settings" />
-              {profile.is_founder ? (
-                <DashListRow
-                  href="/owner"
-                  label="Owner dashboard"
-                  badge="Founders only"
-                />
-              ) : null}
-            </nav>
           </div>
 
           <div className="dash-card box-dark" id="invite">

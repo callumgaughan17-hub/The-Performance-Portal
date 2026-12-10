@@ -14,7 +14,7 @@ import { ensureBasicDrillAssignments } from "@/app/actions-stage2";
 import { fmtDay, fmtDayYear, isoDay, mondayOfIso } from "@/lib/booking";
 import SettingsSection from "@/app/settings-section";
 import PushEnablePrompt from "@/app/push-enable-prompt";
-import { BellIcon, DashChecklist, DashCount, DashListRow, DashPin, DashTrack } from "@/app/dash-ui";
+import { BellIcon, DashChecklist, DashCount, DashPin, DashTrack } from "@/app/dash-ui";
 import { WebOnly } from "@/app/web-only";
 import {
   firstName,
@@ -272,23 +272,6 @@ export default async function PupilDashboard() {
     .from("swings")
     .select("id", { count: "exact", head: true })
     .eq("pupil_id", user.id);
-
-  // New swing feedback — unread feedback_ready notifications are
-  // the honest "new feedback" count (a swing row has no read
-  // marker of its own).
-  const { count: newFeedbackCount } = await supabase
-    .from("notifications")
-    .select("id", { count: "exact", head: true })
-    .eq("pupil_id", user.id)
-    .eq("recipient_role", "pupil")
-    .eq("kind", "feedback_ready")
-    .is("read_at", null);
-  // Vouchers waiting to be used.
-  const { count: voucherCount } = await supabase
-    .from("rewards")
-    .select("id", { count: "exact", head: true })
-    .eq("pupil_id", user.id)
-    .eq("status", "available");
 
   const coachFirst = coach ? firstName(coach.full_name, coach.email) : "your coach";
   const tierLabel = isPaid
@@ -556,40 +539,6 @@ export default async function PupilDashboard() {
           </section>
           </div>
 
-          <div>
-            <p className="dash-else-heading">Everything else</p>
-            <nav className="dash-list" aria-label="Pupil sections">
-              <DashListRow
-                href="/pupil/swings"
-                label="My swings"
-                badge={newFeedbackCount != null && newFeedbackCount > 0 ? `${newFeedbackCount} new feedback` : undefined}
-              />
-              <DashListRow
-                href="/pupil/test-area"
-                label="Test Centre & Performance"
-                badge={latestCombine ? `Last: ${latestCombine.total_score}` : undefined}
-              />
-              <DashListRow href="/pupil/practice" label="Log practice" />
-              <DashListRow href="/pupil/practice" label="Log a round" />
-              <DashListRow
-                href="/pupil/messages"
-                label="Messages"
-                badge={counts.unreadMessages > 0 ? String(counts.unreadMessages) : undefined}
-              />
-              <DashListRow
-                href="/pupil/inbox"
-                label="Inbox"
-                badge={counts.unreadNotifications > 0 ? String(counts.unreadNotifications) : undefined}
-              />
-              <DashListRow
-                href="/pupil/rewards"
-                label="Rewards"
-                badge={voucherCount != null && voucherCount > 0 ? `${voucherCount} voucher${voucherCount === 1 ? "" : "s"}` : undefined}
-              />
-              <DashListRow href="/pupil/bookings" label="Bookings" />
-              <DashListRow href="/pupil/profile" label="Profile" />
-            </nav>
-          </div>
         </div>
       </section>
 
