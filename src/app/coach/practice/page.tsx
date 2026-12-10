@@ -3,9 +3,10 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getSessionProfile } from "@/lib/stage2";
-import { addDrill } from "@/app/actions-stage2";
+import { getSessionProfile, getDrillVideoUrl } from "@/lib/stage2";
+import { addDrill, removeDrillVideo } from "@/app/actions-stage2";
 import { AssignDrillForm } from "@/app/assign-drill-form";
+import DrillVideoPicker from "@/app/coach/drill-video-picker";
 import PracticeLogForm from "@/app/practice-log-form";
 import PracticeHistory, { type PracticeLogView } from "@/app/practice-history";
 import PracticeImportForm from "@/app/practice-import-form";
@@ -30,6 +31,88 @@ import {
   shotsBySession,
 } from "@/lib/practice";
 import EmptyState from "@/app/empty-state";
+
+/** One drill card in the coach library — title, description,
+    assignment state, plus the Stage 4 demo video: the player when
+    the drill has one, and the attach / replace / remove controls. */
+function CoachDrillCard({
+  d,
+  assigned,
+  pupilName,
+  videoUrl,
+}: {
+  d: {
+    id: number;
+    title: string;
+    is_basic: boolean;
+    category: string;
+    description: string;
+    reps: string;
+    focus_area: string;
+    video_path?: string | null;
+  };
+  assigned: { pupil_id: string; completed: boolean }[];
+  pupilName: (id: string) => string;
+  videoUrl?: string | null;
+}) {
+  return (
+    <li className="card box-dark space-y-2">
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="font-semibold text-slate-900">
+          {d.title} {d.is_basic ? <span title="Basic drill (Free plan)">★</span> : null}
+        </h3>
+        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+          {d.category}
+        </span>
+      </div>
+      {d.description ? <p className="text-sm text-slate-600">{d.description}</p> : null}
+      <p className="text-sm text-slate-500">
+        {d.reps ? `${d.reps} · ` : ""}
+        {d.focus_area ? `Focus: ${d.focus_area}` : ""}
+      </p>
+      {d.video_path ? (
+        videoUrl ? (
+          <video controls playsInline preload="metadata" src={videoUrl} className="w-full rounded-xl" />
+        ) : (
+          <p className="text-sm text-slate-500">Video unavailable right now — try again later.</p>
+        )
+      ) : null}
+      {assigned.length ? (
+        <>
+          <p className="text-xs text-slate-500">
+            Assigned to {assigned.length} pupil{assigned.length > 1 ? "s" : ""} this
+            week · {assigned.filter((a) => a.completed).length} done
+          </p>
+          <ul className="space-y-0.5 text-xs text-slate-500">
+            {assigned.map((a) => (
+              <li key={`${a.pupil_id}-${d.id}`}>
+                {pupilName(a.pupil_id)} — {a.completed ? "done" : "to do"}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {d.video_path ? (
+        <div className="space-y-2 border-t border-slate-100 pt-2">
+          <DrillVideoPicker mode="attach" drillId={d.id} buttonLabel="Replace video" />
+          <form action={removeDrillVideo}>
+            <input type="hidden" name="drill_id" value={d.id} />
+            <SubmitButton
+              className="text-sm font-semibold text-red-700 underline"
+              pendingLabel="Removing video…"
+            >
+              Remove video
+            </SubmitButton>
+          </form>
+        </div>
+      ) : (
+        <div className="border-t border-slate-100 pt-2">
+          <DrillVideoPicker mode="attach" drillId={d.id} />
+        </div>
+      )}
+    </li>
+  );
+}
 
 /** Coach practice & drills — pick a pupil, see their logs and
     rounds, log for them, and manage their drills (assign, the
@@ -187,6 +270,19 @@ export default async function CoachPracticePage({
     .join(" · ");
   const basicCount = (drills ?? []).filter((d) => d.is_basic).length;
 
+  // Stage 4 — video drills: the library splits on video_path
+  // alone. Playback URLs are minted up front so each video card
+  // can play its demo inline.
+  const textDrills = (drills ?? []).filter((d) => !d.video_path);
+  const videoDrills = (drills ?? []).filter((d) => d.video_path);
+  const videoUrls = new Map<number, string>();
+  await Promise.all(
+    videoDrills.map(async (d) => {
+      const url = await getDrillVideoUrl(d.video_path);
+      if (url) videoUrls.set(d.id, url);
+    }),
+  );
+
   return (
     <div className="space-y-5">
       <section className="flex items-center justify-between gap-3">
@@ -336,8 +432,8 @@ export default async function CoachPracticePage({
       ) : null}
 
       <SettingsSection
-        title="Drill library"
-        summary={`${(drills ?? []).length} drill${(drills ?? []).length === 1 ? "" : "s"} · ${basicCount} basic ★`}
+        title="Text drills"
+        summary={`${textDrills.length} drill${textDrills.length === 1 ? "" : "s"} · ${textDrills.filter((d) => d.is_basic).length} basic ★`}
         id="drill-library"
         contentClassName="space-y-3 pt-3"
       >
@@ -353,43 +449,53 @@ export default async function CoachPracticePage({
               You can also add your own below.
             </p>
           </div>
+        ) : textDrills.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            No text drills — every drill has a video attached.
+          </p>
         ) : (
           <ul className="space-y-3">
-            {(drills ?? []).map((d) => {
-              const assigned = weekAssignments.filter((a) => a.drill_id === d.id);
-              return (
-                <li key={d.id} className="card box-dark space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-semibold text-slate-900">
-                      {d.title} {d.is_basic ? <span title="Basic drill (Free plan)">★</span> : null}
-                    </h3>
-                    <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
-                      {d.category}
-                    </span>
-                  </div>
-                  {d.description ? <p className="text-sm text-slate-600">{d.description}</p> : null}
-                  <p className="text-sm text-slate-500">
-                    {d.reps ? `${d.reps} · ` : ""}
-                    {d.focus_area ? `Focus: ${d.focus_area}` : ""}
-                  </p>
-                  {assigned.length ? (
-                    <>
-                      <p className="text-xs text-slate-500">
-                        Assigned to {assigned.length} pupil{assigned.length > 1 ? "s" : ""} this
-                        week · {assigned.filter((a) => a.completed).length} done
-                      </p>
-                      <ul className="space-y-0.5 text-xs text-slate-500">
-                        {assigned.map((a) => (
-                          <li key={`${a.pupil_id}-${d.id}`}>
-                            {pupilName(a.pupil_id)} — {a.completed ? "done" : "to do"}
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  ) : null}
-                </li>
-              );
-            })}
+            {textDrills.map((d) => (
+              <CoachDrillCard
+                key={d.id}
+                d={d}
+                assigned={weekAssignments.filter((a) => a.drill_id === d.id)}
+                pupilName={pupilName}
+              />
+            ))}
+          </ul>
+        )}
+      </SettingsSection>
+
+      <SettingsSection
+        title="Video drills"
+        summary={
+          videoDrills.length === 0
+            ? "No video drills yet"
+            : `${videoDrills.length} video drill${videoDrills.length === 1 ? "" : "s"}`
+        }
+        id="drill-library-video"
+        contentClassName="space-y-3 pt-3"
+      >
+        <p className="text-sm text-slate-500">
+          Drills with a demo video attached — tap a drill to watch it.
+          Attach a video to a text drill and it moves here.
+        </p>
+        {videoDrills.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            No video drills yet — attach a video to a drill below and it will appear here.
+          </p>
+        ) : (
+          <ul className="space-y-3">
+            {videoDrills.map((d) => (
+              <CoachDrillCard
+                key={d.id}
+                d={d}
+                assigned={weekAssignments.filter((a) => a.drill_id === d.id)}
+                pupilName={pupilName}
+                videoUrl={videoUrls.get(d.id)}
+              />
+            ))}
           </ul>
         )}
       </SettingsSection>
@@ -418,6 +524,7 @@ export default async function CoachPracticePage({
             <label className="label" htmlFor="drill-desc">Instructions</label>
             <textarea id="drill-desc" name="description" rows={3} className="input" />
           </div>
+          <DrillVideoPicker mode="field" />
           <SubmitButton className="btn-primary" pendingLabel="Adding drill…">
             Add drill
           </SubmitButton>

@@ -413,11 +413,19 @@ export async function cleanupOldVideos(): Promise<void> {
 /* Drills                                                              */
 /* ------------------------------------------------------------------ */
 
-/** Coach adds a drill to the library (shared, or their own). */
+/** Coach adds a drill to the library (shared, or their own).
+ * video_path is optional — set by the demo-video picker in the
+ * form, which uploads the file first and hands back the storage
+ * path. Only paths minted for this coach are accepted, so a drill
+ * can never be pointed at someone else's video. */
 export async function addDrill(fd: FormData) {
   const session = await requireCoach();
   const title = str(fd, "title");
   if (!title) throw new Error("Give the drill a title first.");
+  const videoPath = str(fd, "video_path") || null;
+  if (videoPath && !videoPath.startsWith(`drills/${session.userId}/`)) {
+    throw new Error("That video was not uploaded for your drills.");
+  }
   const admin = createAdminClient();
   const { error } = await admin.from("drills").insert({
     title,
@@ -427,7 +435,106 @@ export async function addDrill(fd: FormData) {
     focus_area: str(fd, "focus_area"),
     is_basic: false,
     coach_id: session.userId,
+    video_path: videoPath,
   });
+  if (error) throw new Error(error.message);
+  revalidatePath("/coach/practice");
+  revalidatePath("/pupil/practice");
+}
+
+/**
+ * Step 1 of a drill demo-video upload: check the same 30s / 25MB
+ * limits as swings and mint a signed upload URL. The browser
+ * uploads the file straight to Supabase Storage, then calls
+ * setDrillVideo (step 2). Videos live under "drills/<coach_id>/..."
+ * in the swing-videos bucket, away from swing paths so the
+ * 6-month swing tidy-up never touches them.
+ */
+export async function getDrillVideoUploadUrl(input: {
+  fileName: string;
+  mime: string;
+  sizeBytes: number;
+  seconds: number | null;
+}): Promise<{ token: string; path: string; signedUrl: string }> {
+  const session = await requireCoach();
+  if (input.sizeBytes > VIDEO_LIMITS.maxBytes) {
+    throw new Error(
+      `That video is ${(input.sizeBytes / (1024 * 1024)).toFixed(1)} MB — the limit is 25 MB. Trim it to 30 seconds or less and try again.`,
+    );
+  }
+  if (input.seconds != null && input.seconds > VIDEO_LIMITS.maxSeconds) {
+    throw new Error(
+      `That video is ${Math.round(input.seconds)} seconds — the limit is 30 seconds. Trim it and try again.`,
+    );
+  }
+  if (!input.mime.startsWith("video/")) {
+    throw new Error("That file is not a video. Choose a video file (MP4 or MOV).");
+  }
+  const safeName = input.fileName.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 80) || "drill.mp4";
+  const path = `drills/${session.userId}/${Date.now()}-${safeName}`;
+  const admin = createAdminClient();
+  const { data, error } = await admin.storage
+    .from(BUCKET)
+    .createSignedUploadUrl(path);
+  if (error || !data) throw new Error(error?.message ?? "Could not start the upload. Try again.");
+  return { token: data.token, path: data.path, signedUrl: data.signedUrl };
+}
+
+/**
+ * Step 2: attach an uploaded demo video to a drill. A coach may
+ * attach to their own drills or to shared library drills
+ * (coach_id null) — but never to another coach's drill. Replacing
+ * a video deletes the old file from storage.
+ */
+export async function setDrillVideo(drillId: number, videoPath: string) {
+  const session = await requireCoach();
+  if (!videoPath.startsWith(`drills/${session.userId}/`)) {
+    throw new Error("That video was not uploaded for your drills.");
+  }
+  const admin = createAdminClient();
+  const { data: drill, error: loadError } = await admin
+    .from("drills")
+    .select("id, coach_id, video_path")
+    .eq("id", drillId)
+    .single();
+  if (loadError || !drill) throw new Error("That drill no longer exists.");
+  if (drill.coach_id && drill.coach_id !== session.userId) {
+    throw new Error("Only the coach who created a drill can change its video.");
+  }
+  if (drill.video_path && drill.video_path !== videoPath) {
+    await admin.storage.from(BUCKET).remove([drill.video_path]);
+  }
+  const { error } = await admin
+    .from("drills")
+    .update({ video_path: videoPath })
+    .eq("id", drillId);
+  if (error) throw new Error(error.message);
+  revalidatePath("/coach/practice");
+  revalidatePath("/pupil/practice");
+}
+
+/** Remove a drill's demo video (same ownership rule as setDrillVideo). */
+export async function removeDrillVideo(fd: FormData) {
+  const session = await requireCoach();
+  const drillId = Number(fd.get("drill_id"));
+  if (!Number.isFinite(drillId)) throw new Error("No drill selected.");
+  const admin = createAdminClient();
+  const { data: drill, error: loadError } = await admin
+    .from("drills")
+    .select("id, coach_id, video_path")
+    .eq("id", drillId)
+    .single();
+  if (loadError || !drill) throw new Error("That drill no longer exists.");
+  if (drill.coach_id && drill.coach_id !== session.userId) {
+    throw new Error("Only the coach who created a drill can change its video.");
+  }
+  if (drill.video_path) {
+    await admin.storage.from(BUCKET).remove([drill.video_path]);
+  }
+  const { error } = await admin
+    .from("drills")
+    .update({ video_path: null })
+    .eq("id", drillId);
   if (error) throw new Error(error.message);
   revalidatePath("/coach/practice");
   revalidatePath("/pupil/practice");

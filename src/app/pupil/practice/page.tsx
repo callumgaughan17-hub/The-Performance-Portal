@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getSessionProfile } from "@/lib/stage2";
+import { getSessionProfile, getDrillVideoUrl } from "@/lib/stage2";
 import { toggleAssignment, ensureBasicDrillAssignments } from "@/app/actions-stage2";
 import { SubmitButton } from "@/app/submit-button";
 import EmptyState from "@/app/empty-state";
@@ -70,6 +70,57 @@ function PupilDrillRow({ a }: { a: {
           Save
         </SubmitButton>
       </form>
+    </li>
+  );
+}
+
+/** One drill row in the pupil library — title, category, full
+ * description, Paid badge, and the demo video when the drill has
+ * one (Stage 4). */
+function PupilLibraryDrillRow({
+  d,
+  isPaid,
+  videoUrl,
+}: {
+  d: {
+    id: number;
+    title: string;
+    is_basic: boolean;
+    category: string;
+    reps: string;
+    description: string;
+    video_path?: string | null;
+  };
+  isPaid: boolean;
+  videoUrl?: string | null;
+}) {
+  return (
+    <li className="border-t border-slate-100 pt-2 text-sm">
+      <div className="flex items-start justify-between gap-2">
+        <span>
+          <span className="font-semibold text-slate-900">
+            {d.title} {d.is_basic ? "★" : ""}
+          </span>
+          <span className="block text-slate-500">
+            {d.category} · {d.reps}
+          </span>
+          {d.description ? (
+            <span className="mt-1 block text-sm text-slate-600">{d.description}</span>
+          ) : null}
+        </span>
+        {isPaid || d.is_basic ? null : (
+          <span className="shrink-0 rounded-full bg-azalea-100 px-2 py-0.5 text-xs font-semibold text-azalea-800">
+            Paid
+          </span>
+        )}
+      </div>
+      {d.video_path ? (
+        videoUrl ? (
+          <video controls playsInline preload="metadata" src={videoUrl} className="mt-2 w-full rounded-xl" />
+        ) : (
+          <p className="mt-2 text-sm text-slate-500">Video unavailable right now — try again later.</p>
+        )
+      ) : null}
     </li>
   );
 }
@@ -151,6 +202,19 @@ export default async function PupilPracticePage() {
     .map((a) => a.drill_id);
   const pupilLabel = session.profile.full_name ?? session.profile.email;
   const isPaid = session.profile.pupil_tier === "paid";
+
+  // Stage 4 — video drills: the library splits on video_path
+  // alone. Playback URLs are minted up front so each video drill
+  // can play its demo inline.
+  const textDrills = (drills ?? []).filter((d) => !d.video_path);
+  const videoDrills = (drills ?? []).filter((d) => d.video_path);
+  const videoUrls = new Map<number, string>();
+  await Promise.all(
+    videoDrills.map(async (d) => {
+      const url = await getDrillVideoUrl(d.video_path);
+      if (url) videoUrls.set(d.id, url);
+    }),
+  );
   // Header summaries for the collapsed boxes — the same numbers the
   // panels show inside, so nothing hides when a box is closed.
   const logViews = (logs ?? []) as PracticeLogView[];
@@ -318,8 +382,8 @@ export default async function PupilPracticePage() {
       ) : null}
 
       <SettingsSection
-        title="Drill library"
-        summary={`${(drills ?? []).length} drills · ${(drills ?? []).filter((d) => d.is_basic).length} basic ★`}
+        title="Text drills"
+        summary={`${textDrills.length} drills · ${textDrills.filter((d) => d.is_basic).length} basic ★`}
         id="drill-library"
       >
         <p className="text-sm text-slate-500">
@@ -330,28 +394,47 @@ export default async function PupilPracticePage() {
               : "Free — the 5 basic drills (★) are yours to tick off above. Paid (£14.99/month) unlocks the rest."}
         </p>
         <p className="text-sm text-slate-500">★ = one of the 5 basic drills (Free plan).</p>
-        <ul className="mt-3 space-y-2">
-          {(drills ?? []).map((d) => (
-            <li key={d.id} className="flex items-start justify-between gap-2 border-t border-slate-100 pt-2 text-sm">
-              <span>
-                <span className="font-semibold text-slate-900">
-                  {d.title} {d.is_basic ? "★" : ""}
-                </span>
-                <span className="block text-slate-500">
-                  {d.category} · {d.reps}
-                </span>
-                {d.description ? (
-                  <span className="mt-1 block text-sm text-slate-600">{d.description}</span>
-                ) : null}
-              </span>
-              {isPaid || d.is_basic ? null : (
-                <span className="shrink-0 rounded-full bg-azalea-100 px-2 py-0.5 text-xs font-semibold text-azalea-800">
-                  Paid
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+        {textDrills.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-500">
+            No text drills — every drill has a video attached.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {textDrills.map((d) => (
+              <PupilLibraryDrillRow key={d.id} d={d} isPaid={isPaid} />
+            ))}
+          </ul>
+        )}
+      </SettingsSection>
+
+      <SettingsSection
+        title="Video drills"
+        summary={
+          videoDrills.length === 0
+            ? "No video drills yet"
+            : `${videoDrills.length} video drill${videoDrills.length === 1 ? "" : "s"}`
+        }
+        id="drill-library-video"
+      >
+        <p className="text-sm text-slate-500">
+          Drills with a demo video from your coach — tap play to watch.
+        </p>
+        {videoDrills.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-500">
+            No video drills yet — when your coach attaches a video to a drill, it appears here.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {videoDrills.map((d) => (
+              <PupilLibraryDrillRow
+                key={d.id}
+                d={d}
+                isPaid={isPaid}
+                videoUrl={videoUrls.get(d.id)}
+              />
+            ))}
+          </ul>
+        )}
       </SettingsSection>
 
       <SettingsSection

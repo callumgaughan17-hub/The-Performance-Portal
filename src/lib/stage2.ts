@@ -77,8 +77,8 @@ export async function getScopedPupil(
   return pupil.coach_id === caller.userId ? pupil : null;
 }
 
-/** Signed playback URL for a swing video (private bucket, 1 hour). */
-export async function getSwingVideoUrl(videoPath: string | null): Promise<string | null> {
+/** Signed playback URL for a video in the private bucket (1 hour). */
+async function getStorageVideoUrl(videoPath: string | null): Promise<string | null> {
   if (!videoPath) return null;
   const admin = createAdminClient();
   const { data, error } = await admin.storage
@@ -86,4 +86,14 @@ export async function getSwingVideoUrl(videoPath: string | null): Promise<string
     .createSignedUrl(videoPath, 3600);
   if (error || !data?.signedUrl) return null;
   return data.signedUrl;
+}
+
+/** Signed playback URL for a swing video (private bucket, 1 hour). */
+export async function getSwingVideoUrl(videoPath: string | null): Promise<string | null> {
+  return getStorageVideoUrl(videoPath);
+}
+
+/** Signed playback URL for a drill demo video (same bucket, 1 hour). */
+export async function getDrillVideoUrl(videoPath: string | null): Promise<string | null> {
+  return getStorageVideoUrl(videoPath);
 }
