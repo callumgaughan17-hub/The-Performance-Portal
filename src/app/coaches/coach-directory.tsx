@@ -5,6 +5,7 @@ import {
   type PublicCoach,
 } from "@/lib/public-coaches";
 import PartnershipLockup from "@/app/coaches/partnership-lockup";
+import SettingsSection from "@/app/settings-section";
 import { effectivePackages } from "@/lib/pricing";
 import { fmtPence } from "@/lib/booking";
 
@@ -46,9 +47,10 @@ function CoachAvatar({ coach }: { coach: PublicCoach }) {
  *
  * variant "page": the /coaches page, which supplies its own
  * heading; shows the empty state when no coach is listed.
- * variant "home": adds its own heading and renders nothing at
- * all when no coach is listed — an empty directory never shows
- * on the landing page.
+ * variant "home": a collapsed dropdown (the settings-page
+ * collapsible style) under the sign-in / join buttons; renders
+ * nothing at all when no coach is listed — an empty directory
+ * never shows on the landing page.
  */
 export default async function CoachDirectory({
   variant = "page",
@@ -98,21 +100,8 @@ export default async function CoachDirectory({
     );
   }
 
-  return (
-    <>
-      {variant === "home" ? (
-        <section>
-          <h2 className="font-display text-2xl font-bold leading-tight text-masters-800">
-            Find your coach
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-slate-600">
-            Golf coaches on The Performance Portal — swing video feedback,
-            drills, Combine tests and goals, in one place. Pick a coach to
-            see their packages and join them.
-          </p>
-        </section>
-      ) : null}
-      <section className="space-y-3 md:grid md:grid-cols-2 md:gap-4 md:space-y-0">
+  const cards = (
+    <section className="space-y-3 md:grid md:grid-cols-2 md:gap-4 md:space-y-0">
         {coaches.map((coach: PublicCoach) => {
           const name = coach.full_name ?? "Golf coach";
           const price = fromPrice.get(coach.id);
@@ -177,7 +166,23 @@ export default async function CoachDirectory({
             </Link>
           );
         })}
-      </section>
-    </>
+    </section>
+  );
+
+  if (variant === "page") return cards;
+
+  return (
+    <SettingsSection
+      title="Find your coach"
+      summary={`${coaches.length} coach${coaches.length === 1 ? "" : "es"}`}
+      contentClassName="space-y-4 pt-4"
+    >
+      <p className="text-sm leading-6 text-slate-600">
+        Golf coaches on The Performance Portal — swing video feedback,
+        drills, Combine tests and goals, in one place. Pick a coach to
+        see their packages and join them.
+      </p>
+      {cards}
+    </SettingsSection>
   );
 }
