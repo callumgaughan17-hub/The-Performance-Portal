@@ -51,7 +51,8 @@ export type NotificationKind =
   | "coach_grace_ending"
   | "coach_readonly"
   | "welcome"
-  | "message";
+  | "message"
+  | "group_session_result";
 
 /**
  * Which email_notify_* column gates a coach notification kind.
@@ -123,6 +124,10 @@ function pushUrlFor(
     case "reward_earned":
     case "reward_approved":
       return `${base}/rewards`;
+    case "group_session_result":
+      // Pupils land on their Test Centre, where their group
+      // session results and final position are listed.
+      return role === "pupil" ? "/pupil/test-area#group-sessions" : "/coach/group-sessions";
     case "tier_upgraded":
     case "tier_cancelled":
     case "trial_ending":

@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
 import { type CombineRow } from "@/lib/combine";
 import {
@@ -22,6 +22,12 @@ import SettingsSection from "@/app/settings-section";
 import { parseMakes } from "@/lib/putting-test";
 import { puttingTestSG } from "@/lib/strokes-gained";
 import { formatSg } from "@/lib/practice";
+import { fmtDay } from "@/lib/booking";
+import {
+  loadGroupSession,
+  ordinal,
+  sessionStandings,
+} from "@/lib/group-sessions";
 
 /** Pupil Test centre — own tests: Combine, putting and imports.
     Strokes gained and Targets & Goals live on the Performance &
@@ -94,6 +100,28 @@ export default async function PupilCombinePage({
     : "No putting test yet";
   // Latest Combine test — tests arrive oldest first.
   const latestTest = (tests ?? [])[(tests ?? []).length - 1] ?? null;
+
+  // Group sessions this pupil took part in — own results and final
+  // position only (standings worked out server-side; other pupils'
+  // scores are never sent to them). [] before the migration runs.
+  const admin = createAdminClient();
+  const { data: mySessionRows } = await admin
+    .from("group_session_pupils")
+    .select("session_id")
+    .eq("pupil_id", session.userId);
+  const mySessionIds: number[] = (mySessionRows ?? []).map(
+    (r: { session_id: number }) => r.session_id,
+  );
+  const mySessions = (
+    await Promise.all(
+      mySessionIds.map((id) => loadGroupSession(admin, id)),
+    )
+  )
+    .filter((l): l is NonNullable<typeof l> => l != null)
+    .sort((a, b) =>
+      b.session.session_date.localeCompare(a.session.session_date),
+    )
+    .slice(0, 10);
 
   return (
     <div className="space-y-5">
@@ -171,6 +199,49 @@ export default async function PupilCombinePage({
       <SettingsSection title="Add a test by hand" id="add-a-test">
         <ManualCombineForm pupilId={session.userId} defaultSource={defaultTestSource(mySystem)} bare />
       </SettingsSection>
+
+      {mySessions.length ? (
+        <SettingsSection
+          title="Group sessions"
+          id="group-sessions"
+          summary={`${mySessions.length} session${mySessions.length === 1 ? "" : "s"}`}
+          contentClassName="space-y-2 pt-3"
+        >
+          {mySessions.map((loaded) => {
+            const { overall } = sessionStandings(loaded);
+            const mine = overall.find((o) => o.pupilId === session.userId);
+            const finished = loaded.session.status === "finished";
+            return (
+              <div
+                key={loaded.session.id}
+                className="rounded-xl bg-slate-50 px-3 py-2.5 text-sm"
+              >
+                <p className="flex items-center justify-between gap-2">
+                  <span className="font-semibold">{loaded.session.name}</span>
+                  <span className="shrink-0 text-xs text-slate-500">
+                    {fmtDay(loaded.session.session_date)}
+                  </span>
+                </p>
+                <p className="mt-0.5 text-slate-600">
+                  {finished && mine
+                    ? `You finished ${ordinal(mine.place)} of ${overall.length} with ${mine.points} points.`
+                    : "In progress — your coach will finish the session and let you know where you placed."}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {loaded.tests
+                    .map((t) => {
+                      const entry = (loaded.entriesByTest.get(t.id) ?? []).find(
+                        (e) => e.pupilId === session.userId,
+                      );
+                      return `${t.label}: ${entry?.raw != null ? entry.rawLabel : "not entered"}`;
+                    })
+                    .join(" · ")}
+                </p>
+              </div>
+            );
+          })}
+        </SettingsSection>
+      ) : null}
     </div>
   );
 }

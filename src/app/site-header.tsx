@@ -28,6 +28,7 @@ const COACH_LINKS: MenuLink[] = [
   { href: "/coach#pupils", label: "My pupils" },
   { href: "/coach/practice", label: "Practice & Drills" },
   { href: "/coach/test-area", label: "Test centre" },
+  { href: "/coach/group-sessions", label: "Group sessions" },
   { href: "/coach/performance", label: "Performance & stats" },
   { href: "/coach/messages", label: "Messages" },
   { href: "/coach/inbox", label: "Inbox" },

@@ -22,13 +22,21 @@ import { SavedNote } from "@/app/saved-note";
  * Combine form). The SG figures are worked out from the makes —
  * nothing else to enter.
  */
-function PuttingFields({ pupilLabel }: { pupilLabel: string }) {
+function PuttingFields({
+  pupilLabel,
+  defaultDate,
+  existingMakes,
+}: {
+  pupilLabel: string;
+  defaultDate?: string;
+  existingMakes?: Record<number, number> | null;
+}) {
   return (
     <>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="putting-test-date">Test date</label>
-          <input id="putting-test-date" name="test_date" type="date" className="input" required />
+          <input id="putting-test-date" name="test_date" type="date" className="input" required defaultValue={defaultDate ?? ""} />
         </div>
         <div>
           <p className="label">Total</p>
@@ -54,6 +62,7 @@ function PuttingFields({ pupilLabel }: { pupilLabel: string }) {
                 className="input mt-1 text-center"
                 placeholder="0–5"
                 required
+                defaultValue={existingMakes?.[d] ?? ""}
               />
             </label>
           ))}
@@ -74,9 +83,16 @@ function PuttingTestFormCoach({
   pupilId,
   pupilLabel,
   bare = false,
+  sessionTestId,
+  defaultDate,
+  existingMakes,
 }: {
   pupilId: string;
   pupilLabel: string;
+  /** Group-session cell this save belongs to, when in a session. */
+  sessionTestId?: number;
+  defaultDate?: string;
+  existingMakes?: Record<number, number> | null;
   /** Inside a SettingsSection the box is the card and the heading,
       so the form renders bare (no .card wrapper, no own heading).
       Default off — every other caller keeps the card. */
@@ -94,9 +110,16 @@ function PuttingTestFormCoach({
         the practice green.
       </p>
       <input type="hidden" name="pupil_id" value={pupilId} />
-      <PuttingFields pupilLabel={pupilLabel} />
+      {sessionTestId != null ? (
+        <input type="hidden" name="session_test_id" value={sessionTestId} />
+      ) : null}
+      <PuttingFields
+        pupilLabel={pupilLabel}
+        defaultDate={defaultDate}
+        existingMakes={existingMakes}
+      />
       <SubmitButton className="btn-primary" pendingLabel="Saving test…">
-        Save putting test
+        {existingMakes ? "Save changes" : "Save putting test"}
       </SubmitButton>
     </form>
   );
@@ -159,6 +182,9 @@ export default function PuttingTestForm({
   pupilId,
   pupilLabel,
   asCoach,
+  sessionTestId,
+  defaultDate,
+  existingMakes,
   /** Inside a SettingsSection the box is the card and the heading —
       see the inner forms. Default off. */
   bare = false,
@@ -167,6 +193,9 @@ export default function PuttingTestForm({
   pupilLabel: string;
   /** Coach form posts directly; pupil form uses the result action. */
   asCoach: boolean;
+  sessionTestId?: number;
+  defaultDate?: string;
+  existingMakes?: Record<number, number> | null;
   bare?: boolean;
 }) {
   // Remount the pupil form after a save, so the success box clears
@@ -174,7 +203,16 @@ export default function PuttingTestForm({
   // Combine manual form).
   const [formKey, setFormKey] = useState(0);
   if (asCoach) {
-    return <PuttingTestFormCoach pupilId={pupilId} pupilLabel={pupilLabel} bare={bare} />;
+    return (
+      <PuttingTestFormCoach
+        pupilId={pupilId}
+        pupilLabel={pupilLabel}
+        bare={bare}
+        sessionTestId={sessionTestId}
+        defaultDate={defaultDate}
+        existingMakes={existingMakes}
+      />
+    );
   }
   return (
     <PuttingTestFormPupilInner

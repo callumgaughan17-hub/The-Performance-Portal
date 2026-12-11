@@ -4,9 +4,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/stage2";
-import { YARDAGES, type CombineRow } from "@/lib/combine";
+import { type CombineRow } from "@/lib/combine";
 import {
-  TEST_SOURCES,
   defaultTestSource,
   effectiveMonitor,
   launchMonitorLabel,
@@ -18,10 +17,9 @@ import CombineCsvForm from "@/app/combine-csv-form";
 import { PuttingTestPanel } from "@/app/putting-test-panel";
 import PuttingTestForm from "@/app/putting-test-form";
 import { fetchPuttingTests, type PuttingTestRow } from "@/lib/putting-test";
-import { addCombine } from "@/app/actions-stage2";
-import { SubmitButton } from "@/app/submit-button";
 import EmptyState from "@/app/empty-state";
 import SettingsSection from "@/app/settings-section";
+import CoachManualCombineForm from "@/app/coach-manual-combine-form";
 
 /** Coach Test centre — pick a pupil, see their tests, add a
     test. Strokes gained and Targets & Goals live on the
@@ -90,6 +88,12 @@ export default async function CoachCombinePage({
         <div>
           <h1 className="font-display text-2xl font-bold text-masters-800">Test centre</h1>
           <p className="text-sm text-slate-500">Skills tests — Combine, putting and imports, per pupil.</p>
+          <p className="mt-1 text-sm">
+            <Link href="/coach/group-sessions" className="font-semibold text-masters-700 underline">
+              Group sessions →
+            </Link>{" "}
+            <span className="text-slate-500">run tests as a group, with leaderboards.</span>
+          </p>
         </div>
         <Link href="/coach" className="text-sm font-semibold text-masters-700 underline">
           ← Dashboard
@@ -202,96 +206,15 @@ export default async function CoachCombinePage({
                 id="add-a-test"
                 contentClassName="space-y-3 pt-3"
               >
-                <form action={addCombine} className="space-y-3">
-                  <p className="text-sm text-slate-500">
-                  {showsTrackmanImport(pupilSystem)
-                    ? "Or paste the Trackman link above and the numbers fill themselves in. This form is the fallback when there is no link."
-                    : "Enter the numbers from their tracking system. The yardage grid is the same 10-target protocol for every system."}
-                </p>
-                <input type="hidden" name="pupil_id" value={pupil.id} />
-                <div>
-                  <label className="label" htmlFor="test-source">Test system</label>
-                  <select
-                    id="test-source"
-                    name="source"
-                    className="input"
-                    defaultValue={defaultTestSource(pupilSystem)}
-                  >
-                    {TEST_SOURCES.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.label}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Trackman Combine and FlightScope score 0–100; SkyTrak uses Dynamic Handicap
-                    (lower is better); Foresight and mixed systems use the TPP Skills Test score.
-                  </p>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="label" htmlFor="test-date">Test date</label>
-                    <input id="test-date" name="test_date" type="date" className="input" required />
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="total-score">Total score</label>
-                    <input id="total-score" name="total_score" type="number" step="0.1" className="input" required placeholder="e.g. 63" />
-                  </div>
-                </div>
-                <div>
-                  <p className="label">Distance from pin, by yardage (yards — leave blank if unknown)</p>
-                  <div className="grid grid-cols-3 gap-2 md:grid-cols-5">
-                    {YARDAGES.map((y) => (
-                      <label key={y} className="block text-xs font-medium text-slate-600">
-                        {y === "Driver" ? "Driver" : `${y} yds`}
-                        <input name={`yard_${y}`} type="number" step="0.1" className="input mt-1" placeholder="—" />
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="label" htmlFor="drive-distance">Drive distance (yds)</label>
-                    <input id="drive-distance" name="drive_distance" type="number" step="0.1" className="input" />
-                  </div>
-                  <div>
-                    <label className="label" htmlFor="drive-offline">Drive offline (yds)</label>
-                    <input id="drive-offline" name="drive_offline" type="number" step="0.1" className="input" />
-                  </div>
-                </div>
-                <div>
-                  <p className="label">Strokes Gained-style (from your tracking system — leave 0 if unknown)</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="block text-xs font-medium text-slate-600">
-                      Driving
-                      <input name="sg_driving" type="number" step="0.1" className="input mt-1" placeholder="0" />
-                    </label>
-                    <label className="block text-xs font-medium text-slate-600">
-                      Approach 120–180y
-                      <input name="sg_approach_long" type="number" step="0.1" className="input mt-1" placeholder="0" />
-                    </label>
-                    <label className="block text-xs font-medium text-slate-600">
-                      Approach 60–100y
-                      <input name="sg_approach_short" type="number" step="0.1" className="input mt-1" placeholder="0" />
-                    </label>
-                    <label className="block text-xs font-medium text-slate-600">
-                      Short game
-                      <input name="sg_short_game" type="number" step="0.1" className="input mt-1" placeholder="0" />
-                    </label>
-                    <label className="block text-xs font-medium text-slate-600">
-                      Putting (by hand — or take the putting test below)
-                      <input name="sg_putting" type="number" step="0.1" className="input mt-1" placeholder="—" />
-                    </label>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Labelled “Strokes Gained-style” in the app — these are
-                    from test data, not official on-course Strokes Gained.
-                  </p>
-                </div>
-                <SubmitButton className="btn-primary" pendingLabel="Saving test…">
-                  Save test
-                </SubmitButton>
-                </form>
+                <CoachManualCombineForm
+                  pupilId={pupil.id}
+                  defaultSource={defaultTestSource(pupilSystem)}
+                  intro={
+                    showsTrackmanImport(pupilSystem)
+                      ? "Or paste the Trackman link above and the numbers fill themselves in. This form is the fallback when there is no link."
+                      : "Enter the numbers from their tracking system. The yardage grid is the same 10-target protocol for every system."
+                  }
+                />
               </SettingsSection>
             </>
           ) : null}

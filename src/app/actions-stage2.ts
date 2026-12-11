@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionProfile, getScopedPupil, VIDEO_LIMITS } from "@/lib/stage2";
 import { createNotification, weekDrillProgress } from "@/lib/notify";
@@ -27,6 +28,12 @@ import {
   scoresJsonFromCsv,
   type ParsedCsvCombine,
 } from "@/lib/trackmanCsv";
+import {
+  checkSessionCell,
+  linkSessionResult,
+  type GroupSessionKind,
+  type SessionCell,
+} from "@/lib/group-sessions";
 
 const BUCKET = "swing-videos";
 
@@ -85,7 +92,7 @@ async function withDbTimeout<T>(p: PromiseLike<T>, deadline: number, what: strin
   }
 }
 
-async function requireCoach() {
+export async function requireCoach() {
   const session = await getSessionProfile();
   if (!session || session.profile.role !== "coach") {
     throw new Error("Only coaches can do that. Sign in as a coach first.");
@@ -98,6 +105,116 @@ async function requireCoach() {
     throw new Error(COACH_FROZEN_MESSAGE);
   }
   return session;
+}
+
+/**
+ * Group-session entry: when a test-entry form carries a
+ * session_test_id, the save belongs to that session cell — the
+ * coach must own the session, it must still be open, the pupil
+ * must be attending, and re-entering updates the linked test row
+ * instead of adding a duplicate to the pupil's history. Returns
+ * { cell: null } for an ordinary Test Centre save.
+ */
+async function sessionCellFromForm(
+  fd: FormData,
+  coachId: string,
+  pupilId: string,
+  kind: GroupSessionKind,
+): Promise<{ cell: SessionCell | null } | { error: string }> {
+  const raw = str(fd, "session_test_id");
+  if (!raw) return { cell: null };
+  const sessionTestId = Number(raw);
+  if (!Number.isFinite(sessionTestId)) {
+    return { error: "That group session test was not found." };
+  }
+  return checkSessionCell(
+    createAdminClient(),
+    coachId,
+    sessionTestId,
+    pupilId,
+    kind,
+  );
+}
+
+/** Save a Combine row, honouring a group-session cell when one is
+ * present: update the linked row on re-entry, otherwise insert
+ * and link. The group_session_id tag is only written for session
+ * saves, so ordinary saves keep working before
+ * schema-group-sessions.sql has run. */
+async function saveCombineRow(
+  admin: ReturnType<typeof createAdminClient>,
+  cell: SessionCell | null,
+  pupilId: string,
+  row: Record<string, unknown>,
+): Promise<{ error: string } | { ok: true }> {
+  if (cell?.existing?.combine_id != null) {
+    const { error } = await admin
+      .from("combines")
+      .update({ ...row, group_session_id: cell.session.id })
+      .eq("id", cell.existing.combine_id)
+      .eq("pupil_id", pupilId);
+    if (error) return { error: error.message };
+    return linkSessionResult(admin, cell, pupilId, {
+      combineId: cell.existing.combine_id,
+    });
+  }
+  const payload = cell ? { ...row, group_session_id: cell.session.id } : row;
+  const { data, error } = await admin
+    .from("combines")
+    .insert(payload)
+    .select("id")
+    .single();
+  if (error || !data) return { error: error?.message ?? "Save failed." };
+  if (cell) {
+    return linkSessionResult(admin, cell, pupilId, {
+      combineId: data.id as number,
+    });
+  }
+  return { ok: true };
+}
+
+/** Putting-test twin of saveCombineRow. */
+async function savePuttingRow(
+  admin: ReturnType<typeof createAdminClient>,
+  cell: SessionCell | null,
+  pupilId: string,
+  row: Record<string, unknown>,
+): Promise<{ error: string } | { ok: true }> {
+  if (cell?.existing?.putting_test_id != null) {
+    const { error } = await admin
+      .from("putting_tests")
+      .update({ ...row, group_session_id: cell.session.id })
+      .eq("id", cell.existing.putting_test_id)
+      .eq("pupil_id", pupilId);
+    if (error) return { error: error.message };
+    return linkSessionResult(admin, cell, pupilId, {
+      puttingTestId: cell.existing.putting_test_id,
+    });
+  }
+  const payload = cell ? { ...row, group_session_id: cell.session.id } : row;
+  const { data, error } = await admin
+    .from("putting_tests")
+    .insert(payload)
+    .select("id")
+    .single();
+  if (error || !data) return { error: error?.message ?? "Save failed." };
+  if (cell) {
+    return linkSessionResult(admin, cell, pupilId, {
+      puttingTestId: data.id as number,
+    });
+  }
+  return { ok: true };
+}
+
+function revalidateTestPaths(cell: SessionCell | null) {
+  revalidatePath("/coach/test-area");
+  revalidatePath("/pupil/test-area");
+  revalidatePath("/coach/performance");
+  revalidatePath("/pupil/performance");
+  if (cell) {
+    revalidatePath("/coach/group-sessions");
+    revalidatePath(`/coach/group-sessions/${cell.session.id}`);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -898,12 +1015,23 @@ export async function ensureBasicDrillAssignments(): Promise<void> {
 /* Combine + Targets & Goals                                           */
 /* ------------------------------------------------------------------ */
 
-/** Coach records a Trackman Combine test for one of their pupils. */
+/** Coach records a Trackman Combine test for one of their pupils.
+ * Inside a group session (session_test_id in the form) the result
+ * lands in that session cell and the coach goes back to the
+ * session grid; re-entering updates the same test row. */
 export async function addCombine(fd: FormData) {
   const session = await requireCoach();
   const pupilId = str(fd, "pupil_id");
   const pupil = await getScopedPupil(pupilId, session);
   if (!pupil) throw new Error("That pupil is not one of yours.");
+  const checked = await sessionCellFromForm(
+    fd,
+    session.userId,
+    pupil.id,
+    "combine",
+  );
+  if ("error" in checked) throw new Error(checked.error);
+  const cell = checked.cell;
   const testDate = str(fd, "test_date");
   const totalScore = num(fd, "total_score");
   if (!testDate) throw new Error("Enter the test date.");
@@ -915,7 +1043,7 @@ export async function addCombine(fd: FormData) {
     if (v != null) scores[y] = v;
   }
   const admin = createAdminClient();
-  const { error } = await admin.from("combines").insert({
+  const saved = await saveCombineRow(admin, cell, pupil.id, {
     pupil_id: pupil.id,
     coach_id: session.userId,
     test_date: testDate,
@@ -930,11 +1058,9 @@ export async function addCombine(fd: FormData) {
     sg_short_game: num(fd, "sg_short_game"),
     sg_putting: numOrNull(fd, "sg_putting"),
   });
-  if (error) throw new Error(error.message);
-  revalidatePath("/coach/test-area");
-  revalidatePath("/pupil/test-area");
-  revalidatePath("/coach/performance");
-  revalidatePath("/pupil/performance");
+  if ("error" in saved) throw new Error(saved.error);
+  revalidateTestPaths(cell);
+  if (cell) redirect(`/coach/group-sessions/${cell.session.id}`);
 }
 
 /* ------------------------------------------------------------------ */
@@ -966,22 +1092,28 @@ export async function addPuttingTest(fd: FormData) {
   const pupilId = str(fd, "pupil_id");
   const pupil = await getScopedPupil(pupilId, session);
   if (!pupil) throw new Error("That pupil is not one of yours.");
+  const checked = await sessionCellFromForm(
+    fd,
+    session.userId,
+    pupil.id,
+    "putting",
+  );
+  if ("error" in checked) throw new Error(checked.error);
+  const cell = checked.cell;
   const testDate = str(fd, "test_date");
   if (!testDate) throw new Error("Enter the test date.");
   const parsed = puttingMakes(fd);
   if ("error" in parsed) throw new Error(parsed.error);
   const admin = createAdminClient();
-  const { error } = await admin.from("putting_tests").insert({
+  const saved = await savePuttingRow(admin, cell, pupil.id, {
     pupil_id: pupil.id,
     coach_id: session.userId,
     test_date: testDate,
     makes_json: parsed.makes,
   });
-  if (error) throw new Error(error.message);
-  revalidatePath("/coach/test-area");
-  revalidatePath("/pupil/test-area");
-  revalidatePath("/coach/performance");
-  revalidatePath("/pupil/performance");
+  if ("error" in saved) throw new Error(saved.error);
+  revalidateTestPaths(cell);
+  if (cell) redirect(`/coach/group-sessions/${cell.session.id}`);
 }
 
 export type PuttingTestSave = {
@@ -1150,15 +1282,28 @@ export async function saveImportedCombine(
   // run). A coach saving for a pupil still records their own id.
   const coachId =
     session.profile.role === "coach" ? session.userId : pupil.coach_id;
+  // Group-session entry is coach-only: a session_test_id in the
+  // form means this import fills that session cell.
+  let cell: SessionCell | null = null;
+  if (str(fd, "session_test_id")) {
+    if (session.profile.role !== "coach") {
+      return { ok: false, error: "Only the coach can enter group session results." };
+    }
+    const checked = await sessionCellFromForm(
+      fd,
+      session.userId,
+      pupil.id,
+      "combine",
+    );
+    if ("error" in checked) return { ok: false, error: checked.error };
+    cell = checked.cell;
+  }
   try {
     // Inside the try so a missing service-role key (or any other
     // setup failure) comes back as a plain error, never a throw.
     const admin = createAdminClient();
-    const insertResult = await withDbTimeout(
-      // Promise.resolve turns the Supabase query builder (a
-      // thenable, not a Promise) into a real Promise so the
-      // result type is inferred instead of unknown.
-      Promise.resolve(admin.from("combines").insert({
+    const saved = await withDbTimeout(
+      saveCombineRow(admin, cell, pupil.id, {
         pupil_id: pupil.id,
         coach_id: coachId,
         test_date: parsed.testDate,
@@ -1172,18 +1317,15 @@ export async function saveImportedCombine(
         sg_approach_short: 0,
         sg_short_game: 0,
         sg_putting: null,
-      })),
+      }),
       deadline,
       "saving the Combine test",
     );
-    if (insertResult.error) return { ok: false, error: insertResult.error.message };
+    if ("error" in saved) return { ok: false, error: saved.error };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
   }
-  revalidatePath("/coach/test-area");
-  revalidatePath("/pupil/test-area");
-  revalidatePath("/coach/performance");
-  revalidatePath("/pupil/performance");
+  revalidateTestPaths(cell);
   return { ok: true, savedDate: parsed.testDate };
 }
 
@@ -1320,15 +1462,28 @@ export async function saveCsvCombine(
   // run). A coach saving for a pupil still records their own id.
   const coachId =
     session.profile.role === "coach" ? session.userId : pupil.coach_id;
+  // Group-session entry is coach-only: a session_test_id in the
+  // form means this import fills that session cell.
+  let cell: SessionCell | null = null;
+  if (str(fd, "session_test_id")) {
+    if (session.profile.role !== "coach") {
+      return { ok: false, error: "Only the coach can enter group session results." };
+    }
+    const checked = await sessionCellFromForm(
+      fd,
+      session.userId,
+      pupil.id,
+      "combine",
+    );
+    if ("error" in checked) return { ok: false, error: checked.error };
+    cell = checked.cell;
+  }
   try {
     // Inside the try so a missing service-role key (or any other
     // setup failure) comes back as a plain error, never a throw.
     const admin = createAdminClient();
-    const insertResult = await withDbTimeout(
-      // Promise.resolve turns the Supabase query builder (a
-      // thenable, not a Promise) into a real Promise so the
-      // result type is inferred instead of unknown.
-      Promise.resolve(admin.from("combines").insert({
+    const saved = await withDbTimeout(
+      saveCombineRow(admin, cell, pupil.id, {
         pupil_id: pupil.id,
         coach_id: coachId,
         test_date: testDate,
@@ -1342,18 +1497,15 @@ export async function saveCsvCombine(
         sg_approach_short: 0,
         sg_short_game: 0,
         sg_putting: null,
-      })),
+      }),
       deadline,
       "saving the Combine test",
     );
-    if (insertResult.error) return { ok: false, error: insertResult.error.message };
+    if ("error" in saved) return { ok: false, error: saved.error };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "The save timed out. Try again." };
   }
-  revalidatePath("/coach/test-area");
-  revalidatePath("/pupil/test-area");
-  revalidatePath("/coach/performance");
-  revalidatePath("/pupil/performance");
+  revalidateTestPaths(cell);
   return { ok: true, savedDate: testDate };
 }
 

@@ -31,10 +31,15 @@ function CombineCsvFormInner({
   pupilId,
   pupilLabel,
   onReset,
+  sessionTestId,
+  sessionHref,
 }: {
   pupilId: string;
   pupilLabel: string;
   onReset: () => void;
+  /** Group-session cell this import fills, when in a session. */
+  sessionTestId?: number;
+  sessionHref?: string;
 }) {
   const [preview, previewAction] = useFormState<CombineCsvPreview, FormData>(
     previewCsvCombine,
@@ -52,6 +57,13 @@ function CombineCsvFormInner({
         <p className="font-semibold">
           Combine test from {saved.savedDate} saved for {pupilLabel}.
         </p>
+        {sessionHref ? (
+          <p className="mt-2">
+            <a href={sessionHref} className="font-semibold text-masters-700 underline">
+              ← Back to the group session
+            </a>
+          </p>
+        ) : null}
         <p className="mt-1">
           The yardages and drive numbers are in from the CSV. The
           Strokes Gained-style figures are 0 until they are worked out
@@ -97,6 +109,9 @@ function CombineCsvFormInner({
       {parsed ? (
         <form action={saveAction} className="space-y-3 border-t border-slate-100 pt-3">
           <input type="hidden" name="pupil_id" value={pupilId} />
+          {sessionTestId != null ? (
+            <input type="hidden" name="session_test_id" value={sessionTestId} />
+          ) : null}
           <input type="hidden" name="payload" value={JSON.stringify(parsed)} />
           <p className="text-sm text-slate-600">
             {parsed.shotsRead} shots read
@@ -207,6 +222,8 @@ function CombineCsvFormInner({
 export default function CombineCsvForm({
   pupilId,
   pupilLabel,
+  sessionTestId,
+  sessionHref,
   /** Inside a SettingsSection the box is the card and the heading,
       so the form renders bare (no .card wrapper, no own heading).
       Default off — every other caller keeps the card. */
@@ -214,6 +231,8 @@ export default function CombineCsvForm({
 }: {
   pupilId: string;
   pupilLabel: string;
+  sessionTestId?: number;
+  sessionHref?: string;
   bare?: boolean;
 }) {
   const [round, setRound] = useState(0);
@@ -229,6 +248,8 @@ export default function CombineCsvForm({
         pupilId={pupilId}
         pupilLabel={pupilLabel}
         onReset={() => setRound((r) => r + 1)}
+        sessionTestId={sessionTestId}
+        sessionHref={sessionHref}
       />
     </section>
   );
