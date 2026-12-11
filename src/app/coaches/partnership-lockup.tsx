@@ -50,7 +50,7 @@ export default function PartnershipLockup({ coach, size }: Props) {
     return (
       <span className={`flex items-center gap-2 ${height}`}>
         <img
-          src="/tpp-logo-badge-sheen.png"
+          src="/tpp-logo-badge-256.png"
           alt="The Performance Portal"
           className="h-full w-auto"
         />

@@ -17,6 +17,39 @@ export async function middleware(request: NextRequest) {
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) return NextResponse.next();
 
+  // Signed-out visitors carry no Supabase auth cookie, so there is
+  // no session to refresh, no remember-me sign-out to enforce and
+  // no dashboard redirect to make. Skipping the auth round trip
+  // entirely keeps public pages (home, coaches, privacy, sign-in)
+  // fast for prospects. Anyone with an auth cookie — including an
+  // expired one needing refresh — takes the full path below,
+  // unchanged.
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some(
+      (c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"),
+    );
+  if (!hasAuthCookie) {
+    // Signed-in areas bounce straight to sign-in — the pages do
+    // exactly this when there is no session, but doing it here
+    // avoids rendering (and streaming) a shell first.
+    const path = request.nextUrl.pathname;
+    if (
+      path === "/coach" ||
+      path.startsWith("/coach/") ||
+      path === "/pupil" ||
+      path.startsWith("/pupil/") ||
+      path === "/owner" ||
+      path.startsWith("/owner/")
+    ) {
+      const signIn = request.nextUrl.clone();
+      signIn.pathname = "/sign-in";
+      signIn.search = "";
+      return NextResponse.redirect(signIn);
+    }
+    return NextResponse.next();
+  }
+
   let supabaseResponse = NextResponse.next({ request });
   const supabase = createServerClient(url, anonKey, {
     cookies: {
@@ -101,6 +134,9 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // Everything except static assets and PWA files (service
+    // worker, workbox, manifest, robots, sitemap) — none of those
+    // need a session refresh.
+    "/((?!_next/static|_next/image|favicon.ico|sw.js|workbox-.*|worker-.*|manifest.webmanifest|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml|json|js|webmanifest|map)$).*)",
   ],
 };

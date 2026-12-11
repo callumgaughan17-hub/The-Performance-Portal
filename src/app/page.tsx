@@ -11,6 +11,9 @@ import CoachDirectory from "@/app/coaches/coach-directory";
    page down. (The header logo still links here — middleware sends
    a signed-in user on to their dashboard, so the logo stays a
    "back to dashboard" button.) */
+// ISR on the coach-directory data cadence (5 minutes).
+export const revalidate = 300;
+
 export default function Home() {
   const configured =
     !!process.env.NEXT_PUBLIC_SUPABASE_URL &&

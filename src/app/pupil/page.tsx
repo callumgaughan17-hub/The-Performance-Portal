@@ -11,6 +11,7 @@ import { PRICING } from "@/lib/pricing";
 import { isTrialActive, startTrialIfEligible, trialDaysLeft } from "@/lib/tiers";
 import { getPlanView } from "@/app/actions-stage9";
 import { ensureBasicDrillAssignments } from "@/app/actions-stage2";
+import { getSessionProfile } from "@/lib/stage2";
 import { fmtCreditCount, fmtDay, fmtDayYear, isoDay, mondayOfIso } from "@/lib/booking";
 import SettingsSection from "@/app/settings-section";
 import PushEnablePrompt from "@/app/push-enable-prompt";
@@ -44,17 +45,11 @@ export default async function PupilDashboard() {
     // Supabase not configured yet — send to sign-in, which explains setup.
     redirect("/sign-in");
   }
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/sign-in");
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single();
-  if (!profile) redirect("/sign-in");
+  // Cached per request — shared with the layout header/nav slots,
+  // so the dashboard no longer repeats their auth + profile fetch.
+  const session = await getSessionProfile();
+  if (!session) redirect("/sign-in");
+  const { userId, profile } = session;
   if (profile.role !== "pupil") redirect("/coach");
 
   // Brand-new accounts get one welcome message in their Inbox
@@ -87,20 +82,85 @@ export default async function PupilDashboard() {
   }
 
   const now = new Date();
+  const todayStr = isoDay(now);
+  // "This week" is the real current week (Mon–Sun, by created_at) —
+  // the same set the coach dashboard, practice page and Rewards read.
+  // Counting every assignment ever made "this week" wrongly kept
+  // last week's drills in this week's total.
+  const monday = mondayOfIso(todayStr);
 
-  const coach = profile.coach_id
-    ? await supabase
-        .from("profiles")
-        .select("full_name, email, photo_url, location")
-        .eq("id", profile.coach_id)
-        .single()
-        .then((r) => r.data)
-    : null;
+  // Every display read below is independent, so they all run in
+  // parallel — this page used to await them one by one, paying a
+  // database round trip for each. Setup writes above (welcome,
+  // trial, basic drills) still complete first, so counts/plan/
+  // assignments read the fresh state exactly as before.
+  const [
+    coach,
+    counts,
+    plan,
+    { data: latestCombine },
+    { data: assignments },
+    { data: nextLessonRows },
+    { data: goals },
+    { count: swingsCount },
+  ] = await Promise.all([
+    profile.coach_id
+      ? supabase
+          .from("profiles")
+          .select("full_name, email, photo_url, location")
+          .eq("id", profile.coach_id)
+          .single()
+          .then((r) => r.data)
+      : Promise.resolve(null),
+    getUnreadCounts(supabase, userId, "pupil"),
+    getPlanView(),
+    // Latest Combine for the plan pills. Same-day tests tie on
+    // test_date, so created_at breaks the tie — the latest-entered
+    // test wins.
+    supabase
+      .from("combines")
+      .select("total_score, test_date")
+      .eq("pupil_id", userId)
+      .order("test_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("drill_assignments")
+      .select("drill_id, completed, created_at")
+      .eq("pupil_id", userId),
+    // Next lesson — the hero card. A lesson still in progress
+    // counts (start + duration after now; filtered below).
+    supabase
+      .from("bookings")
+      .select("lesson_date, start_time, note, duration_mins, package_credit_id")
+      .eq("pupil_id", userId)
+      .eq("status", "booked")
+      .gte("lesson_date", todayStr)
+      .order("lesson_date", { ascending: true })
+      .order("start_time", { ascending: true })
+      .limit(3),
+    // Handicap goal — the goal card. targets_goals stores the
+    // current and goal handicaps (plus focus and target date) and,
+    // since schema-handicap-start.sql, the starting handicap and
+    // the date it was recorded. select("*") on purpose: before
+    // that SQL runs the new columns do not exist, and a named list
+    // naming them would fail the read.
+    supabase
+      .from("targets_goals")
+      .select("*")
+      .eq("pupil_id", userId)
+      .maybeSingle(),
+    // First-run checklist — has the pupil uploaded a swing yet?
+    // (A head-count read; a failed read counts as none, so the
+    // checklist shows rather than the page breaking.)
+    supabase
+      .from("swings")
+      .select("id", { count: "exact", head: true })
+      .eq("pupil_id", userId),
+  ]);
 
   const isPaid = profile.pupil_tier === "paid";
-
-  const counts = await getUnreadCounts(supabase, user.id, "pupil");
-  const plan = await getPlanView();
 
   // Free trial of Paid (launch offer): the subscription row carries
   // it (status 'trial', current_period_end = the end date).
@@ -109,22 +169,6 @@ export default async function PupilDashboard() {
     : null;
   const trialDays = trial ? trialDaysLeft(trial) : 0;
 
-  // Display-only status for the plan pills: latest Combine and this
-  // week's drill progress. Reads only, no writes. Same-day tests
-  // tie on test_date, so created_at breaks the tie — the
-  // latest-entered test wins.
-  const { data: latestCombine } = await supabase
-    .from("combines")
-    .select("total_score, test_date")
-    .eq("pupil_id", user.id)
-    .order("test_date", { ascending: false })
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const { data: assignments } = await supabase
-    .from("drill_assignments")
-    .select("drill_id, completed, created_at")
-    .eq("pupil_id", user.id);
   // Paid plan cancelled at period end: shown in the Your plan
   // section below, not just in the inbox.
   const cancelsOn =
@@ -132,12 +176,6 @@ export default async function PupilDashboard() {
       ? (plan.subscription.current_period_end ?? null)
       : null;
 
-  const todayStr = isoDay(now);
-  // "This week" is the real current week (Mon–Sun, by created_at) —
-  // the same set the coach dashboard, practice page and Rewards read.
-  // Counting every assignment ever made "this week" wrongly kept
-  // last week's drills in this week's total.
-  const monday = mondayOfIso(todayStr);
   const drillRows = ((assignments ?? []) as DrillAssignmentLite[]).filter(
     (a) => (a.created_at ?? "").slice(0, 10) >= monday,
   );
@@ -152,33 +190,6 @@ export default async function PupilDashboard() {
   ).length;
   const drillsDueTotal = drillsDue + overdueDue;
 
-  // Drill titles/descriptions for the Drills card — the assignment
-  // rows only carry the drill id.
-  const drillIds = [...new Set(drillRows.map((a) => a.drill_id).filter((id) => id != null))];
-  const { data: drillDefs } = drillIds.length
-    ? await supabase
-        .from("drills")
-        .select("id, title, description, reps, focus_area")
-        .in("id", drillIds)
-    : { data: [] as DrillLite[] };
-  const drillById = new Map(((drillDefs ?? []) as DrillLite[]).map((d) => [d.id, d]));
-  // Mockup order: done drills first, then the rest to do.
-  const drillCardRows = [...drillRows].sort((a, b) => {
-    if (a.completed !== b.completed) return a.completed ? -1 : 1;
-    return (a.created_at ?? "") < (b.created_at ?? "") ? -1 : 1;
-  });
-
-  // Next lesson — the hero card. A lesson still in progress counts
-  // (start + duration after now).
-  const { data: nextLessonRows } = await supabase
-    .from("bookings")
-    .select("lesson_date, start_time, note, duration_mins, package_credit_id")
-    .eq("pupil_id", user.id)
-    .eq("status", "booked")
-    .gte("lesson_date", todayStr)
-    .order("lesson_date", { ascending: true })
-    .order("start_time", { ascending: true })
-    .limit(3);
   const nextLesson = ((nextLessonRows ?? []) as LessonLite[]).find((b) => {
     const [y, m, d] = b.lesson_date.split("-").map(Number);
     const [hh, mm] = b.start_time.split(":").map(Number);
@@ -186,43 +197,46 @@ export default async function PupilDashboard() {
     return end > now.getTime();
   });
 
-  // Credits for the hero body — the credit row behind this lesson,
-  // or the latest row with lessons left when the lesson has none.
-  let heroCredit: CreditLite | null = null;
-  if (nextLesson?.package_credit_id != null) {
-    const { data } = await supabase
-      .from("package_credits")
-      .select("id, package_name, lessons_total, lessons_used, expires_at")
-      .eq("id", nextLesson.package_credit_id)
-      .maybeSingle();
-    heroCredit = (data as CreditLite | null) ?? null;
-  }
-  if (!heroCredit) {
-    const { data } = await supabase
-      .from("package_credits")
-      .select("id, package_name, lessons_total, lessons_used, expires_at")
-      .eq("pupil_id", user.id)
-      .order("created_at", { ascending: false });
-    heroCredit =
-      ((data ?? []) as CreditLite[]).find(
-        (c) => c.lessons_total - c.lessons_used > 0,
-      ) ?? null;
-  }
+  // Second wave: drill titles for the Drills card (the assignment
+  // rows only carry the drill id) and the credit row behind the
+  // hero lesson (or the latest row with lessons left when the
+  // lesson has none). Independent of each other.
+  const drillIds = [...new Set(drillRows.map((a) => a.drill_id).filter((id) => id != null))];
+  const [{ data: drillDefs }, heroCredit] = await Promise.all([
+    drillIds.length
+      ? supabase
+          .from("drills")
+          .select("id, title, description, reps, focus_area")
+          .in("id", drillIds)
+      : Promise.resolve({ data: [] as DrillLite[] }),
+    (async (): Promise<CreditLite | null> => {
+      if (nextLesson?.package_credit_id != null) {
+        const { data } = await supabase
+          .from("package_credits")
+          .select("id, package_name, lessons_total, lessons_used, expires_at")
+          .eq("id", nextLesson.package_credit_id)
+          .maybeSingle();
+        if (data) return data as CreditLite;
+      }
+      const { data } = await supabase
+        .from("package_credits")
+        .select("id, package_name, lessons_total, lessons_used, expires_at")
+        .eq("pupil_id", userId)
+        .order("created_at", { ascending: false });
+      return (
+        ((data ?? []) as CreditLite[]).find(
+          (c) => c.lessons_total - c.lessons_used > 0,
+        ) ?? null
+      );
+    })(),
+  ]);
+  const drillById = new Map(((drillDefs ?? []) as DrillLite[]).map((d) => [d.id, d]));
+  // Mockup order: done drills first, then the rest to do.
+  const drillCardRows = [...drillRows].sort((a, b) => {
+    if (a.completed !== b.completed) return a.completed ? -1 : 1;
+    return (a.created_at ?? "") < (b.created_at ?? "") ? -1 : 1;
+  });
 
-  // Handicap goal — the goal card. targets_goals stores the
-  // current and goal handicaps (plus focus and target date) and,
-  // since schema-handicap-start.sql, the starting handicap and the
-  // date it was recorded. select("*") on purpose: before that SQL
-  // runs the new columns do not exist, and a named list naming
-  // them would fail the read. With a start recorded, the bar is a
-  // true % of the journey (start → goal); without one it falls
-  // back to the old goal ÷ current fill and the text says only how
-  // many shots are left to find — nothing is invented.
-  const { data: goals } = await supabase
-    .from("targets_goals")
-    .select("*")
-    .eq("pupil_id", user.id)
-    .maybeSingle();
   const goalRow = (goals as GoalsLite | null) ?? null;
   const hasGoal =
     goalRow != null &&
@@ -264,14 +278,6 @@ export default async function PupilDashboard() {
             ? 100
             : 0
         : 0;
-
-  // First-run checklist — has the pupil uploaded a swing yet?
-  // (A head-count read; a failed read counts as none, so the
-  // checklist shows rather than the page breaking.)
-  const { count: swingsCount } = await supabase
-    .from("swings")
-    .select("id", { count: "exact", head: true })
-    .eq("pupil_id", user.id);
 
   const coachFirst = coach ? firstName(coach.full_name, coach.email) : "your coach";
   const tierLabel = isPaid
@@ -542,7 +548,7 @@ export default async function PupilDashboard() {
         </div>
       </section>
 
-      <PushEnablePrompt role="pupil" userId={user.id} />
+      <PushEnablePrompt role="pupil" userId={userId} />
 
       <SettingsSection
         title="Your coach"

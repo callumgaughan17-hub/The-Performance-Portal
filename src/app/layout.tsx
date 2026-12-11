@@ -1,13 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { Analytics } from "@vercel/analytics/react";
 import { IBM_Plex_Sans, IBM_Plex_Serif } from "next/font/google";
 import SiteHeader from "./site-header";
 import BottomNav from "./bottom-nav";
 import NavProgress from "./nav-progress";
 import SessionKeeper from "./session-keeper";
-import { createClient } from "@/lib/supabase/server";
+import { getSessionProfile } from "@/lib/stage2";
 import "./globals.css";
 
 /* Dashboard Redesign Mockup typefaces — IBM Plex Sans for body,
@@ -38,48 +39,87 @@ export const metadata: Metadata = {
     title: "TPP",
     statusBarStyle: "default",
   },
-  icons: { icon: "/tpp-logo-badge-sheen.png", apple: "/apple-touch-icon.png" },
+  icons: { icon: "/favicon-64.png", apple: "/apple-touch-icon.png" },
 };
 
-export default async function RootLayout({
+/**
+ * Signed-in chrome (header menu, bottom nav, session keeper,
+ * analytics exclusion) lives in Suspense slots below so the root
+ * layout itself never reads cookies or auth. That lets public
+ * pages prerender/stream their shell immediately instead of every
+ * route waiting on an auth validation + profile query before the
+ * first byte — the layout used to force the whole site dynamic.
+ *
+ * Signed-out visitors (no Supabase auth cookie) resolve instantly
+ * with no network call. Signed-in requests share one
+ * getSessionProfile() fetch between these slots and the page
+ * itself (React cache in stage2.ts). The header fallback is the
+ * signed-out header, same height, so there is no layout shift —
+ * the hamburger simply appears when the slot resolves.
+ */
+async function authChrome() {
+  const hasAuthCookie = cookies()
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"));
+  if (!hasAuthCookie) {
+    return { role: null, isFounder: false, skipAnalytics: false } as const;
+  }
+  const session = await getSessionProfile();
+  const profile = session?.profile;
+  const role =
+    profile?.role === "coach" || profile?.role === "pupil"
+      ? profile.role
+      : null;
+  return {
+    role,
+    isFounder: profile?.is_founder === true,
+    // Coach, founder and test accounts are excluded from Vercel
+    // Analytics so the stats count real pupils (and signed-out
+    // prospects) only.
+    skipAnalytics:
+      profile?.role === "coach" ||
+      profile?.is_founder === true ||
+      (typeof profile?.email === "string" &&
+        profile.email.includes("-test@")),
+  } as const;
+}
+
+async function HeaderSlot() {
+  const { role, isFounder } = await authChrome();
+  return (
+    <>
+      {/* Proactive session refresh — keeps the login alive past
+        the 1-hour access token (see session-keeper.tsx). */}
+      {role ? <SessionKeeper /> : null}
+      <SiteHeader role={role} isFounder={isFounder} />
+    </>
+  );
+}
+
+/** Extra bottom room on mobile while the bottom nav is shown, so
+ * it never covers the footer or content. */
+async function NavSpacerSlot() {
+  const { role } = await authChrome();
+  return role ? <div className="h-16 md:hidden" /> : null;
+}
+
+async function BottomNavSlot() {
+  const { role } = await authChrome();
+  return role ? <BottomNav role={role} /> : null;
+}
+
+async function AnalyticsSlot() {
+  const { skipAnalytics } = await authChrome();
+  // Vercel Web Analytics — cookieless page views + unique
+  // visitors, free on Hobby up to 50K events/month.
+  return skipAnalytics ? null : <Analytics />;
+}
+
+export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  // Signed-in role, for the mobile bottom nav and the header menu.
-  // Any failure (Supabase not configured, signed out) just means no
-  // nav. The same profile row also decides whether Vercel Analytics is
-  // rendered: coach, founder and test accounts are excluded so the
-  // stats count real pupils (and signed-out prospects) only.
-  let role: "coach" | "pupil" | null = null;
-  let isFounder = false;
-  let skipAnalytics = false;
-  try {
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role, is_founder, email")
-        .eq("id", user.id)
-        .single();
-      if (profile?.role === "coach" || profile?.role === "pupil") {
-        role = profile.role;
-      }
-      isFounder = profile?.is_founder === true;
-      skipAnalytics =
-        profile?.role === "coach" ||
-        profile?.is_founder === true ||
-        (typeof profile?.email === "string" &&
-          profile.email.includes("-test@"));
-    }
-  } catch {
-    role = null;
-    skipAnalytics = false;
-  }
-
   return (
     <html lang="en-GB" className={`${plexSans.variable} ${plexSerif.variable}`}>
       <body>
@@ -89,17 +129,10 @@ export default async function RootLayout({
         <Suspense fallback={null}>
           <NavProgress />
         </Suspense>
-        {/* Proactive session refresh — keeps the login alive past
-          the 1-hour access token (see session-keeper.tsx). */}
-        {role ? <SessionKeeper /> : null}
-        <div
-          className={`mx-auto min-h-screen w-full max-w-md px-4 sm:max-w-lg md:max-w-3xl md:px-6 lg:max-w-5xl xl:max-w-6xl ${
-            // Extra bottom room on mobile while the bottom nav is shown,
-            // so it never covers the footer or content.
-            role ? "pb-32 md:pb-16" : "pb-16"
-          }`}
-        >
-          <SiteHeader role={role} isFounder={isFounder} />
+        <div className="mx-auto min-h-screen w-full max-w-md px-4 pb-16 sm:max-w-lg md:max-w-3xl md:px-6 lg:max-w-5xl xl:max-w-6xl">
+          <Suspense fallback={<SiteHeader role={null} />}>
+            <HeaderSlot />
+          </Suspense>
           <main>{children}</main>
           <footer className="mt-10 border-t border-slate-200 pt-4 text-center text-xs text-slate-500">
             TPP · pupil plans £14.99/month and lesson payments in Stripe test mode only — no real money moves
@@ -112,13 +145,16 @@ export default async function RootLayout({
               <Link href="/privacy" className="font-semibold text-masters-700 underline">Privacy</Link>
             </span>
           </footer>
+          <Suspense fallback={null}>
+            <NavSpacerSlot />
+          </Suspense>
         </div>
-        {role ? <BottomNav role={role} /> : null}
-        {/* Vercel Web Analytics — cookieless page views + unique
-          visitors, free on Hobby up to 50K events/month.
-          Skipped for coach, founder and test accounts so the stats
-          count real pupils (and signed-out prospects) only. */}
-        {skipAnalytics ? null : <Analytics />}
+        <Suspense fallback={null}>
+          <BottomNavSlot />
+        </Suspense>
+        <Suspense fallback={null}>
+          <AnalyticsSlot />
+        </Suspense>
       </body>
     </html>
   );

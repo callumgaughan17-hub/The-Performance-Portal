@@ -117,10 +117,11 @@ export const listPublicCoaches = unstable_cache(
 );
 
 /** One public coach by slug, or null (unknown slug, page off, or
- * the SQL not run yet). */
-export async function getPublicCoach(
-  slug: string,
-): Promise<PublicCoach | null> {
+ * the SQL not run yet). Cached 5 minutes like the list — the slug
+ * page calls this in generateMetadata and again in the page, and
+ * uncached it was two database round trips per visit. */
+export const getPublicCoach = unstable_cache(
+  async (slug: string): Promise<PublicCoach | null> => {
   try {
     const supabase = createPublicClient();
     if (!supabase) return null;
@@ -134,7 +135,10 @@ export async function getPublicCoach(
   } catch {
     return null;
   }
-}
+  },
+  ["public-coach"],
+  { revalidate: 300 },
+);
 
 /** Every public package row (all coaches + shared templates).
  * The caller merges shared + own rows per coach — see

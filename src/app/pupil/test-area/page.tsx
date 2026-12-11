@@ -42,36 +42,51 @@ export default async function PupilCombinePage({
   if (session.profile.role !== "pupil") redirect("/coach/test-area");
 
   const supabase = createClient();
-  // Same-day tests tie on test_date — created_at keeps them in
-  // entry order, so the last test in the list is the latest-entered.
-  const { data: tests } = await supabase
-    .from("combines")
-    .select("*")
-    .eq("pupil_id", session.userId)
-    .order("test_date", { ascending: true })
-    .order("created_at", { ascending: true });
-  const { data: goals } = await supabase
-    .from("targets_goals")
-    .select("*")
-    .eq("pupil_id", session.userId)
-    .single();
-  // Putting tests: [] when the putting_tests table does not exist
-  // yet (schema-putting-tests.sql not run) — the panel renders
-  // its empty state.
-  const puttingTests: PuttingTestRow[] = await fetchPuttingTests(supabase, session.userId);
-  // The pupil's system (their own, else their coach's) decides
-  // which test the manual form defaults to and whether the
-  // Trackman import applies.
-  let coachMonitor: unknown = null;
-  if (session.profile.coach_id) {
-    const { data: coachRow } = await supabase
-      .from("profiles")
-      .select("launch_monitor")
-      .eq("id", session.profile.coach_id)
-      .maybeSingle();
-    coachMonitor = (coachRow as { launch_monitor?: unknown } | null)
-      ?.launch_monitor;
-  }
+  const admin = createAdminClient();
+  // Independent reads in parallel. Same-day tests tie on
+  // test_date — created_at keeps them in entry order, so the last
+  // test in the list is the latest-entered. Putting tests: []
+  // when the putting_tests table does not exist yet — the panel
+  // renders its empty state. The coach's launch monitor (with the
+  // pupil's own) decides which test the manual form defaults to
+  // and whether the Trackman import applies. Group-session rows
+  // feed the section further down.
+  const [
+    { data: tests },
+    { data: goals },
+    puttingTests,
+    coachMonitor,
+    { data: mySessionRows },
+  ] = await Promise.all([
+    supabase
+      .from("combines")
+      .select("*")
+      .eq("pupil_id", session.userId)
+      .order("test_date", { ascending: true })
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("targets_goals")
+      .select("*")
+      .eq("pupil_id", session.userId)
+      .single(),
+    fetchPuttingTests(supabase, session.userId) as Promise<PuttingTestRow[]>,
+    session.profile.coach_id
+      ? supabase
+          .from("profiles")
+          .select("launch_monitor")
+          .eq("id", session.profile.coach_id)
+          .maybeSingle()
+          .then(
+            (r) =>
+              (r.data as { launch_monitor?: unknown } | null)
+                ?.launch_monitor ?? null,
+          )
+      : Promise.resolve(null),
+    admin
+      .from("group_session_pupils")
+      .select("session_id")
+      .eq("pupil_id", session.userId),
+  ]);
   const mySystem = effectiveMonitor(session.profile.launch_monitor, coachMonitor);
   const isPaid = session.profile.pupil_tier === "paid";
   // ?test=<id> opens an old test in full (from the Performance
@@ -104,11 +119,6 @@ export default async function PupilCombinePage({
   // Group sessions this pupil took part in — own results and final
   // position only (standings worked out server-side; other pupils'
   // scores are never sent to them). [] before the migration runs.
-  const admin = createAdminClient();
-  const { data: mySessionRows } = await admin
-    .from("group_session_pupils")
-    .select("session_id")
-    .eq("pupil_id", session.userId);
   const mySessionIds: number[] = (mySessionRows ?? []).map(
     (r: { session_id: number }) => r.session_id,
   );

@@ -15,7 +15,7 @@ import {
   startCoachTrialIfEligible,
 } from "@/lib/coach-billing";
 import { getUnreadCounts } from "@/lib/messages";
-import { getPupilPhotoUrl } from "@/lib/stage2";
+import { getPupilPhotoUrl, getSessionProfile } from "@/lib/stage2";
 import { ensureWelcomeNotification } from "@/lib/notify";
 import { GiftButtons } from "@/app/coach/gift-buttons";
 import { fmtCreditCount, fmtDay, fmtDayYear, isoDay as bookingIsoDay, mondayOfIso, parseIsoDay } from "@/lib/booking";
@@ -104,65 +104,60 @@ export default async function CoachDashboard() {
     // Supabase not configured yet — send to sign-in, which explains setup.
     redirect("/sign-in");
   }
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/sign-in");
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single();
-  if (!profile) redirect("/sign-in");
+  // Cached per request — shared with the layout header/nav slots,
+  // so the dashboard no longer repeats their auth + profile fetch.
+  const session = await getSessionProfile();
+  if (!session) redirect("/sign-in");
+  const { userId, profile } = session;
   if (profile.role !== "coach") redirect("/pupil");
 
-  // Brand-new accounts get one welcome message in their Inbox
-  // (first step included); existing accounts are skipped inside.
-  await ensureWelcomeNotification(profile);
-
-  // Coach billing — the 2-week free trial starts on first
-  // dashboard load (founders never get one; the starter no-ops
-  // when a row already exists). Best effort, like the welcome
-  // above: a failure must never break the dashboard. The billing
-  // state is read fresh below, so the banner shows from this load
-  // onwards.
   const admin = createAdminClient();
-  try {
-    await startCoachTrialIfEligible(admin, user.id);
-  } catch (e) {
-    console.error("coach trial start failed:", e instanceof Error ? e.message : e);
-  }
-  const coachSub = await getCoachSubscription(admin, user.id);
-  const billing = coachAccess(profile.is_founder === true, coachSub);
-
   const now = new Date();
 
-  // select("*") so paid_gifted (Stage 9) is read when the column
-  // exists, without breaking the page before schema-stage9.sql
-  // has been run (a named column list would fail then).
-  const { data: pupils } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("coach_id", user.id)
-    .eq("role", "pupil")
-    .order("created_at", { ascending: true });
+  // Three independent jobs in parallel (they used to run one after
+  // another): the welcome message for brand-new accounts (existing
+  // accounts are skipped inside), the coach-billing trial start
+  // followed by the fresh subscription read (founders never get a
+  // trial; the starter no-ops when a row already exists; best
+  // effort — a failure must never break the dashboard), and the
+  // pupils list. select("*") so paid_gifted (Stage 9) is read when
+  // the column exists, without breaking the page before
+  // schema-stage9.sql has been run.
+  const [, coachSub, { data: pupils }] = await Promise.all([
+    ensureWelcomeNotification(profile),
+    (async () => {
+      try {
+        await startCoachTrialIfEligible(admin, userId);
+      } catch (e) {
+        console.error("coach trial start failed:", e instanceof Error ? e.message : e);
+      }
+      return getCoachSubscription(admin, userId);
+    })(),
+    supabase
+      .from("profiles")
+      .select("*")
+      .eq("coach_id", userId)
+      .eq("role", "pupil")
+      .order("created_at", { ascending: true }),
+  ]);
+  const billing = coachAccess(profile.is_founder === true, coachSub);
 
   // Pupil profile photos (Stage 5): mint 1-hour signed URLs for
   // pupils who have one — the dashboard rows show the photo
   // instead of the initials avatar. Pupils without a photo keep
   // initials; a mint failure just leaves the photo out.
   const photoByPupil = new Map<string, string>();
-  await Promise.all(
-    (pupils ?? []).map(async (p) => {
-      const url = await getPupilPhotoUrl(
-        (p as { photo_url?: string | null }).photo_url ?? null,
-      );
-      if (url) photoByPupil.set(p.id as string, url);
-    }),
-  );
-
-  const counts = await getUnreadCounts(supabase, user.id, "coach");
+  const [counts] = await Promise.all([
+    getUnreadCounts(supabase, userId, "coach"),
+    Promise.all(
+      (pupils ?? []).map(async (p) => {
+        const url = await getPupilPhotoUrl(
+          (p as { photo_url?: string | null }).photo_url ?? null,
+        );
+        if (url) photoByPupil.set(p.id as string, url);
+      }),
+    ),
+  ]);
 
   // Batched display-only reads for the pupil cards, the inbox callout
   // and "Needs your attention" — one round trip, no writes. Every
@@ -186,11 +181,11 @@ export default async function CoachDashboard() {
     UnreadMessageLite[],
   ] = pupilIds.length
     ? await Promise.all([
-        supabase.from("swings").select("pupil_id").eq("coach_id", user.id).eq("status", "awaiting"),
+        supabase.from("swings").select("pupil_id").eq("coach_id", userId).eq("status", "awaiting"),
         supabase
           .from("bookings")
           .select("id, pupil_id, lesson_date, start_time, note, duration_mins, package_credit_id")
-          .eq("coach_id", user.id)
+          .eq("coach_id", userId)
           .eq("status", "booked")
           .gte("lesson_date", todayStr)
           .order("lesson_date", { ascending: true })
@@ -207,7 +202,7 @@ export default async function CoachDashboard() {
         supabase
           .from("rewards")
           .select("id", { count: "exact", head: true })
-          .eq("coach_id", user.id)
+          .eq("coach_id", userId)
           .eq("status", "pending"),
         // At-risk reads — latest row per pupil wins (ordered newest
         // first); a pupil with no rows simply has no latest date.
@@ -226,7 +221,7 @@ export default async function CoachDashboard() {
         supabase
           .from("bookings")
           .select("pupil_id, lesson_date")
-          .eq("coach_id", user.id)
+          .eq("coach_id", userId)
           .eq("status", "completed")
           .order("lesson_date", { ascending: false })
           .limit(500),
@@ -253,7 +248,7 @@ export default async function CoachDashboard() {
         supabase
           .from("messages")
           .select("id, pupil_id, body, created_at")
-          .eq("coach_id", user.id)
+          .eq("coach_id", userId)
           .eq("sender_role", "pupil")
           .is("read_at", null)
           .order("created_at", { ascending: false })
@@ -355,21 +350,24 @@ export default async function CoachDashboard() {
   let nextCredit: CreditLite | null = null;
   let lastNote: string | null = null;
   if (nextBooking) {
-    if (nextBooking.package_credit_id != null) {
-      const { data } = await supabase
-        .from("package_credits")
-        .select("id, pupil_id, package_name, lessons_total, lessons_used, expires_at")
-        .eq("id", nextBooking.package_credit_id)
-        .maybeSingle();
-      nextCredit = (data as CreditLite | null) ?? null;
-    }
-    const { data: recentBookings } = await supabase
-      .from("bookings")
-      .select("id, lesson_date")
-      .eq("pupil_id", nextBooking.pupil_id)
-      .eq("status", "completed")
-      .order("lesson_date", { ascending: false })
-      .limit(5);
+    const [{ data: creditData }, { data: recentBookings }] =
+      await Promise.all([
+        nextBooking.package_credit_id != null
+          ? supabase
+              .from("package_credits")
+              .select("id, pupil_id, package_name, lessons_total, lessons_used, expires_at")
+              .eq("id", nextBooking.package_credit_id)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+        supabase
+          .from("bookings")
+          .select("id, lesson_date")
+          .eq("pupil_id", nextBooking.pupil_id)
+          .eq("status", "completed")
+          .order("lesson_date", { ascending: false })
+          .limit(5),
+      ]);
+    nextCredit = (creditData as CreditLite | null) ?? null;
     const recentIds = (recentBookings ?? []).map((r) => r.id as number);
     if (recentIds.length > 0) {
       const { data: notes } = await supabase
@@ -407,28 +405,31 @@ export default async function CoachDashboard() {
   // the defaults counts as set. Both reads are error-tolerant: a
   // failed read leaves the step unticked rather than breaking the
   // page.
-  const { data: availRows } = await supabase
-    .from("coach_availability")
-    .select("weekday")
-    .eq("coach_id", user.id)
-    .limit(1);
-  const { data: packageRows } = await supabase
-    .from("lesson_packages")
-    .select("id")
-    .or(`coach_id.is.null,coach_id.eq.${user.id}`)
-    .limit(1);
-  const diaryHoursSet = (availRows ?? []).length > 0;
-  const packagesSet = (packageRows ?? []).length > 0;
   // "Welcome your first pupil" — any lesson that happened (or is
   // booked) counts, including one that was never marked done: the
   // future-booked and completed reads above both miss a past
   // lesson still sitting at status "booked".
-  const { data: anyLessonRows } = await supabase
-    .from("bookings")
-    .select("id")
-    .eq("coach_id", user.id)
-    .neq("status", "cancelled")
-    .limit(1);
+  const [{ data: availRows }, { data: packageRows }, { data: anyLessonRows }] =
+    await Promise.all([
+      supabase
+        .from("coach_availability")
+        .select("weekday")
+        .eq("coach_id", userId)
+        .limit(1),
+      supabase
+        .from("lesson_packages")
+        .select("id")
+        .or(`coach_id.is.null,coach_id.eq.${userId}`)
+        .limit(1),
+      supabase
+        .from("bookings")
+        .select("id")
+        .eq("coach_id", userId)
+        .neq("status", "cancelled")
+        .limit(1),
+    ]);
+  const diaryHoursSet = (availRows ?? []).length > 0;
+  const packagesSet = (packageRows ?? []).length > 0;
   const hasFirstLesson = (anyLessonRows ?? []).length > 0;
 
   return (
@@ -476,7 +477,15 @@ export default async function CoachDashboard() {
               )}
               {profile.partnership_logo_url || profile.logo_url ? (
                 <div className="mt-3">
-                  <PartnershipLockup coach={profile} size="card" />
+                  <PartnershipLockup
+                    coach={{
+                      full_name: profile.full_name,
+                      logo_url: profile.logo_url ?? null,
+                      partnership_logo_url:
+                        profile.partnership_logo_url ?? null,
+                    }}
+                    size="card"
+                  />
                 </div>
               ) : null}
             </div>
@@ -687,7 +696,7 @@ export default async function CoachDashboard() {
         </div>
       </section>
 
-      <PushEnablePrompt role="coach" userId={user.id} />
+      <PushEnablePrompt role="coach" userId={userId} />
 
       <SettingsSection
         title={`Your pupils (${pupils?.length ?? 0})`}

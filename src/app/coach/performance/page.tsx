@@ -41,55 +41,68 @@ export default async function CoachPerformancePage({
   // test detail lives on the Test centre page (trend rows link there).
   const selectedTestId = searchParams.test ? Number(searchParams.test) : null;
 
-  const { data: tests } = pupil
-    ? await supabase
-        .from("combines")
-        .select("*")
-        .eq("pupil_id", pupil.id)
-        .order("test_date", { ascending: true })
-        .order("created_at", { ascending: true })
-    : { data: [] as CombineRow[] };
-  const { data: goals } = pupil
-    ? await supabase.from("targets_goals").select("*").eq("pupil_id", pupil.id).single()
-    : { data: null as {
-        current_handicap: number | null;
-        goal_handicap: number | null;
-        target_date: string | null;
-        potential_note: string;
-        focus: string;
-      } | null };
-  const puttingTests: PuttingTestRow[] = pupil
-    ? await fetchPuttingTests(supabase, pupil.id)
-    : [];
-  const { data: rounds } = pupil
-    ? await supabase
-        .from("rounds")
-        .select("*")
-        .eq("pupil_id", pupil.id)
-        .order("round_date", { ascending: false })
-        .order("id", { ascending: false })
-    : { data: [] as RoundRow[] };
-  // Round shots: [] when the round_shots table does not exist yet
-  // (schema-round-shots.sql not run) — the page still renders.
+  // Independent per-pupil reads in parallel; round shots follow
+  // once the round ids are known ([] when the round_shots table
+  // does not exist yet — the page still renders).
+  const [
+    { data: tests },
+    { data: goals },
+    puttingTests,
+    { data: rounds },
+    { data: logs },
+    { data: drills },
+  ] = pupil
+    ? await Promise.all([
+        supabase
+          .from("combines")
+          .select("*")
+          .eq("pupil_id", pupil.id)
+          .order("test_date", { ascending: true })
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("targets_goals")
+          .select("*")
+          .eq("pupil_id", pupil.id)
+          .single(),
+        fetchPuttingTests(supabase, pupil.id) as Promise<PuttingTestRow[]>,
+        supabase
+          .from("rounds")
+          .select("*")
+          .eq("pupil_id", pupil.id)
+          .order("round_date", { ascending: false })
+          .order("id", { ascending: false }),
+        supabase
+          .from("practice_logs")
+          .select("id, log_date")
+          .eq("pupil_id", pupil.id),
+        // Drill library for the suggested-drills lines (display-only).
+        supabase
+          .from("drills")
+          .select("id, title, category, focus_area, is_basic")
+          .order("id", { ascending: true }),
+      ])
+    : [
+        { data: [] as CombineRow[] },
+        {
+          data: null as {
+            current_handicap: number | null;
+            goal_handicap: number | null;
+            target_date: string | null;
+            potential_note: string;
+            focus: string;
+          } | null,
+        },
+        [] as PuttingTestRow[],
+        { data: [] as RoundRow[] },
+        { data: [] as PracticeLogRow[] },
+        { data: [] as DrillRow[] },
+      ];
   const shots = pupil
     ? await fetchRoundShots(
         supabase,
         (rounds ?? []).map((r) => (r as RoundRow).id),
       )
     : [];
-  const { data: logs } = pupil
-    ? await supabase
-        .from("practice_logs")
-        .select("id, log_date")
-        .eq("pupil_id", pupil.id)
-    : { data: [] as PracticeLogRow[] };
-  // Drill library for the suggested-drills lines (display-only).
-  const { data: drills } = pupil
-    ? await supabase
-        .from("drills")
-        .select("id, title, category, focus_area, is_basic")
-        .order("id", { ascending: true })
-    : { data: [] as DrillRow[] };
   // combineHref points at the Test centre page, so the SG-trend
   // rows open the old test there (?test=<id>) and ?pupil= is preserved.
   const performanceData = pupil

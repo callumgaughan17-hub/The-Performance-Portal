@@ -27,23 +27,46 @@ export default async function PupilPerformancePage({
   if (session.profile.role !== "pupil") redirect("/coach/performance");
 
   const supabase = createClient();
-  // Same-day tests tie on test_date — created_at keeps them in
-  // entry order, so the last test in the list is the latest-entered.
-  const { data: tests } = await supabase
-    .from("combines")
-    .select("*")
-    .eq("pupil_id", session.userId)
-    .order("test_date", { ascending: true })
-    .order("created_at", { ascending: true });
-  const { data: goals } = await supabase
-    .from("targets_goals")
-    .select("*")
-    .eq("pupil_id", session.userId)
-    .single();
-  // Putting tests: [] when the putting_tests table does not exist
-  // yet (schema-putting-tests.sql not run) — the panel renders
-  // its empty state.
-  const puttingTests: PuttingTestRow[] = await fetchPuttingTests(supabase, session.userId);
+  // Independent reads in parallel (rounds/logs/drills join the
+  // same batch below the goals summary). Same-day tests tie on
+  // test_date — created_at keeps them in entry order. Putting
+  // tests: [] when the putting_tests table does not exist yet.
+  const [
+    { data: tests },
+    { data: goals },
+    puttingTests,
+    { data: rounds },
+    { data: logs },
+    { data: drills },
+  ] = await Promise.all([
+    supabase
+      .from("combines")
+      .select("*")
+      .eq("pupil_id", session.userId)
+      .order("test_date", { ascending: true })
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("targets_goals")
+      .select("*")
+      .eq("pupil_id", session.userId)
+      .single(),
+    fetchPuttingTests(supabase, session.userId) as Promise<PuttingTestRow[]>,
+    supabase
+      .from("rounds")
+      .select("*")
+      .eq("pupil_id", session.userId)
+      .order("round_date", { ascending: false })
+      .order("id", { ascending: false }),
+    supabase
+      .from("practice_logs")
+      .select("id, log_date")
+      .eq("pupil_id", session.userId),
+    // Drill library for the suggested-drills lines (display-only).
+    supabase
+      .from("drills")
+      .select("id, title, category, focus_area, is_basic")
+      .order("id", { ascending: true }),
+  ]);
   const isPaid = session.profile.pupil_tier === "paid";
   // ?test=<id> opens an old test's SG in the Combine box; the full
   // test detail lives on the Test centre page (trend rows link there).
@@ -59,27 +82,12 @@ export default async function PupilPerformancePage({
     ? `Current ${fmtHcp(g.current_handicap)} → Goal ${fmtHcp(g.goal_handicap)}`
     : "No goals set yet";
 
-  const { data: rounds } = await supabase
-    .from("rounds")
-    .select("*")
-    .eq("pupil_id", session.userId)
-    .order("round_date", { ascending: false })
-    .order("id", { ascending: false });
   // Round shots: [] when the round_shots table does not exist yet
   // (schema-round-shots.sql not run) — the page still renders.
   const shots = await fetchRoundShots(
     supabase,
     (rounds ?? []).map((r) => (r as RoundRow).id),
   );
-  const { data: logs } = await supabase
-    .from("practice_logs")
-    .select("id, log_date")
-    .eq("pupil_id", session.userId);
-  // Drill library for the suggested-drills lines (display-only).
-  const { data: drills } = await supabase
-    .from("drills")
-    .select("id, title, category, focus_area, is_basic")
-    .order("id", { ascending: true });
   // combineHref points at the Test centre page, so the SG-trend
   // rows open the old test there (?test=<id>).
   const performanceData = buildPerformanceData({

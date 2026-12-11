@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 
 export { VIDEO_LIMITS, formatBytes } from "@/lib/video";
@@ -37,13 +38,25 @@ export type ProfileRow = {
    * pages — only the pupil's own profile page and their coach's
    * pupil views. */
   photo_url?: string | null;
+  /** Coach brand logo / pre-made partnership composite
+   * (schema-partnership-logos.sql). Null until set. */
+  logo_url?: string | null;
+  partnership_logo_url?: string | null;
+  created_at: string | null;
 };
 
 /** The signed-in user + their profile row, or null.
  * Returns null (instead of throwing) when Supabase is not configured
  * or the session is missing — pages then redirect to /sign-in, the
- * same behaviour as the Stage 1 dashboards. */
-export async function getSessionProfile(): Promise<{ userId: string; profile: ProfileRow } | null> {
+ * same behaviour as the Stage 1 dashboards.
+ *
+ * Wrapped in React cache(): the root layout (header/nav/analytics)
+ * and the page itself both need the session on every signed-in
+ * request, and without this each did its own auth validation +
+ * profile query. cache() dedupes within one request only — nothing
+ * is shared between requests or users. */
+export const getSessionProfile = cache(
+  async (): Promise<{ userId: string; profile: ProfileRow } | null> => {
   try {
     const supabase = createClient();
     const {
@@ -60,7 +73,8 @@ export async function getSessionProfile(): Promise<{ userId: string; profile: Pr
   } catch {
     return null;
   }
-}
+  },
+);
 
 /** A pupil row the caller is allowed to work with: the pupil
  * themselves, or a coach whose coach_id matches. Returns the pupil

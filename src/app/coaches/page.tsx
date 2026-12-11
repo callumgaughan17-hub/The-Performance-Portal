@@ -1,4 +1,7 @@
-export const dynamic = "force-dynamic";
+// ISR: public coach data is already cached for 5 minutes
+// (public-coaches.ts); cache the page on the same cadence
+// instead of rendering it fresh for every visitor.
+export const revalidate = 300;
 
 import type { Metadata } from "next";
 import CoachDirectory from "@/app/coaches/coach-directory";

@@ -56,29 +56,37 @@ export default async function CoachCombinePage({
   // trend list or the history below); anything else shows the latest.
   const selectedTestId = searchParams.test ? Number(searchParams.test) : null;
 
-  const { data: tests } = pupil
-    ? await supabase
-        .from("combines")
-        .select("*")
-        .eq("pupil_id", pupil.id)
-        .order("test_date", { ascending: true })
-        .order("created_at", { ascending: true })
-    : { data: [] as CombineRow[] };
-  const { data: goals } = pupil
-    ? await supabase.from("targets_goals").select("*").eq("pupil_id", pupil.id).single()
-    : { data: null as {
-        current_handicap: number | null;
-        goal_handicap: number | null;
-        target_date: string | null;
-        potential_note: string;
-        focus: string;
-      } | null };
-  // Putting tests: [] when the putting_tests table does not exist
-  // yet (schema-putting-tests.sql not run) — the panel renders
-  // its empty state, as the Combine panel does for combines.
-  const puttingTests: PuttingTestRow[] = pupil
-    ? await fetchPuttingTests(supabase, pupil.id)
-    : [];
+  // Independent per-pupil reads in parallel. Putting tests: []
+  // when the putting_tests table does not exist yet — the panel
+  // renders its empty state, as the Combine panel does.
+  const [{ data: tests }, { data: goals }, puttingTests] = pupil
+    ? await Promise.all([
+        supabase
+          .from("combines")
+          .select("*")
+          .eq("pupil_id", pupil.id)
+          .order("test_date", { ascending: true })
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("targets_goals")
+          .select("*")
+          .eq("pupil_id", pupil.id)
+          .single(),
+        fetchPuttingTests(supabase, pupil.id) as Promise<PuttingTestRow[]>,
+      ])
+    : [
+        { data: [] as CombineRow[] },
+        {
+          data: null as {
+            current_handicap: number | null;
+            goal_handicap: number | null;
+            target_date: string | null;
+            potential_note: string;
+            focus: string;
+          } | null,
+        },
+        [] as PuttingTestRow[],
+      ];
   // Latest Combine test — tests arrive oldest first.
   const latestTest = (tests ?? [])[(tests ?? []).length - 1] ?? null;
 

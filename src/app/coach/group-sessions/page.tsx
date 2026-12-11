@@ -26,24 +26,25 @@ export default async function GroupSessionsPage({
   if (session.profile.role !== "coach") redirect("/pupil/test-area");
 
   const supabase = createClient();
-  const { data: pupils } = await supabase
-    .from("profiles")
-    .select("id, full_name, email, pupil_tier")
-    .eq("coach_id", session.userId)
-    .eq("role", "pupil")
-    .order("created_at", { ascending: true });
-  const list = pupils ?? [];
-
   // Admin client for the session list (own sessions only, checked
   // by coach_id here) so attendee/test counts come in one pass.
   // [] when the tables do not exist yet (migration not run).
   const admin = createAdminClient();
-  const { data: sessions } = await admin
-    .from("group_sessions")
-    .select("*")
-    .eq("coach_id", session.userId)
-    .order("session_date", { ascending: false })
-    .order("id", { ascending: false });
+  const [{ data: pupils }, { data: sessions }] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, full_name, email, pupil_tier")
+      .eq("coach_id", session.userId)
+      .eq("role", "pupil")
+      .order("created_at", { ascending: true }),
+    admin
+      .from("group_sessions")
+      .select("*")
+      .eq("coach_id", session.userId)
+      .order("session_date", { ascending: false })
+      .order("id", { ascending: false }),
+  ]);
+  const list = pupils ?? [];
   const sessionRows = sessions ?? [];
   const sessionIds = sessionRows.map((s: { id: number }) => s.id);
   const [{ data: attendees }, { data: tests }, { data: results }] =
