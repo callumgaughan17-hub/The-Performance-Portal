@@ -26,6 +26,10 @@ const plexSerif = IBM_Plex_Serif({
 
 export const viewport: Viewport = {
   themeColor: "#007e3f",
+  // Pages stay framed at device width — no pinch zoom. The swing
+  // video player has its own built-in zoom, which is unaffected.
+  maximumScale: 1,
+  userScalable: false,
 };
 
 export const metadata: Metadata = {
