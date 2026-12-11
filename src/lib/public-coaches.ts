@@ -15,8 +15,25 @@
  * and the public pages show their empty state instead of crashing.
  */
 
-import { createClient } from "@/lib/supabase/server";
+import { unstable_cache } from "next/cache";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { effectivePackages } from "@/lib/pricing";
+
+/**
+ * Cookieless anon client for the public views. Unlike the
+ * auth-aware server client it never reads cookies, so callers
+ * stay cacheable (the home page shows the coach directory and
+ * must not go dynamic for it). The views are anon-readable and
+ * expose safe columns only.
+ */
+function createPublicClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) return null;
+  return createSupabaseClient(url, anonKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
 
 /** One row of the public_coach_pages view. */
 export type PublicCoach = {
@@ -76,20 +93,28 @@ export function slugifyName(name: string): string {
   return slug || "coach";
 }
 
-/** Every coach whose public page is on, A–Z by name. */
-export async function listPublicCoaches(): Promise<PublicCoach[]> {
-  try {
-    const supabase = createClient();
-    const { data, error } = await supabase
-      .from("public_coach_pages")
-      .select(COACH_COLUMNS)
-      .order("full_name", { ascending: true });
-    if (error || !data) return [];
-    return data as PublicCoach[];
-  } catch {
-    return [];
-  }
-}
+/** Every coach whose public page is on, A–Z by name. Cached for
+ * 5 minutes so the home page can show the directory without a
+ * database hit on every visit; a coach switching their page on
+ * appears within that window. */
+export const listPublicCoaches = unstable_cache(
+  async (): Promise<PublicCoach[]> => {
+    try {
+      const supabase = createPublicClient();
+      if (!supabase) return [];
+      const { data, error } = await supabase
+        .from("public_coach_pages")
+        .select(COACH_COLUMNS)
+        .order("full_name", { ascending: true });
+      if (error || !data) return [];
+      return data as PublicCoach[];
+    } catch {
+      return [];
+    }
+  },
+  ["public-coaches"],
+  { revalidate: 300 },
+);
 
 /** One public coach by slug, or null (unknown slug, page off, or
  * the SQL not run yet). */
@@ -97,7 +122,8 @@ export async function getPublicCoach(
   slug: string,
 ): Promise<PublicCoach | null> {
   try {
-    const supabase = createClient();
+    const supabase = createPublicClient();
+    if (!supabase) return null;
     const { data, error } = await supabase
       .from("public_coach_pages")
       .select(COACH_COLUMNS)
@@ -112,19 +138,24 @@ export async function getPublicCoach(
 
 /** Every public package row (all coaches + shared templates).
  * The caller merges shared + own rows per coach — see
- * publicPackagesForCoach. */
-export async function listPublicPackages(): Promise<PublicPackage[]> {
-  try {
-    const supabase = createClient();
-    const { data, error } = await supabase
-      .from("public_coach_packages")
-      .select(PACKAGE_COLUMNS);
-    if (error || !data) return [];
-    return data as PublicPackage[];
-  } catch {
-    return [];
-  }
-}
+ * publicPackagesForCoach. Cached like listPublicCoaches. */
+export const listPublicPackages = unstable_cache(
+  async (): Promise<PublicPackage[]> => {
+    try {
+      const supabase = createPublicClient();
+      if (!supabase) return [];
+      const { data, error } = await supabase
+        .from("public_coach_packages")
+        .select(PACKAGE_COLUMNS);
+      if (error || !data) return [];
+      return data as PublicPackage[];
+    } catch {
+      return [];
+    }
+  },
+  ["public-packages"],
+  { revalidate: 300 },
+);
 
 /** The packages a stranger may see for one coach: shared templates
  * + the coach's own rows, merged by name with the coach's row

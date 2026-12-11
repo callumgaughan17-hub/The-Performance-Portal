@@ -1,13 +1,16 @@
 import Image from "next/image";
 import Link from "next/link";
 import AccountDeletedBanner from "@/app/account-deleted-banner";
+import CoachDirectory from "@/app/coaches/coach-directory";
 
-/* Public landing page. Static: the signed-in redirect (coach ->
-   /coach, pupil -> /pupil) now lives in middleware, so this page
-   does no auth work and renders the same content for everyone.
-   (The header logo still links here — middleware sends a signed-in
-   user on to their dashboard, so the logo stays a "back to
-   dashboard" button.) */
+/* Public landing page. The signed-in redirect (coach -> /coach,
+   pupil -> /pupil) lives in middleware, so this page does no auth
+   work. The coach directory below the sign-in / join buttons reads
+   the cached public-coach data (5-minute cache, cookieless), so a
+   pupil can browse coaches before signing up without slowing the
+   page down. (The header logo still links here — middleware sends
+   a signed-in user on to their dashboard, so the logo stays a
+   "back to dashboard" button.) */
 export default function Home() {
   const configured =
     !!process.env.NEXT_PUBLIC_SUPABASE_URL &&
@@ -92,6 +95,10 @@ export default function Home() {
           Join my coach — I have an invite code
         </Link>
       </section>
+
+      {/* All coaches, viewable before sign-up/sign-in. Renders
+          nothing if no coach has their public page on. */}
+      <CoachDirectory variant="home" />
 
       <section className="card box-dark">
         <h2 className="font-semibold text-masters-800">No coach yet? No problem.</h2>
