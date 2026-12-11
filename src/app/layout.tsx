@@ -8,6 +8,7 @@ import SiteHeader from "./site-header";
 import BottomNav from "./bottom-nav";
 import NavProgress from "./nav-progress";
 import SessionKeeper from "./session-keeper";
+import NativeZoomLock from "./native-zoom-lock";
 import { getSessionProfile } from "@/lib/stage2";
 import "./globals.css";
 
@@ -26,10 +27,9 @@ const plexSerif = IBM_Plex_Serif({
 
 export const viewport: Viewport = {
   themeColor: "#007e3f",
-  // Pages stay framed at device width — no pinch zoom. The swing
-  // video player has its own built-in zoom, which is unaffected.
-  maximumScale: 1,
-  userScalable: false,
+  // Website keeps normal browser zoom. Inside the native app,
+  // NativeZoomLock locks page zoom so pages stay framed; the
+  // swing video player's own zoom is unaffected either way.
 };
 
 export const metadata: Metadata = {
@@ -127,6 +127,7 @@ export default function RootLayout({
   return (
     <html lang="en-GB" className={`${plexSans.variable} ${plexSerif.variable}`}>
       <body>
+        <NativeZoomLock />
         {/* Tap-driven loading bar — shows on every internal link
           tap while the next page loads (see nav-progress.tsx).
           Suspense is required because it reads the search params. */}
