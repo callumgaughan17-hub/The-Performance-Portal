@@ -104,6 +104,11 @@ export default async function RootLayout({
           <footer className="mt-10 border-t border-slate-200 pt-4 text-center text-xs text-slate-500">
             TPP · pupil plans £14.99/month and lesson payments in Stripe test mode only — no real money moves
             <span className="mt-2 block">
+              Trackman, FlightScope, SkyTrak and Foresight are trade marks of
+              their respective owners. The Performance Portal is not affiliated
+              with or endorsed by them.
+            </span>
+            <span className="mt-2 block">
               <Link href="/privacy" className="font-semibold text-masters-700 underline">Privacy</Link>
             </span>
           </footer>

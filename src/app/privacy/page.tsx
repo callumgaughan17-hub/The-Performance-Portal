@@ -166,6 +166,18 @@ export default function PrivacyPage() {
 
       <section className="card box-dark space-y-2">
         <h2 className="font-display text-xl font-bold text-masters-800">
+          Trade marks
+        </h2>
+        <p className="text-sm leading-6 text-slate-600">
+          Trackman, FlightScope, SkyTrak and Foresight are trade marks of
+          their respective owners. The Performance Portal is not affiliated
+          with or endorsed by them. Their names are used only to describe
+          the launch-monitor data you can bring into your account.
+        </p>
+      </section>
+
+      <section className="card box-dark space-y-2">
+        <h2 className="font-display text-xl font-bold text-masters-800">
           Changes and contact
         </h2>
         <p className="text-sm leading-6 text-slate-600">
