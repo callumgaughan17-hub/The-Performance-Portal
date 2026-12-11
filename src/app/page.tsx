@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import AccountDeletedBanner from "@/app/account-deleted-banner";
 
 /* Public landing page. Static: the signed-in redirect (coach ->
    /coach, pupil -> /pupil) now lives in middleware, so this page
@@ -14,6 +15,8 @@ export default function Home() {
 
   return (
     <div className="space-y-5">
+      {/* Client-side only (?account=deleted) — page stays static. */}
+      <AccountDeletedBanner />
       <section className="hero-panel overflow-hidden rounded-2xl px-5 py-8 text-center">
         <div className="flex justify-center">
           <Image

@@ -38,6 +38,7 @@ import {
 import { ActionForm } from "@/app/action-form";
 import { SubmitButton } from "@/app/submit-button";
 import SettingsSection from "@/app/settings-section";
+import DeleteAccountForm from "@/app/delete-account-form";
 import PhotoUploadForm from "@/app/coach/settings/photo-upload-form";
 import LogoUploadForm from "@/app/coach/settings/logo-upload-form";
 import PushSubscribeToggle from "@/app/push-subscribe-toggle";
@@ -128,7 +129,7 @@ const REWARD_TRIGGERS: { key: RewardKind; title: string; labelPlaceholder: strin
 export default async function CoachSettingsPage({
   searchParams,
 }: {
-  searchParams?: { subscribe?: string };
+  searchParams?: { subscribe?: string; delete_error?: string };
 }) {
   const session = await getSessionProfile();
   if (!session) redirect("/sign-in");
@@ -283,6 +284,11 @@ export default async function CoachSettingsPage({
         <p className="rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-700">
           Checkout cancelled — nothing was charged, and your plan is
           unchanged.
+        </p>
+      ) : null}
+      {searchParams?.delete_error ? (
+        <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
+          {searchParams.delete_error}
         </p>
       ) : null}
 
@@ -1141,6 +1147,12 @@ export default async function CoachSettingsPage({
           separate and goes to the platform. Lessons are 30 or 60
           minutes, starting every half hour.
         </p>
+      </SettingsSection>
+
+      {/* (i) Delete account — required by the app stores. Founders
+        see the refusal message instead of the form. */}
+      <SettingsSection title="Delete my account" contentClassName="space-y-3 pt-3">
+        <DeleteAccountForm role="coach" isFounder={profile.is_founder === true} />
       </SettingsSection>
     </div>
   );

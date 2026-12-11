@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 // The data controller — keep this as a single constant so the line can be
 // updated in one place if the ownership structure changes (sole trader,
@@ -120,7 +121,15 @@ export default function PrivacyPage() {
         <p className="text-sm leading-6 text-slate-600">
           You can ask to see the personal data we hold about you, ask us to
           correct it if it is wrong, ask us to delete your account and your
-          data, and ask for a copy of your data. If you are unhappy with how
+          data, and ask for a copy of your data. You can also delete your
+          account yourself at any time — see{" "}
+          <Link
+            href="/delete-account"
+            className="font-semibold text-masters-700 underline"
+          >
+            how to delete your account
+          </Link>
+          . If you are unhappy with how
           we handle your data, you can complain to the Information
           Commissioner&apos;s Office (ICO), the UK data protection regulator.
           To use any of these rights, email us at{" "}
@@ -172,7 +181,7 @@ export default function PrivacyPage() {
           .
         </p>
         <p className="text-sm text-slate-500">
-          Last updated: 9 December 2026
+          Last updated: 11 December 2026
         </p>
       </section>
     </div>

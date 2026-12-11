@@ -13,6 +13,7 @@ import PupilPhotoUploadForm from "@/app/pupil/photo-upload-form";
 import PushSubscribeToggle from "@/app/push-subscribe-toggle";
 import { TargetsGoalsForm, type TargetsGoalsValues } from "@/app/targets-goals-form";
 import SettingsSection from "@/app/settings-section";
+import DeleteAccountForm from "@/app/delete-account-form";
 import { WebOnly } from "@/app/web-only";
 
 /**
@@ -30,7 +31,11 @@ function safeQuery<T>(
 }
 
 /** Pupil profile — the pupil edits their own details. */
-export default async function PupilProfilePage() {
+export default async function PupilProfilePage({
+  searchParams,
+}: {
+  searchParams?: { delete_error?: string };
+}) {
   const session = await getSessionProfile();
   if (!session) redirect("/sign-in");
   if (session.profile.role !== "pupil") redirect("/coach");
@@ -97,6 +102,12 @@ export default async function PupilProfilePage() {
           ← Dashboard
         </Link>
       </section>
+
+      {searchParams?.delete_error ? (
+        <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
+          {searchParams.delete_error}
+        </p>
+      ) : null}
 
       <SettingsSection title="Your details" defaultOpen>
         <PupilProfileForm
@@ -206,6 +217,10 @@ export default async function PupilProfilePage() {
           In-app notifications always arrive in your Inbox.
         </p>
         <PushSubscribeToggle />
+      </SettingsSection>
+
+      <SettingsSection title="Delete my account" contentClassName="space-y-3 pt-3">
+        <DeleteAccountForm role="pupil" isFounder={pupil.is_founder === true} />
       </SettingsSection>
     </div>
   );
