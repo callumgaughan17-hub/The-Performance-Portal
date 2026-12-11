@@ -227,46 +227,8 @@ export async function recordSwing(fd: FormData) {
     }
   }
   // Stage 5 — server-side check on the file that actually landed in
-  // storage. The browser uploads straight to Storage, so the size
-  // above is only what the client claims: here the server reads the
-  // object's real size from Storage metadata and refuses anything
-  // over 25 MB (deleting the file), or a record for an upload that
-  // never arrived. If the Storage lookup itself fails, the upload is
-  // allowed through rather than breaking every upload on a transient
-  // error — the failure is logged. Duration cannot be checked this
-  // way (Storage metadata carries no duration); a client that lies
-  // about seconds is bounded by the 25 MB cap, and true duration
-  // verification needs server-side transcoding (see
-  // supabase/functions/compress-swing/NOTES.md).
-  if (videoPath) {
-    const slash = videoPath.lastIndexOf("/");
-    const folder = slash >= 0 ? videoPath.slice(0, slash) : "";
-    const fileName = slash >= 0 ? videoPath.slice(slash + 1) : videoPath;
-    try {
-      const { data: listed, error: listError } = await admin.storage
-        .from(BUCKET)
-        .list(folder, { search: fileName, limit: 10 });
-      if (listError) {
-        console.error("recordSwing storage check failed:", listError.message);
-      } else {
-        const found = (listed ?? []).find(
-          (o: { name: string; metadata?: { size?: number } | null }) =>
-            o.name === fileName,
-        );
-        if (!found) {
-          throw new Error("That upload did not finish — try uploading the video again.");
-        }
-        const realBytes = found.metadata?.size;
-        if (typeof realBytes === "number" && realBytes > VIDEO_LIMITS.maxBytes) {
-          await admin.storage.from(BUCKET).remove([videoPath]);
-          throw new Error("That video is over the 25 MB limit.");
-        }
-      }
-    } catch (e) {
-      if (e instanceof Error && /did not finish|over the 25 MB/.test(e.message)) throw e;
-      console.error("recordSwing storage check failed:", e instanceof Error ? e.message : e);
-    }
-  }
+  // storage (shared with recordCoachSwing — see assertStoredVideoOk).
+  if (videoPath) await assertStoredVideoOk(admin, videoPath);
 
   // The new swing becomes the protected "latest" one; older swings
   // lose protection unless they have feedback, annotations or a
@@ -321,6 +283,184 @@ export async function recordSwing(fd: FormData) {
   }
   revalidatePath("/pupil/swings");
   revalidatePath("/coach/swings");
+}
+
+/**
+ * Server-side check on a swing file that landed in storage. The
+ * browser uploads straight to Storage, so the size in the form is
+ * only what the client claims: here the server reads the object's
+ * real size from Storage metadata and refuses anything over 25 MB
+ * (deleting the file), or a record for an upload that never
+ * arrived. If the Storage lookup itself fails, the upload is
+ * allowed through rather than breaking every upload on a transient
+ * error — the failure is logged. Duration cannot be checked this
+ * way (Storage metadata carries no duration); a client that lies
+ * about seconds is bounded by the 25 MB cap, and true duration
+ * verification needs server-side transcoding (see
+ * supabase/functions/compress-swing/NOTES.md).
+ */
+async function assertStoredVideoOk(
+  admin: ReturnType<typeof createAdminClient>,
+  videoPath: string,
+): Promise<void> {
+  const slash = videoPath.lastIndexOf("/");
+  const folder = slash >= 0 ? videoPath.slice(0, slash) : "";
+  const fileName = slash >= 0 ? videoPath.slice(slash + 1) : videoPath;
+  try {
+    const { data: listed, error: listError } = await admin.storage
+      .from(BUCKET)
+      .list(folder, { search: fileName, limit: 10 });
+    if (listError) {
+      console.error("swing storage check failed:", listError.message);
+    } else {
+      const found = (listed ?? []).find(
+        (o: { name: string; metadata?: { size?: number } | null }) =>
+          o.name === fileName,
+      );
+      if (!found) {
+        throw new Error("That upload did not finish — try uploading the video again.");
+      }
+      const realBytes = found.metadata?.size;
+      if (typeof realBytes === "number" && realBytes > VIDEO_LIMITS.maxBytes) {
+        await admin.storage.from(BUCKET).remove([videoPath]);
+        throw new Error("That video is over the 25 MB limit.");
+      }
+    }
+  } catch (e) {
+    if (e instanceof Error && /did not finish|over the 25 MB/.test(e.message)) throw e;
+    console.error("swing storage check failed:", e instanceof Error ? e.message : e);
+  }
+}
+
+/**
+ * Coach uploads a swing video to a pupil's profile (e.g. filmed
+ * during a lesson, added afterwards). Step 1: scope-check the
+ * pupil (own pupils only), check the 30s / 25MB limits and mint a
+ * signed upload URL under the same "<coach_id>/<pupil_id>/..."
+ * path convention as pupil uploads. No tier or check-in gate: a
+ * coach-added lesson video never counts against the pupil's
+ * between-lesson check-in allowance and works for Free pupils.
+ */
+export async function getCoachSwingUploadUrl(input: {
+  pupilId: string;
+  fileName: string;
+  mime: string;
+  sizeBytes: number;
+  seconds: number | null;
+}): Promise<{ token: string; path: string; signedUrl: string }> {
+  const session = await requireCoach();
+  const pupil = await getScopedPupil(input.pupilId, session);
+  if (!pupil) {
+    throw new Error("That pupil is not one of yours.");
+  }
+  if (input.sizeBytes > VIDEO_LIMITS.maxBytes) {
+    throw new Error(
+      `That video is ${(input.sizeBytes / (1024 * 1024)).toFixed(1)} MB — the limit is 25 MB. Trim it to 30 seconds or less and try again.`,
+    );
+  }
+  if (input.seconds != null && input.seconds > VIDEO_LIMITS.maxSeconds) {
+    throw new Error(
+      `That video is ${Math.round(input.seconds)} seconds — the limit is 30 seconds. Trim it and try again.`,
+    );
+  }
+  if (!input.mime.startsWith("video/")) {
+    throw new Error("That file is not a video. Choose a video file (MP4 or MOV).");
+  }
+  const safeName = input.fileName.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 80) || "swing.mp4";
+  const path = `${session.userId}/${pupil.id}/${Date.now()}-${safeName}`;
+  const admin = createAdminClient();
+  const { data, error } = await admin.storage
+    .from(BUCKET)
+    .createSignedUploadUrl(path);
+  if (error || !data) throw new Error(error?.message ?? "Could not start the upload. Try again.");
+  return { token: data.token, path: data.path, signedUrl: data.signedUrl };
+}
+
+/**
+ * Step 2 of coach upload: record the swing row on the pupil's
+ * profile after the file is in storage. kind is always "lesson"
+ * (never a check-in, so the allowance is untouched). An optional
+ * note from the coach lands in the feedback field and marks the
+ * swing reviewed; without one it waits in the coach's swings list
+ * like any swing awaiting feedback, ready to annotate. The video
+ * is protected from the 6-month tidy-up, like a feedback video,
+ * and the pupil's other swings keep whatever protection they had.
+ */
+export async function recordCoachSwing(fd: FormData) {
+  const session = await requireCoach();
+  const pupilId = str(fd, "pupil_id");
+  const pupil = await getScopedPupil(pupilId, session);
+  if (!pupil) {
+    throw new Error("That pupil is not one of yours.");
+  }
+  const videoPath = str(fd, "video_path");
+  const title = str(fd, "title") || "Swing";
+  const club = str(fd, "club");
+  const viewType = str(fd, "view_type") || "Face-on";
+  const note = str(fd, "note");
+  const sizeBytes = numOrNull(fd, "video_size_bytes");
+  const seconds = numOrNull(fd, "video_seconds");
+  if (sizeBytes != null && sizeBytes > VIDEO_LIMITS.maxBytes) {
+    throw new Error("That video is over the 25 MB limit.");
+  }
+  if (seconds != null && seconds > VIDEO_LIMITS.maxSeconds) {
+    throw new Error("That video is over the 30 second limit.");
+  }
+  // Only paths minted for this coach + pupil are accepted, so a
+  // swing can never be pointed at someone else's video.
+  if (!videoPath.startsWith(`${session.userId}/${pupil.id}/`)) {
+    throw new Error("That upload did not finish — try uploading the video again.");
+  }
+  const admin = createAdminClient();
+  await assertStoredVideoOk(admin, videoPath);
+  const row = {
+    pupil_id: pupil.id,
+    coach_id: session.userId,
+    title,
+    club,
+    view_type: viewType,
+    kind: "lesson",
+    status: note ? "reviewed" : "awaiting",
+    feedback: note,
+    video_path: videoPath,
+    video_mime: str(fd, "video_mime") || null,
+    video_size_bytes: sizeBytes,
+    video_seconds: seconds,
+    annotation_json: "{}",
+    is_protected: true,
+    video_removed: false,
+  };
+  // uploaded_by lands with schema-coach-swing-upload.sql. Until it
+  // has run, retry without the column so the upload still works —
+  // the "From your coach" label appears once the column exists.
+  let { error } = await admin.from("swings").insert({ ...row, uploaded_by: "coach" });
+  if (error && /uploaded_by/.test(error.message)) {
+    ({ error } = await admin.from("swings").insert(row));
+  }
+  if (error) throw new Error(error.message);
+  // Tell the pupil. Reuses the feedback_ready kind: it emails,
+  // pushes to /pupil/swings and reads correctly in the inbox; a
+  // dedicated kind would need a notifications constraint rewrite
+  // for no behavioural difference. Best-effort — the swing saved.
+  try {
+    const coachName = session.profile.full_name ?? "Your coach";
+    await createNotification({
+      coachId: session.userId,
+      pupilId: pupil.id,
+      recipientRole: "pupil",
+      kind: "feedback_ready",
+      title: "Your coach added a swing video",
+      body: `${coachName} added "${title}"${club ? ` · ${club}` : ""} to your swings. Open My swings to watch it.`,
+    });
+  } catch (e) {
+    console.error(
+      "coach swing notification failed:",
+      e instanceof Error ? e.message : e,
+    );
+  }
+  revalidatePath("/pupil/swings");
+  revalidatePath("/coach/swings");
+  revalidatePath(`/coach/pupil/${pupil.id}`);
 }
 
 /** Coach leaves feedback on a swing — marks it reviewed and protected.

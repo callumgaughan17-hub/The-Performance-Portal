@@ -18,6 +18,7 @@ import {
 } from "@/lib/practice";
 import SectionHeading from "@/app/section-heading";
 import SettingsSection from "@/app/settings-section";
+import CoachUploadForm from "@/app/coach/coach-upload-form";
 
 /**
  * A Supabase query that never rejects — the safeQuery pattern from
@@ -218,6 +219,16 @@ export default async function CoachPupilProfilePage(props: {
           ← Back to Settings
         </Link>
       </section>
+
+      <SettingsSection
+        title="Add a swing video"
+        contentClassName="space-y-3 pt-3"
+      >
+        <CoachUploadForm
+          pupilId={pupil.id}
+          pupilName={(pupil.full_name ?? pupil.email).split(" ")[0]}
+        />
+      </SettingsSection>
 
       <SettingsSection
         title="Targets &amp; Goals"

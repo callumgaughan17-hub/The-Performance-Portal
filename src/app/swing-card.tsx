@@ -30,6 +30,11 @@ export type SwingRow = {
    * until one is saved. Optional: the column lands with
    * schema-voiceover.sql; rows read before that simply lack it. */
   voiceover_json?: string;
+  /** Who uploaded the video: 'pupil' (default) or 'coach' (added
+   * to the pupil's profile by their coach, e.g. after a lesson).
+   * Optional: the column lands with schema-coach-swing-upload.sql;
+   * rows read before that simply lack it. */
+  uploaded_by?: string;
   /** True when the video is protected from the 6-month tidy-up. */
   is_protected: boolean;
   created_at: string;
@@ -82,6 +87,11 @@ export function SwingCard({
             {swing.club ? ` · ${swing.club}` : ""} · {swing.view_type}
             {swing.kind === "checkin" ? (
               <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-800">Check-in</span>
+            ) : null}
+            {swing.uploaded_by === "coach" ? (
+              <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">
+                {isCoach ? "Added by you" : "From your coach"}
+              </span>
             ) : null}
             {annotated ? (
               <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
