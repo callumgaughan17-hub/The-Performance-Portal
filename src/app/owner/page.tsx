@@ -462,6 +462,38 @@ export default async function OwnerPage() {
           They pay TPP directly and earn no coach commission — the
           £2 stays with the company.
         </p>
+        {standalone.length > 0 ? (
+          <ul className="space-y-2">
+            {standalone.map((p) => (
+              <li
+                key={p.id}
+                className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-xl bg-slate-50 px-3 py-2 text-sm"
+              >
+                <span className="min-w-0">
+                  <span className="font-medium">
+                    {p.full_name ?? "No name given"}
+                  </span>{" "}
+                  <span className="break-all text-slate-500">{p.email}</span>
+                </span>
+                <span className="shrink-0 text-slate-500">
+                  {isPaid(p)
+                    ? isTrial(p)
+                      ? "Paid · trial"
+                      : "Paid"
+                    : "Free"}
+                  {" · joined "}
+                  {new Date(p.created_at).toLocaleDateString("en-GB", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="dash-muted text-sm">No standalone pupils yet.</p>
+        )}
       </SettingsSection>
     </div>
   );
