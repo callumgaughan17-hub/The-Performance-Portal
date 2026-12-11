@@ -16,7 +16,11 @@ import SettingsSection from "@/app/settings-section";
     score, per-test leaderboards and overall points standings
     update as results land, and finishing notifies each pupil of
     their final position. */
-export default async function GroupSessionsPage() {
+export default async function GroupSessionsPage({
+  searchParams,
+}: {
+  searchParams?: { gs_error?: string };
+}) {
   const session = await getSessionProfile();
   if (!session) redirect("/sign-in");
   if (session.profile.role !== "coach") redirect("/pupil/test-area");
@@ -64,6 +68,11 @@ export default async function GroupSessionsPage() {
 
   return (
     <div className="space-y-5">
+      {searchParams?.gs_error ? (
+        <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
+          {searchParams.gs_error}
+        </p>
+      ) : null}
       <section className="flex items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-masters-800">

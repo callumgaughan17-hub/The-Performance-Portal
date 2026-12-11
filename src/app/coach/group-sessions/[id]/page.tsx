@@ -12,6 +12,7 @@ import {
 } from "@/lib/group-sessions";
 import { testSource } from "@/lib/launch-monitor";
 import {
+  cancelGroupSession,
   clearGroupSessionResult,
   finishGroupSession,
   reopenGroupSession,
@@ -24,8 +25,10 @@ import SettingsSection from "@/app/settings-section";
     opens that pupil's entry form for that test. */
 export default async function GroupSessionPage({
   params,
+  searchParams,
 }: {
   params: { id: string };
+  searchParams?: { gs_error?: string };
 }) {
   const session = await getSessionProfile();
   if (!session) redirect("/sign-in");
@@ -65,6 +68,11 @@ export default async function GroupSessionPage({
 
   return (
     <div className="space-y-5">
+      {searchParams?.gs_error ? (
+        <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-800">
+          {searchParams.gs_error}
+        </p>
+      ) : null}
       <section className="flex items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-masters-800">
@@ -254,14 +262,21 @@ export default async function GroupSessionPage({
                 ? ` ${pending} result${pending === 1 ? " is" : "s are"} still missing — those pupils score 0 for the tests they missed.`
                 : ""}
             </p>
-            <form action={finishGroupSession}>
-              <input type="hidden" name="session_id" value={row.id} />
-              <SubmitButton className="btn-primary" pendingLabel="Finishing…">
-                {pending > 0
-                  ? `Finish anyway (${pending} missing)`
-                  : "Finish session and notify pupils"}
-              </SubmitButton>
-            </form>
+            {enteredCells === 0 ? (
+              <p className="text-sm font-medium text-slate-600">
+                Enter at least one result before finishing — or cancel
+                the session below.
+              </p>
+            ) : (
+              <form action={finishGroupSession}>
+                <input type="hidden" name="session_id" value={row.id} />
+                <SubmitButton className="btn-primary" pendingLabel="Finishing…">
+                  {pending > 0
+                    ? `Finish anyway (${pending} missing)`
+                    : "Finish session and notify pupils"}
+                </SubmitButton>
+              </form>
+            )}
           </>
         ) : (
           <>
@@ -318,6 +333,32 @@ export default async function GroupSessionPage({
           )}
         </SettingsSection>
       ) : null}
+
+      <SettingsSection
+        title="Cancel session"
+        id="cancel"
+        contentClassName="space-y-3 pt-3"
+      >
+        <p className="text-sm text-slate-500">
+          Cancelling deletes this session
+          {enteredCells > 0
+            ? ` and the ${enteredCells} result${enteredCells === 1 ? "" : "s"} entered in it, including from pupils' history`
+            : ""}
+          , as if it never ran.
+          {open
+            ? ""
+            : " Pupils have already been notified of their positions — that cannot be unsent."}
+        </p>
+        <form action={cancelGroupSession}>
+          <input type="hidden" name="session_id" value={row.id} />
+          <SubmitButton
+            className="btn-secondary text-red-700"
+            pendingLabel="Cancelling…"
+          >
+            Cancel this session
+          </SubmitButton>
+        </form>
+      </SettingsSection>
     </div>
   );
 }

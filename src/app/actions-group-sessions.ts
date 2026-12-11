@@ -27,6 +27,12 @@ function str(fd: FormData, key: string): string {
   return String(fd.get(key) ?? "").trim();
 }
 
+/** User-facing validation error: back to the page with a plain
+ * message instead of the Next.js error screen. */
+function fail(path: string, message: string): never {
+  redirect(`${path}?gs_error=${encodeURIComponent(message)}`);
+}
+
 /** The coach's own session row, or throw. */
 async function ownSession(coachId: string, sessionId: number) {
   const admin = createAdminClient();
@@ -45,23 +51,23 @@ export async function createGroupSession(fd: FormData) {
   const session = await requireCoach();
   const name = str(fd, "name");
   const sessionDate = str(fd, "session_date");
-  if (!name) throw new Error("Give the session a name.");
+  if (!name) fail("/coach/group-sessions", "Give the session a name.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(sessionDate)) {
-    throw new Error("Pick the session date.");
+    fail("/coach/group-sessions", "Pick the session date.");
   }
   const pupilIds = fd
     .getAll("pupil_ids")
     .map((v) => String(v))
     .filter(Boolean);
   if (pupilIds.length < 2) {
-    throw new Error("Pick at least two pupils for a group session.");
+    fail("/coach/group-sessions", "Pick at least two pupils for a group session.");
   }
   const testOptionIds = fd.getAll("test_options").map((v) => String(v));
   const tests = SESSION_TEST_OPTIONS.filter((o) =>
     testOptionIds.includes(o.id),
   );
   if (!tests.length) {
-    throw new Error("Pick at least one test to run in the session.");
+    fail("/coach/group-sessions", "Pick at least one test to run in the session.");
   }
 
   const admin = createAdminClient();
@@ -75,7 +81,7 @@ export async function createGroupSession(fd: FormData) {
     .in("id", pupilIds);
   const attendeeIds: string[] = (ownPupils ?? []).map((p: { id: string }) => p.id);
   if (attendeeIds.length < 2) {
-    throw new Error("Pick at least two of your own pupils.");
+    fail("/coach/group-sessions", "Pick at least two of your own pupils.");
   }
 
   const { data: created, error } = await admin
@@ -135,8 +141,9 @@ export async function finishGroupSession(fd: FormData) {
     (r) => r.combine_id != null || r.putting_test_id != null,
   ).length;
   if (enteredCount === 0) {
-    throw new Error(
-      "Enter at least one result before finishing the session.",
+    fail(
+      `/coach/group-sessions/${sessionId}`,
+      "Enter at least one result before finishing — or cancel the session below.",
     );
   }
 
@@ -210,7 +217,7 @@ export async function clearGroupSessionResult(fd: FormData) {
   }
   const own = await ownSession(session.userId, sessionId);
   if (own.status !== "open") {
-    throw new Error("That group session is finished — reopen it to change results.");
+    fail(`/coach/group-sessions/${sessionId}`, "That group session is finished — reopen it to change results.");
   }
   const admin = createAdminClient();
   const { data: result } = await admin
@@ -243,4 +250,49 @@ export async function clearGroupSessionResult(fd: FormData) {
   revalidatePath("/coach/performance");
   revalidatePath("/pupil/performance");
   redirect(`/coach/group-sessions/${sessionId}`);
+}
+
+/** Cancel a session outright: deletes the session and any
+ * results entered in it (including from pupils' history), as if
+ * it never ran. Notifications already sent cannot be unsent. */
+export async function cancelGroupSession(fd: FormData) {
+  const session = await requireCoach();
+  const sessionId = Number(str(fd, "session_id"));
+  if (!Number.isFinite(sessionId)) {
+    fail("/coach/group-sessions", "Session not found.");
+  }
+  await ownSession(session.userId, sessionId);
+  const admin = createAdminClient();
+  const { data: results } = await admin
+    .from("group_session_results")
+    .select("combine_id, putting_test_id, pupil_id")
+    .eq("session_id", sessionId);
+  for (const r of results ?? []) {
+    if (r.combine_id != null) {
+      await admin
+        .from("combines")
+        .delete()
+        .eq("id", r.combine_id)
+        .eq("pupil_id", r.pupil_id);
+    }
+    if (r.putting_test_id != null) {
+      await admin
+        .from("putting_tests")
+        .delete()
+        .eq("id", r.putting_test_id)
+        .eq("pupil_id", r.pupil_id);
+    }
+  }
+  const { error } = await admin
+    .from("group_sessions")
+    .delete()
+    .eq("id", sessionId)
+    .eq("coach_id", session.userId);
+  if (error) {
+    fail(`/coach/group-sessions/${sessionId}`, "Could not cancel the session.");
+  }
+  revalidatePath("/coach/group-sessions");
+  revalidatePath("/coach/test-area");
+  revalidatePath("/pupil/test-area");
+  redirect("/coach/group-sessions");
 }
