@@ -2,9 +2,14 @@ import Link from "next/link";
 import EmptyState from "@/app/empty-state";
 import {
   bestLegDarts,
+  dartsFocusFirst,
+  dartsMilestones,
+  derivedCheckoutPct,
   firstNineAverage,
   formatAverage,
   formatPct,
+  legAverage,
+  legsNewestFirst,
   legsWonPct,
   threeDartAverage,
   visitsAtLeast,
@@ -12,63 +17,63 @@ import {
 import { getDartsHomeData, getOrCreateDartsPlayer, requireDartsFounder } from "./data";
 
 /**
- * Darts dashboard shell (Stage 1) — mockup layout: Focus First,
- * headline stats, recent legs, rewards. Real data from the
- * darts_ tables for the signed-in founder's player row; graceful
- * empty states until legs are played/imported (Stage 2 scorer).
+ * Darts dashboard (Stage 3) — Focus First computed from real legs,
+ * headline stats, recent legs, rewards milestones from real data,
+ * quick links. Founder-only while darts is built in hiding.
  */
 export default async function DartsDashboardPage() {
   const session = await requireDartsFounder();
   const player = await getOrCreateDartsPlayer(session);
   const { matches, legs } = await getDartsHomeData(player);
 
+  const focus = dartsFocusFirst(legs);
   const average = threeDartAverage(legs);
   const first9 = firstNineAverage(legs);
+  const checkout = derivedCheckoutPct(legs);
   const wonPct = legsWonPct(legs);
   const bestLeg = bestLegDarts(legs);
-  const tonPlus = visitsAtLeast(legs, 100);
-  const oneEighties = visitsAtLeast(legs, 180);
-  const recentLegs = legs.slice(0, 5);
+  const recentLegs = legsNewestFirst(matches, legs).slice(0, 5);
   const matchById = new Map(matches.map((match) => [match.id, match]));
+  const milestones = dartsMilestones(legs);
+  const achieved = milestones.filter((m) => m.achieved);
+  const nextUp = milestones.filter((m) => !m.achieved).slice(0, 3);
 
   return (
     <div className="space-y-5">
-      {/* Focus First — weakest area once there is data; until then
-          it points at the first leg. */}
+      {/* Focus First — weakest area from real data (lib/darts.ts). */}
       <section className="card box-dark border-gold/60">
         <p className="text-xs font-bold uppercase tracking-widest text-gold-bright">
           Focus first
         </p>
-        {legs.length === 0 ? (
-          <>
-            <h2 className="mt-1 font-display text-2xl font-bold text-white">
-              Play your first leg
-            </h2>
-            <p className="mt-1 text-sm leading-6 text-white/85">
-              Your average, first-9, checkout % and weakest area land
-              here once legs are in. Open the scorer and throw.
-            </p>
-            <Link href="/darts/scorer" className="btn-gold mt-4">
-              Open the scorer
-            </Link>
-          </>
-        ) : (
-          <>
-            <h2 className="mt-1 font-display text-2xl font-bold text-white">
-              {first9 != null && average != null && first9 < average
-                ? "Scoring start"
-                : "Finishing"}
-            </h2>
-            <p className="mt-1 text-sm leading-6 text-white/85">
-              {first9 != null && average != null && first9 < average
-                ? `Your first-9 (${formatAverage(first9)}) is running below your overall average (${formatAverage(average)}) — the start of the leg is where the points are.`
-                : `Legs won ${formatPct(wonPct)} — doubles practice is the quickest win from here.`}
-            </p>
-            <Link href="/darts/drills" className="btn-gold mt-4">
-              See your drills
-            </Link>
-          </>
-        )}
+        <h2 className="mt-1 font-display text-2xl font-bold text-white">
+          {focus.title}
+        </h2>
+        <p className="mt-1 text-sm leading-6 text-white/85">{focus.line}</p>
+        <Link href={focus.href} className="btn-gold mt-4">
+          {focus.cta}
+        </Link>
+      </section>
+
+      {/* Quick links */}
+      <section className="grid grid-cols-2 gap-3">
+        <Link
+          href="/darts/scorer"
+          className="card box-dark border-gold/60 text-center"
+        >
+          <p className="font-display text-lg font-bold text-white">Scorer</p>
+          <p className="mt-0.5 text-xs text-white/75">
+            Mate, bot or solo — every leg saved
+          </p>
+        </Link>
+        <Link
+          href="/darts/test-centre"
+          className="card box-dark border-gold/60 text-center"
+        >
+          <p className="font-display text-lg font-bold text-white">Test Centre</p>
+          <p className="mt-0.5 text-xs text-white/75">
+            Checkout, doubles, scoring, bull
+          </p>
+        </Link>
       </section>
 
       {/* Headline stats */}
@@ -76,10 +81,20 @@ export default async function DartsDashboardPage() {
         {[
           { label: "3-dart average", value: formatAverage(average) },
           { label: "First-9 average", value: formatAverage(first9) },
+          {
+            label: "Checkout %",
+            value: formatPct(checkout.pct),
+            sub:
+              checkout.attempts > 0
+                ? `${checkout.hits}/${checkout.attempts} at a double`
+                : undefined,
+          },
           { label: "Legs won", value: formatPct(wonPct) },
-          { label: "Best leg", value: bestLeg == null ? "—" : `${bestLeg} darts` },
-          { label: "100+ visits", value: String(tonPlus) },
-          { label: "180s", value: String(oneEighties) },
+          {
+            label: "Best leg",
+            value: bestLeg == null ? "—" : `${bestLeg} darts`,
+          },
+          { label: "180s", value: String(visitsAtLeast(legs, 180)) },
         ].map((stat) => (
           <div key={stat.label} className="card box-dark border-gold/60 text-center">
             <p className="font-display text-3xl font-bold text-gold-bright">
@@ -88,6 +103,9 @@ export default async function DartsDashboardPage() {
             <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-white/75">
               {stat.label}
             </p>
+            {stat.sub ? (
+              <p className="mt-0.5 text-[11px] text-white/60">{stat.sub}</p>
+            ) : null}
           </div>
         ))}
       </section>
@@ -109,10 +127,6 @@ export default async function DartsDashboardPage() {
         ) : (
           recentLegs.map((leg) => {
             const match = matchById.get(leg.match_id);
-            const legAverage =
-              leg.darts_thrown > 0
-                ? formatAverage((leg.scored / leg.darts_thrown) * 3)
-                : "—";
             return (
               <div
                 key={leg.id}
@@ -124,7 +138,8 @@ export default async function DartsDashboardPage() {
                     {match?.opponent_name ? ` vs ${match.opponent_name}` : ""}
                   </p>
                   <p className="text-sm text-white/75">
-                    {leg.darts_thrown} darts · average {legAverage}
+                    {leg.darts_thrown} darts · average{" "}
+                    {formatAverage(legAverage(leg))}
                     {leg.checkout_score != null
                       ? ` · checkout ${leg.checkout_score}${leg.checkout_dart ? ` (${leg.checkout_dart})` : ""}`
                       : ""}
@@ -145,15 +160,49 @@ export default async function DartsDashboardPage() {
         )}
       </section>
 
-      {/* Rewards placeholder — same system as golf, darts rewards
-          land with the later stages. */}
+      {/* Rewards milestones from real data */}
       <section className="card box-dark border-gold/60">
         <h2 className="font-display text-xl font-bold text-white">Rewards</h2>
-        <p className="mt-1 text-sm leading-6 text-white/85">
-          Hit your drill and Test Centre targets to earn rewards from
-          your coach — first 180, checkout streaks and Most Improved
-          on the leaderboard.
-        </p>
+        {achieved.length === 0 ? (
+          <p className="mt-1 text-sm leading-6 text-white/85">
+            Milestones land here as you play — first 180, ton-plus
+            checkout, legs banked.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {achieved.map((milestone) => (
+              <li
+                key={milestone.label}
+                className="flex items-center justify-between gap-3"
+              >
+                <span className="text-sm font-semibold text-white">
+                  ★ {milestone.label}
+                </span>
+                <span className="badge bg-gold-bright text-[#052e16]">
+                  {milestone.detail}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {nextUp.length > 0 ? (
+          <>
+            <p className="mt-4 text-xs font-bold uppercase tracking-widest text-gold-bright">
+              Next up
+            </p>
+            <ul className="mt-2 space-y-2">
+              {nextUp.map((milestone) => (
+                <li
+                  key={milestone.label}
+                  className="flex items-center justify-between gap-3"
+                >
+                  <span className="text-sm text-white/85">{milestone.label}</span>
+                  <span className="text-sm text-white/60">{milestone.detail}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
       </section>
     </div>
   );

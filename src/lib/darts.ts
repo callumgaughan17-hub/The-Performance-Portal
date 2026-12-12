@@ -223,3 +223,401 @@ export function formatAverage(value: number | null): string {
 export function formatPct(value: number | null): string {
   return value == null ? "—" : `${Math.round(value)}%`;
 }
+
+/* ------------------------------------------------------------------ */
+/* Stage 3 — derived stats from real legs.                             */
+/*                                                                     */
+/* Checkout attempts are not stored as a column. Where a leg carries  */
+/* dart-by-dart history (scorer / Dartsmind import) attempts are      */
+/* derived honestly by replaying the leg from 501: a dart thrown      */
+/* when the remaining score is exactly a double (2,4,…,40 or bull 50) */
+/* is an attempt at that double; it is a hit only if the dart thrown  */
+/* is that double. Bust visits revert, as they did on the board.      */
+/* Legs without dart-by-dart data contribute finishes (checkout_score)*/
+/* but no attempts — nothing is invented.                             */
+/* ------------------------------------------------------------------ */
+
+export type DoubleStat = {
+  /** 'D1'…'D20' or 'BULL'. */
+  label: string;
+  /** Doubles hit anywhere in the leg (scoring or finishing). */
+  hits: number;
+  /** Darts thrown at this double to finish (derived, see above). */
+  attempts: number;
+  /** Attempts that hit. */
+  attemptHits: number;
+};
+
+const DOUBLE_LABELS = [
+  ...Array.from({ length: 20 }, (_, i) => `D${i + 1}`),
+  "BULL",
+];
+
+/** Remaining score that makes `label` the finishing dart, or null. */
+function finishRemaining(label: string): number | null {
+  if (label === "BULL") return 50;
+  const match = /^D(\d{1,2})$/.exec(label);
+  if (!match) return null;
+  const n = Number(match[1]);
+  return n >= 1 && n <= 20 ? n * 2 : null;
+}
+
+function isDoubleLabel(label: string): boolean {
+  return finishRemaining(label) != null;
+}
+
+/** Replay one leg's darts, tallying double hits and derived
+ * finishing attempts into `tally`. */
+function replayLegDoubles(
+  leg: Pick<DartsLegRow, "darts">,
+  tally: Map<string, DoubleStat>,
+): void {
+  if (!leg.darts?.length) return;
+  let remaining = 501;
+  let visitStart = 501;
+  let dartsInVisit = 0;
+  for (const dart of leg.darts) {
+    const label = (dart.label ?? "").toUpperCase();
+    // Attempt: remaining is exactly a double before this dart.
+    for (const stat of tally.values()) {
+      if (finishRemaining(stat.label) === remaining) {
+        stat.attempts += 1;
+        if (label === stat.label) stat.attemptHits += 1;
+        break;
+      }
+    }
+    if (isDoubleLabel(label)) {
+      const stat = tally.get(label);
+      if (stat) stat.hits += 1;
+    }
+    const next = remaining - (dart.value ?? 0);
+    dartsInVisit += 1;
+    const bust =
+      next < 0 || next === 1 || (next === 0 && !isDoubleLabel(label));
+    if (bust) {
+      remaining = visitStart;
+      dartsInVisit = 0;
+      continue;
+    }
+    remaining = next;
+    if (remaining === 0 || dartsInVisit === 3) {
+      visitStart = remaining;
+      dartsInVisit = 0;
+    }
+  }
+}
+
+/** Per-double hits + derived finishing attempts, D1–D20 then BULL.
+ * `legsWithDarts` says how much dart-by-dart data backed it. */
+export function doublesBreakdown(
+  legs: Pick<DartsLegRow, "darts">[],
+): { doubles: DoubleStat[]; legsWithDarts: number } {
+  const tally = new Map<string, DoubleStat>(
+    DOUBLE_LABELS.map((label) => [
+      label,
+      { label, hits: 0, attempts: 0, attemptHits: 0 },
+    ]),
+  );
+  let legsWithDarts = 0;
+  for (const leg of legs) {
+    if (leg.darts?.length) legsWithDarts += 1;
+    replayLegDoubles(leg, tally);
+  }
+  return { doubles: [...tally.values()], legsWithDarts };
+}
+
+/** Overall checkout % from derived double attempts (hits/attempts).
+ * Null when no dart-by-dart leg has produced an attempt yet. */
+export function derivedCheckoutPct(
+  legs: Pick<DartsLegRow, "darts">[],
+): { pct: number | null; hits: number; attempts: number } {
+  const { doubles } = doublesBreakdown(legs);
+  const attempts = doubles.reduce((sum, d) => sum + d.attempts, 0);
+  const hits = doubles.reduce((sum, d) => sum + d.attemptHits, 0);
+  return { pct: checkoutPct(hits, attempts), hits, attempts };
+}
+
+/** Highest checkout taken (checkout_score on won legs). */
+export function highestCheckout(
+  legs: Pick<DartsLegRow, "checkout_score">[],
+): number | null {
+  const scores = legs
+    .map((leg) => leg.checkout_score)
+    .filter((score): score is number => score != null);
+  return scores.length ? Math.max(...scores) : null;
+}
+
+export type CheckoutBand = {
+  label: string;
+  min: number;
+  max: number;
+  finishes: number;
+  highest: number | null;
+};
+
+export const CHECKOUT_BANDS: [number, number][] = [
+  [2, 40],
+  [41, 80],
+  [81, 100],
+  [101, 130],
+  [131, 170],
+];
+
+/** Finishes taken by band. Attempts per band are not stored, so
+ * this is counts + highest only — labelled as finishes in the UI. */
+export function checkoutBands(
+  legs: Pick<DartsLegRow, "checkout_score">[],
+): CheckoutBand[] {
+  const scores = legs
+    .map((leg) => leg.checkout_score)
+    .filter((score): score is number => score != null);
+  return CHECKOUT_BANDS.map(([min, max]) => {
+    const inBand = scores.filter((score) => score >= min && score <= max);
+    return {
+      label: `${min}–${max}`,
+      min,
+      max,
+      finishes: inBand.length,
+      highest: inBand.length ? Math.max(...inBand) : null,
+    };
+  });
+}
+
+export type MatchAveragePoint = {
+  matchId: number;
+  playedAt: string;
+  opponentName: string | null;
+  average: number;
+  legs: number;
+};
+
+/** 3-dart average per match, oldest first, for the trend chart.
+ * Matches with no darts thrown are skipped. */
+export function matchAverageTrend(
+  matches: DartsMatchRow[],
+  legs: DartsLegRow[],
+): MatchAveragePoint[] {
+  const legsByMatch = new Map<number, DartsLegRow[]>();
+  for (const leg of legs) {
+    const list = legsByMatch.get(leg.match_id) ?? [];
+    list.push(leg);
+    legsByMatch.set(leg.match_id, list);
+  }
+  return [...matches]
+    .sort(
+      (a, b) =>
+        new Date(a.played_at).getTime() - new Date(b.played_at).getTime(),
+    )
+    .flatMap((match) => {
+      const matchLegs = legsByMatch.get(match.id) ?? [];
+      const average = threeDartAverage(matchLegs);
+      if (average == null) return [];
+      return [
+        {
+          matchId: match.id,
+          playedAt: match.played_at,
+          opponentName: match.opponent_name,
+          average,
+          legs: matchLegs.length,
+        },
+      ];
+    });
+}
+
+/** Legs newest first by match date, then leg number descending.
+ * (Leg created_at is the save time — same for a whole match — so
+ * match played_at is the honest ordering.) */
+export function legsNewestFirst(
+  matches: DartsMatchRow[],
+  legs: DartsLegRow[],
+): DartsLegRow[] {
+  const playedAt = new Map(
+    matches.map((match) => [match.id, new Date(match.played_at).getTime()]),
+  );
+  return [...legs].sort((a, b) => {
+    const byMatch = (playedAt.get(b.match_id) ?? 0) - (playedAt.get(a.match_id) ?? 0);
+    if (byMatch !== 0) return byMatch;
+    if (b.match_id !== a.match_id) return b.match_id - a.match_id;
+    return b.leg_number - a.leg_number;
+  });
+}
+
+export function legAverage(
+  leg: Pick<DartsLegRow, "darts_thrown" | "scored">,
+): number | null {
+  return leg.darts_thrown > 0 ? (leg.scored / leg.darts_thrown) * 3 : null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Focus First + rewards milestones.                                   */
+/* ------------------------------------------------------------------ */
+
+export type DartsFocus = {
+  title: string;
+  line: string;
+  href: string;
+  cta: string;
+};
+
+/** Rough checkout-% benchmark for a given 3-dart average.
+ * Estimate only — labelled as such wherever shown. */
+function expectedCheckoutPct(average: number): number {
+  // ~15% at a 45 average rising to ~40% at 85.
+  return Math.min(45, Math.max(10, 15 + (average - 45) * 0.625));
+}
+
+/**
+ * Weakest area from real data, plain English. Candidates are
+ * scored by how far they sit from a sensible mark; the worst
+ * wins. Little data -> build the sample first.
+ */
+export function dartsFocusFirst(legs: DartsLegRow[]): DartsFocus {
+  if (legs.length === 0) {
+    return {
+      title: "Play your first leg",
+      line: "Your average, first-9, checkout % and weakest area land here once legs are in. Open the scorer and throw.",
+      href: "/darts/scorer",
+      cta: "Open the scorer",
+    };
+  }
+  if (legs.length < 5) {
+    return {
+      title: "Build your sample",
+      line: `${legs.length} leg${legs.length === 1 ? "" : "s"} in — a few more and Focus First can call your weakest area properly instead of guessing.`,
+      href: "/darts/scorer",
+      cta: "Score more legs",
+    };
+  }
+
+  const average = threeDartAverage(legs);
+  const first9 = firstNineAverage(legs);
+  const checkout = derivedCheckoutPct(legs);
+  const { doubles } = doublesBreakdown(legs);
+  const totalVisits = legs.reduce(
+    (sum, leg) => sum + (leg.visits?.length ?? 0),
+    0,
+  );
+  const tonPlusRate =
+    totalVisits > 0 ? visitsAtLeast(legs, 100) / totalVisits : null;
+
+  type Candidate = DartsFocus & { severity: number };
+  const candidates: Candidate[] = [];
+
+  if (average != null && first9 != null && first9 < average - 3) {
+    candidates.push({
+      severity: (average - first9) / 10,
+      title: "Scoring start",
+      line: `Your first-9 (${formatAverage(first9)}) is running below your overall average (${formatAverage(average)}) — the start of the leg is where the points are.`,
+      href: "/darts/test-centre",
+      cta: "Try the scoring test",
+    });
+  }
+
+  if (average != null && checkout.pct != null && checkout.attempts >= 10) {
+    const expected = expectedCheckoutPct(average);
+    if (checkout.pct < expected - 5) {
+      candidates.push({
+        severity: (expected - checkout.pct) / 15,
+        title: "Finishing",
+        line: `Checkout ${formatPct(checkout.pct)} (${checkout.hits}/${checkout.attempts} darts at a double) is below the roughly ${Math.round(expected)}% mark for a ${formatAverage(average)} average (estimate) — doubles practice is the quickest win.`,
+        href: "/darts/drills",
+        cta: "See your drills",
+      });
+    }
+  }
+
+  const attempted = doubles.filter((d) => d.attempts >= 3);
+  const problem = attempted
+    .filter((d) => d.attemptHits / d.attempts <= 0.2)
+    .sort((a, b) => b.attempts - a.attempts)[0];
+  if (problem) {
+    candidates.push({
+      severity: 0.8,
+      title: `Problem double: ${problem.label}`,
+      line: `${problem.attemptHits} from ${problem.attempts} darts at ${problem.label} to finish. Groove it in doubles practice until it stops costing legs.`,
+      href: "/darts/test-centre",
+      cta: "Doubles around the board",
+    });
+  }
+
+  if (average != null && average >= 55 && tonPlusRate != null && tonPlusRate < 0.12) {
+    candidates.push({
+      severity: 0.6,
+      title: "Ton-plus scoring",
+      line: `Only ${Math.round(tonPlusRate * 100)}% of your visits are 100+. More treble-20 visits shorten legs before finishing even matters.`,
+      href: "/darts/test-centre",
+      cta: "Try the scoring test",
+    });
+  }
+
+  if (candidates.length === 0) {
+    return {
+      title: "Keep the standard",
+      line: `Average ${formatAverage(average)} with no obvious leak — finishing and scoring are holding up. A Test Centre score gives your coach a benchmark to beat.`,
+      href: "/darts/test-centre",
+      cta: "Open the Test Centre",
+    };
+  }
+  candidates.sort((a, b) => b.severity - a.severity);
+  const { severity: _severity, ...focus } = candidates[0];
+  return focus;
+}
+
+export type DartsMilestone = {
+  label: string;
+  achieved: boolean;
+  detail: string;
+};
+
+/** Simple rewards milestones from real data — achieved ones first
+ * in the UI, then the next ones to chase. */
+export function dartsMilestones(legs: DartsLegRow[]): DartsMilestone[] {
+  const oneEighties = visitsAtLeast(legs, 180);
+  const tonPlus = visitsAtLeast(legs, 100);
+  const highest = highestCheckout(legs);
+  const bestLeg = bestLegDarts(legs);
+  const legsWon = legs.filter((leg) => leg.won).length;
+  return [
+    {
+      label: "First leg played",
+      achieved: legs.length >= 1,
+      detail: legs.length >= 1 ? "Done" : "Score a leg to start",
+    },
+    {
+      label: "10 legs played",
+      achieved: legs.length >= 10,
+      detail: `${Math.min(legs.length, 10)}/10 legs`,
+    },
+    {
+      label: "50 legs played",
+      achieved: legs.length >= 50,
+      detail: `${Math.min(legs.length, 50)}/50 legs`,
+    },
+    {
+      label: "First 180",
+      achieved: oneEighties >= 1,
+      detail: oneEighties >= 1 ? `${oneEighties} hit` : "Maximum visit",
+    },
+    {
+      label: "10 ton-plus visits",
+      achieved: tonPlus >= 10,
+      detail: `${Math.min(tonPlus, 10)}/10 visits of 100+`,
+    },
+    {
+      label: "Ton-plus checkout",
+      achieved: highest != null && highest >= 100,
+      detail:
+        highest != null ? `Best finish ${highest}` : "Finish 100 or more",
+    },
+    {
+      label: "Leg in 18 darts or fewer",
+      achieved: bestLeg != null && bestLeg <= 18,
+      detail: bestLeg != null ? `Best leg ${bestLeg} darts` : "Win a leg fast",
+    },
+    {
+      label: "10 legs won",
+      achieved: legsWon >= 10,
+      detail: `${Math.min(legsWon, 10)}/10 legs won`,
+    },
+  ];
+}
