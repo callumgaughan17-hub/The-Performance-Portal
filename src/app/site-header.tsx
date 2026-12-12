@@ -100,7 +100,7 @@ export default function SiteHeader({
     <header className="sticky top-0 z-40 flex items-center gap-3 bg-masters-50 py-5">
       <Link href={inDarts ? "/darts" : "/"} aria-label="Back to dashboard" className="flex items-center gap-3">
         <Image
-          src="/tpp-logo-badge-sheen.png"
+          src={inDarts ? "/tpp-darts-logo.png" : "/tpp-logo-badge-sheen.png"}
           alt="The Performance Portal logo"
           width={48}
           height={48}
