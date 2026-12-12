@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import AccountDeletedBanner from "@/app/account-deleted-banner";
 import CoachDirectory from "@/app/coaches/coach-directory";
+import SportPicker from "@/app/sport-picker";
 
 /* Public landing page. The signed-in redirect (coach -> /coach,
    pupil -> /pupil) lives in middleware, so this page does no auth
@@ -47,6 +48,11 @@ export default function Home() {
           <span className="rounded-full bg-emerald-400 px-3 py-1.5 text-[#052e16]">★ Goals</span>
         </div>
       </section>
+
+      {/* Founder-only while darts is built hidden: renders nothing
+          for the public, so this page stays static/ISR. Founders
+          reach it via /?sport=1 (middleware lets them through). */}
+      <SportPicker />
 
       {!configured && (
         <section className="card border-amber-300 bg-amber-50">

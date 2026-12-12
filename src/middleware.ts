@@ -40,7 +40,9 @@ export async function middleware(request: NextRequest) {
       path === "/pupil" ||
       path.startsWith("/pupil/") ||
       path === "/owner" ||
-      path.startsWith("/owner/")
+      path.startsWith("/owner/") ||
+      path === "/darts" ||
+      path.startsWith("/darts/")
     ) {
       const signIn = request.nextUrl.clone();
       signIn.pathname = "/sign-in";
@@ -101,10 +103,21 @@ export async function middleware(request: NextRequest) {
     if (user) {
       const { data: profile } = await supabase
         .from("profiles")
-        .select("role")
+        .select("role, is_founder")
         .eq("id", user.id)
         .single();
       const role = profile?.role;
+      // Hidden darts module (Stage 1): founders can view the
+      // homepage sport picker via /?sport=1 instead of being
+      // redirected to their dashboard. Everyone else — and
+      // founders without the flag — keeps the usual redirect, so
+      // the header logo stays a "back to dashboard" button.
+      if (
+        profile?.is_founder &&
+        request.nextUrl.searchParams.get("sport") === "1"
+      ) {
+        return supabaseResponse;
+      }
       if (role === "coach" || role === "pupil") {
         const redirectUrl = request.nextUrl.clone();
         redirectUrl.pathname = `/${role}`;
