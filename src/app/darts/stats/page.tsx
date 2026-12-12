@@ -56,6 +56,13 @@ export default async function DartsStatsPage() {
 
   return (
     <div className="space-y-5">
+      <p className="text-sm text-masters-800/80">
+        Played elsewhere?{" "}
+        <Link href="/darts/import" className="font-bold underline">
+          Import matches
+        </Link>{" "}
+        from Dartsmind, DartCounter or a CSV export.
+      </p>
       {/* Headline tiles */}
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3">
         {[

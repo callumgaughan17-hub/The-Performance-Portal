@@ -55,7 +55,7 @@ export default async function DartsDashboardPage() {
       </section>
 
       {/* Quick links */}
-      <section className="grid grid-cols-2 gap-3">
+      <section className="grid grid-cols-3 gap-3">
         <Link
           href="/darts/scorer"
           className="card box-dark border-gold/60 text-center"
@@ -72,6 +72,15 @@ export default async function DartsDashboardPage() {
           <p className="font-display text-lg font-bold text-white">Test Centre</p>
           <p className="mt-0.5 text-xs text-white/75">
             Checkout, doubles, scoring, bull
+          </p>
+        </Link>
+        <Link
+          href="/darts/import"
+          className="card box-dark border-gold/60 text-center"
+        >
+          <p className="font-display text-lg font-bold text-white">Import</p>
+          <p className="mt-0.5 text-xs text-white/75">
+            Dartsmind, DartCounter, CSV
           </p>
         </Link>
       </section>

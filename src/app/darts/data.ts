@@ -160,3 +160,86 @@ export async function getAllDartsPlayers(): Promise<DartsPlayerRow[]> {
     return [];
   }
 }
+
+/** One darts player by id, or null. Founder-gated by the caller,
+ * who also checks coach ownership before showing anything. */
+export async function getDartsPlayerById(
+  playerId: number,
+): Promise<DartsPlayerRow | null> {
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin
+      .from("darts_players")
+      .select("*")
+      .eq("id", playerId)
+      .maybeSingle();
+    return (data as DartsPlayerRow) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export type DartsSquadEntry = {
+  player: DartsPlayerRow;
+  matches: DartsMatchRow[];
+  legs: DartsLegRow[];
+  /** True when this player is in the signed-in coach's squad;
+   * founders also see everyone else, labelled. */
+  mine: boolean;
+};
+
+/** Squad for the coach view (Stage 5): the coach's own players
+ * first, then — founders only, which is everyone who can reach
+ * darts while it is hidden — every other darts player. Matches
+ * and legs are fetched in two queries for the whole squad, capped
+ * like getDartsHomeData. */
+export async function getDartsSquad(session: {
+  userId: string;
+  profile: ProfileRow;
+}): Promise<DartsSquadEntry[]> {
+  const players = await getAllDartsPlayers();
+  if (players.length === 0) return [];
+  const visible = players.filter(
+    (player) =>
+      player.coach_id === session.userId || session.profile.is_founder,
+  );
+  try {
+    const admin = createAdminClient();
+    const { data: matchesData } = await admin
+      .from("darts_matches")
+      .select("*")
+      .in(
+        "player_id",
+        visible.map((player) => player.id),
+      )
+      .order("played_at", { ascending: false })
+      .limit(500);
+    const matches = (matchesData ?? []) as DartsMatchRow[];
+    const { data: legsData } = matches.length
+      ? await admin
+          .from("darts_legs")
+          .select("*")
+          .in(
+            "match_id",
+            matches.map((match) => match.id),
+          )
+      : { data: [] };
+    const legs = (legsData ?? []) as DartsLegRow[];
+    const matchPlayer = new Map(matches.map((m) => [m.id, m.player_id]));
+    return visible
+      .map((player) => ({
+        player,
+        matches: matches.filter((m) => m.player_id === player.id),
+        legs: legs.filter((leg) => matchPlayer.get(leg.match_id) === player.id),
+        mine: player.coach_id === session.userId,
+      }))
+      .sort((a, b) => Number(b.mine) - Number(a.mine));
+  } catch {
+    return visible.map((player) => ({
+      player,
+      matches: [],
+      legs: [],
+      mine: player.coach_id === session.userId,
+    }));
+  }
+}
