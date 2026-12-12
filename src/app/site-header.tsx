@@ -61,6 +61,10 @@ export default function SiteHeader({
 }) {
   const pathname = usePathname();
   const isHome = pathname === "/";
+  // Darts has its own scroll menu, so inside /darts the golf hamburger
+  // is hidden and the logo returns to the darts dashboard instead of
+  // bouncing to the golf dashboard via "/".
+  const inDarts = pathname?.startsWith("/darts") ?? false;
   const [open, setOpen] = useState(false);
 
   // Close the menu on navigation.
@@ -94,7 +98,7 @@ export default function SiteHeader({
 
   return (
     <header className="sticky top-0 z-40 flex items-center gap-3 bg-masters-50 py-5">
-      <Link href="/" aria-label="Back to dashboard" className="flex items-center gap-3">
+      <Link href={inDarts ? "/darts" : "/"} aria-label="Back to dashboard" className="flex items-center gap-3">
         <Image
           src="/tpp-logo-badge-sheen.png"
           alt="The Performance Portal logo"
@@ -113,7 +117,7 @@ export default function SiteHeader({
         )}
       </Link>
 
-      {role ? (
+      {role && !inDarts ? (
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -127,7 +131,7 @@ export default function SiteHeader({
         </button>
       ) : null}
 
-      {role && open
+      {role && !inDarts && open
         ? createPortal(
             <div className="fixed inset-0 z-50">
               <button
