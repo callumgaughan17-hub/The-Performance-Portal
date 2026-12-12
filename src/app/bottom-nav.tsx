@@ -25,8 +25,19 @@ const TABS = {
   ],
 } as const;
 
+/** Bottom room so the fixed tab bar never covers content. Renders
+ * nothing inside /darts, where the tab bar itself is hidden. */
+export function BottomNavSpacer() {
+  const pathname = usePathname();
+  if (pathname.startsWith("/darts")) return null;
+  return <div className="h-16 md:hidden" />;
+}
+
 export default function BottomNav({ role }: { role: "coach" | "pupil" }) {
   const pathname = usePathname();
+  // The hidden darts module has its own pill nav — the golf tab bar
+  // would only confuse inside /darts (Stage 2, 12 Dec 2026).
+  if (pathname.startsWith("/darts")) return null;
   const tabs = TABS[role];
   const home = `/${role}`;
 

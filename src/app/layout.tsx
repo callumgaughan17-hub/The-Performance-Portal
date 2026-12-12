@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { Analytics } from "@vercel/analytics/react";
 import { IBM_Plex_Sans, IBM_Plex_Serif } from "next/font/google";
 import SiteHeader from "./site-header";
-import BottomNav from "./bottom-nav";
+import BottomNav, { BottomNavSpacer } from "./bottom-nav";
 import NavProgress from "./nav-progress";
 import SessionKeeper from "./session-keeper";
 import NativeZoomLock from "./native-zoom-lock";
@@ -104,7 +104,7 @@ async function HeaderSlot() {
  * it never covers the footer or content. */
 async function NavSpacerSlot() {
   const { role } = await authChrome();
-  return role ? <div className="h-16 md:hidden" /> : null;
+  return role ? <BottomNavSpacer /> : null;
 }
 
 async function BottomNavSlot() {
