@@ -132,13 +132,13 @@ export const DARTS_TESTS: {
   {
     kind: "checkout",
     title: "Checkout challenge",
-    blurb: "Set finishes from 61–100, then 101–170. Score is finishes taken out of attempts, per finish band.",
+    blurb: "10 set finishes from 32 to 161, one visit each. Score is finishes taken out of 10.",
     scoreLabel: "finishes",
   },
   {
     kind: "doubles",
     title: "Doubles around the board",
-    blurb: "Doubles 1–20 plus bull. Score is total darts taken and doubles hit %.",
+    blurb: "Doubles 1–20 plus bull, in order. Score is total darts taken — lower is better.",
     scoreLabel: "darts",
   },
   {
@@ -150,7 +150,7 @@ export const DARTS_TESTS: {
   {
     kind: "bull",
     title: "Bull test",
-    blurb: "10 visits at the bull. Outer 25s and bulls counted.",
+    blurb: "10 darts at the bull. Score is points — 25 for the outer, 50 for the bull.",
     scoreLabel: "points",
   },
 ];
@@ -508,7 +508,7 @@ export function dartsFocusFirst(legs: DartsLegRow[]): DartsFocus {
       severity: (average - first9) / 10,
       title: "Scoring start",
       line: `Your first-9 (${formatAverage(first9)}) is running below your overall average (${formatAverage(average)}) — the start of the leg is where the points are.`,
-      href: "/darts/test-centre",
+      href: "/darts/test-centre#scoring",
       cta: "Try the scoring test",
     });
   }
@@ -535,7 +535,7 @@ export function dartsFocusFirst(legs: DartsLegRow[]): DartsFocus {
       severity: 0.8,
       title: `Problem double: ${problem.label}`,
       line: `${problem.attemptHits} from ${problem.attempts} darts at ${problem.label} to finish. Groove it in doubles practice until it stops costing legs.`,
-      href: "/darts/test-centre",
+      href: "/darts/test-centre#doubles",
       cta: "Doubles around the board",
     });
   }
@@ -545,7 +545,7 @@ export function dartsFocusFirst(legs: DartsLegRow[]): DartsFocus {
       severity: 0.6,
       title: "Ton-plus scoring",
       line: `Only ${Math.round(tonPlusRate * 100)}% of your visits are 100+. More treble-20 visits shorten legs before finishing even matters.`,
-      href: "/darts/test-centre",
+      href: "/darts/test-centre#scoring",
       cta: "Try the scoring test",
     });
   }
@@ -621,3 +621,182 @@ export function dartsMilestones(legs: DartsLegRow[]): DartsMilestone[] {
     },
   ];
 }
+
+/* ------------------------------------------------------------------ */
+/* Test Centre — Stage 4 playable tests.                               */
+/* ------------------------------------------------------------------ */
+
+/** Checkout challenge finishes, low band to big finishes. */
+export const CHECKOUT_CHALLENGE_TARGETS = [
+  32, 40, 50, 61, 81, 100, 110, 121, 141, 161,
+] as const;
+
+/** Doubles around the board order: D1–D20, then bull. */
+export const DOUBLES_TARGETS = [
+  ...Array.from({ length: 20 }, (_, i) => `D${i + 1}`),
+  "BULL",
+] as const;
+
+/** Doubles test is total darts, so lower wins; the rest higher. */
+export function dartsTestLowerIsBetter(kind: DartsTestKind): boolean {
+  return kind === "doubles";
+}
+
+export function dartsTestBest(
+  tests: Pick<DartsTestRow, "kind" | "score">[],
+  kind: DartsTestKind,
+): number | null {
+  const scores = tests.filter((t) => t.kind === kind).map((t) => t.score);
+  if (scores.length === 0) return null;
+  return dartsTestLowerIsBetter(kind)
+    ? Math.min(...scores)
+    : Math.max(...scores);
+}
+
+/* ------------------------------------------------------------------ */
+/* Drills library — Stage 4 starter set, seeded in code.               */
+/* Ticking one creates/reuses a darts_drills row owned by the          */
+/* player (see drills/actions.ts), so completions are real rows.       */
+/* ------------------------------------------------------------------ */
+
+export type DartsLibraryDrill = {
+  slug: string;
+  title: string;
+  category: DartsDrillCategory;
+  instructions: string;
+  target: string;
+};
+
+export const DARTS_DRILL_LIBRARY: DartsLibraryDrill[] = [
+  {
+    slug: "treble-20-ladder",
+    title: "Treble 20 ladder",
+    category: "scoring",
+    instructions:
+      "10 visits at treble 20. Count only visits of 100+. No switching to 19s — groove the one target.",
+    target: "4+ ton-plus visits",
+  },
+  {
+    slug: "first-nine-focus",
+    title: "First-9 focus",
+    category: "scoring",
+    instructions:
+      "Throw the first three visits of a leg, five times over. Write down each 9-dart total and chase your best.",
+    target: "Beat your last total",
+  },
+  {
+    slug: "switching-19s",
+    title: "Switching to 19s",
+    category: "scoring",
+    instructions:
+      "Alternate visits: one at treble 20, one at treble 19, 10 visits total. Smooth switch, same throw.",
+    target: "600+ total points",
+  },
+  {
+    slug: "doubles-around-board",
+    title: "Doubles around the board",
+    category: "doubles",
+    instructions:
+      "D1 to D20 then bull, in order, counting darts per double. Same as the Test Centre test — beat your total.",
+    target: "Under 60 darts",
+  },
+  {
+    slug: "favourite-double-groove",
+    title: "Favourite double groove",
+    category: "doubles",
+    instructions:
+      "Pick your finish double (16 or 20 for most). 30 darts at it, count the hits. Same routine every dart.",
+    target: "10+ hits from 30",
+  },
+  {
+    slug: "one-dart-doubles",
+    title: "One-dart doubles",
+    category: "doubles",
+    instructions:
+      "One dart at each double D1–D20. Score a point per hit, move on either way. Pressure of a single chance.",
+    target: "6+ doubles hit",
+  },
+  {
+    slug: "checkout-ladder-61-100",
+    title: "Checkout ladder 61–100",
+    category: "checkouts",
+    instructions:
+      "One visit each at 61, 71, 81, 91 and 100. Know the route before you throw the first dart.",
+    target: "Take 3 of 5",
+  },
+  {
+    slug: "two-dart-finishes",
+    title: "Two-dart finishes",
+    category: "checkouts",
+    instructions:
+      "Finishes 41–70 with the first dart setting up your favourite double. 10 attempts, count the takes.",
+    target: "5+ finishes taken",
+  },
+  {
+    slug: "big-finish-practice",
+    title: "Big finish practice",
+    category: "checkouts",
+    instructions:
+      "Five visits at a ton-plus finish of your choice (121 is a good start). Commit to the route, no bailing out.",
+    target: "Leave a double every time",
+  },
+  {
+    slug: "bull-grouping",
+    title: "Bull grouping",
+    category: "bull",
+    instructions:
+      "30 darts at the bull. Count 25s and bulls separately — grouping tight beats the odd lucky bull.",
+    target: "15+ scoring darts",
+  },
+  {
+    slug: "bull-25-50-ladder",
+    title: "25/50 ladder",
+    category: "bull",
+    instructions:
+      "10 darts at bull, score your points (25 or 50). Same as the bull test — chase a personal best.",
+    target: "200+ points",
+  },
+  {
+    slug: "bull-under-pressure",
+    title: "Bull to win",
+    category: "bull",
+    instructions:
+      "Pretend 50 is left to win the leg. One dart, walk away, come back — 10 times. Match routine, match pressure.",
+    target: "Hit 3+ bulls",
+  },
+  {
+    slug: "three-dart-routine",
+    title: "Three-dart routine",
+    category: "pressure",
+    instructions:
+      "Full pre-throw routine before every visit, 10 visits at 20s. Same breath, same stance, same pace — no rushing the third dart.",
+    target: "No visit under 60",
+  },
+  {
+    slug: "leg-in-24",
+    title: "Leg in 24",
+    category: "pressure",
+    instructions:
+      "Solo 501 in the scorer against the board. The leg only counts if you finish in 24 darts or fewer.",
+    target: "Finish in 24 or fewer",
+  },
+  {
+    slug: "checkout-streak",
+    title: "Checkout streak",
+    category: "pressure",
+    instructions:
+      "Start on 32. Take it out and move up 10 (42, 52, 62…). Miss and you start again. How high can you climb?",
+    target: "Reach 82+",
+  },
+];
+
+export const DARTS_DRILL_CATEGORIES: {
+  category: DartsDrillCategory;
+  title: string;
+}[] = [
+  { category: "scoring", title: "Scoring" },
+  { category: "doubles", title: "Doubles" },
+  { category: "checkouts", title: "Checkouts" },
+  { category: "bull", title: "Bull" },
+  { category: "pressure", title: "Pressure & routine" },
+];
